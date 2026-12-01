@@ -26,12 +26,16 @@ export type CalendarItem = {
   date: string;
   href: string;
   label: string;
+  /** Shorter text for the day cell (e.g. just the job number); the label
+   *  still shows in the tooltip and in the day's list underneath. */
+  chip?: string;
   sub?: string;
   tone: "danger" | "info" | "warning" | "success" | "primary" | "muted" | "default";
 };
 
 /** How many fit in a cell before it stops listing and starts counting. */
 const PER_CELL = 3;
+const PER_CELL_TALL = 7;
 const WEEKDAYS = ["อา", "จ", "อ", "พ", "พฤ", "ศ", "ส"];
 const ymd = (d: Date) => format(d, "yyyy-MM-dd");
 
@@ -48,7 +52,15 @@ const ymd = (d: Date) => format(d, "yyyy-MM-dd");
  * on it should not be eleven rows tall and neither should the other thirty
  * days. Tapping a day opens the whole of it underneath.
  */
-export function MonthCalendar({ items }: { items: CalendarItem[] }) {
+export function MonthCalendar({
+  items,
+  tall = false,
+}: {
+  items: CalendarItem[];
+  /** Taller day cells that list more before counting the rest. */
+  tall?: boolean;
+}) {
+  const perCell = tall ? PER_CELL_TALL : PER_CELL;
   const [month, setMonth] = useState(() => startOfMonth(new Date()));
   const [picked, setPicked] = useState<string | null>(null);
 
@@ -138,7 +150,8 @@ export function MonthCalendar({ items }: { items: CalendarItem[] }) {
                     // The seventh of every row closes on the card's own border, not
                     // its own — otherwise the right edge is drawn twice and the
                     // left edge not at all.
-                    "min-h-24 border-b border-r border-border p-1 text-left align-top [&:nth-child(7n)]:border-r-0",
+                    tall ? "min-h-40" : "min-h-24",
+                    "border-b border-r border-border p-1 text-left align-top [&:nth-child(7n)]:border-r-0",
                     other && "bg-muted/30",
                     picked === key && "bg-accent/60"
                   )}
@@ -153,10 +166,10 @@ export function MonthCalendar({ items }: { items: CalendarItem[] }) {
                     {day.getDate()}
                   </div>
                   <div className="space-y-0.5">
-                    {list.slice(0, PER_CELL).map((it) => (
+                    {list.slice(0, perCell).map((it) => (
                       <div
                         key={it.id}
-                        title={it.label}
+                        title={[it.label, it.sub].filter(Boolean).join(" — ")}
                         className={cn(
                           "truncate rounded px-1 py-0.5 text-[11px] leading-tight",
                           it.tone === "danger"
@@ -168,12 +181,12 @@ export function MonthCalendar({ items }: { items: CalendarItem[] }) {
                                 : "bg-sky-100 text-sky-700 dark:bg-sky-950/60 dark:text-sky-400"
                         )}
                       >
-                        {it.label}
+                        {it.chip ?? it.label}
                       </div>
                     ))}
-                    {list.length > PER_CELL ? (
+                    {list.length > perCell ? (
                       <div className="px-1 text-[11px] text-muted-foreground">
-                        +{list.length - PER_CELL} รายการ
+                        +{list.length - perCell} รายการ
                       </div>
                     ) : null}
                   </div>

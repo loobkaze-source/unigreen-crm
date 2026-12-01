@@ -73,13 +73,15 @@ export default async function TechnicianCalendarPage() {
     if (!people.size) continue;
     const s = statusMeta(w.status as never);
     const start = bangkokDay(w.scheduled_start as string);
+    const code = woCode(w as { number: number | null; report_no: string | null });
     entries.push({
       id: `w-${w.id}`,
       kind: "wo",
       start,
       end: w.scheduled_end ? bangkokDay(w.scheduled_end as string) || start : start,
       href: `/work-orders/${w.id}`,
-      label: `${woCode(w as { number: number | null; report_no: string | null })} · ${w.title}`,
+      label: `${code} · ${w.title}`,
+      chip: code,
       statusLabel: s.label,
       tone: s.tone as CalEntry["tone"],
       closed: w.status === "completed" || w.status === "cancelled",
@@ -99,6 +101,7 @@ export default async function TechnicianCalendarPage() {
       end: day,
       href: "/activities",
       label: `อบรม · ${a.subject}`,
+      chip: "อบรม",
       statusLabel: a.done ? "อบรมแล้ว" : "อบรม",
       tone: "primary",
       closed: !!a.done,
