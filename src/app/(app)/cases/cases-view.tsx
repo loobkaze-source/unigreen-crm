@@ -40,7 +40,14 @@ import {
 } from "@/components/ui/data-table";
 import { cn } from "@/lib/utils";
 import { fmtDate, isoToBangkokInput } from "@/lib/format";
-import { CASE_DEPTS, CASE_STATUS, DEFAULT_CASE_DEPT, caseStatusMeta } from "./constants";
+import {
+  CASE_DEPTS,
+  CASE_STATUS,
+  DEFAULT_CASE_DEPT,
+  caseStatusMeta,
+  type CaseDept,
+} from "./constants";
+import { useStoredChoice } from "@/lib/use-stored-choice";
 import { typeLabel, woTypeOptions } from "../work-orders/constants";
 import {
   saveCase,
@@ -79,6 +86,7 @@ type Attachment = {
 };
 const STATUS = CASE_STATUS;
 const statusMeta = caseStatusMeta;
+const BOARD_CHOICES: readonly (CaseDept | "all")[] = ["all", ...CASE_DEPTS];
 
 export function CasesView({
   cases,
@@ -141,6 +149,12 @@ export function CasesView({
     }
   }
   const [statusFilter, setStatusFilter] = useState<CaseStatus | "all">("all");
+  // Each person mostly works one board — open on the one they picked last time.
+  const [boardFilter, setBoardFilter] = useStoredChoice<CaseDept | "all">(
+    "cases.board",
+    BOARD_CHOICES,
+    "all"
+  );
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState<Case | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -214,9 +228,14 @@ export function CasesView({
     });
   }
 
+  const boardCases = useMemo(
+    () => (boardFilter === "all" ? cases : cases.filter((c) => c.dept_code === boardFilter)),
+    [cases, boardFilter]
+  );
+
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return cases.filter((c) => {
+    return boardCases.filter((c) => {
       if (statusFilter !== "all" && c.status !== statusFilter) return false;
       if (!q) return true;
       return (
@@ -227,7 +246,7 @@ export function CasesView({
         (c.note || "").toLowerCase().includes(q)
       );
     });
-  }, [cases, query, statusFilter]);
+  }, [boardCases, query, statusFilter]);
 
   const siteName = useMemo(() => {
     const m = new Map(sites.map((s) => [s.id, s.name]));
@@ -332,7 +351,8 @@ export function CasesView({
 
   function openCreate() {
     setEditing(null);
-    setForm(EMPTY);
+    // A case opened while looking at one board belongs to that board.
+    setForm({ ...EMPTY, dept_code: boardFilter === "all" ? EMPTY.dept_code : boardFilter });
     setAssetSel({});
     setNewFiles([]);
     // The add-contact panel must not reopen with last time's half-typed name.
@@ -496,8 +516,13 @@ export function CasesView({
   }
 
   const counts = useMemo(() => {
+    const m: Record<string, number> = { all: boardCases.length };
+    STATUS.forEach((s) => (m[s.value] = boardCases.filter((c) => c.status === s.value).length));
+    return m;
+  }, [boardCases]);
+  const boardCounts = useMemo(() => {
     const m: Record<string, number> = { all: cases.length };
-    STATUS.forEach((s) => (m[s.value] = cases.filter((c) => c.status === s.value).length));
+    CASE_DEPTS.forEach((d) => (m[d] = cases.filter((c) => c.dept_code === d).length));
     return m;
   }, [cases]);
 
@@ -522,6 +547,14 @@ export function CasesView({
           />
         </div>
         <DataTableFilterToggle table={table} />
+        <div className="flex flex-wrap items-center gap-1" title="Service Board (จำค่าที่เลือกล่าสุด)">
+          <span className="mr-1 text-xs text-muted-foreground">Service Board</span>
+          {BOARD_CHOICES.map((b) => (
+            <Chip key={b} active={boardFilter === b} onClick={() => setBoardFilter(b)}>
+              {b === "all" ? "ทุกบอร์ด" : b} ({boardCounts[b]})
+            </Chip>
+          ))}
+        </div>
         <div className="flex flex-wrap gap-1">
           <Chip active={statusFilter === "all"} onClick={() => setStatusFilter("all")}>
             ทั้งหมด ({counts.all})
