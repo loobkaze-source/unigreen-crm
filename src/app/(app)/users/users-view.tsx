@@ -2,7 +2,7 @@
 
 import { useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { KeyRound, Trash2, UserCog, UserPlus, AlertTriangle, Dices } from "lucide-react";
+import { AtSign, KeyRound, Trash2, UserCog, UserPlus, AlertTriangle, Dices } from "lucide-react";
 import { PageHeader } from "@/components/app/page-header";
 import { Avatar } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
@@ -23,7 +23,7 @@ import { USER_ROLES, isDeptScoped } from "@/lib/roles";
 import { RoleMultiSelect } from "./role-multi-select";
 import { displayUsername } from "@/lib/username";
 import { generateTempPassword, tempPasswordProblem } from "@/lib/temp-password";
-import { updateMember, createUser, resetUserPassword, removeMember } from "./actions";
+import { updateMember, createUser, resetUserPassword, removeMember, renameUser } from "./actions";
 
 type Member = {
   id: string;
@@ -164,11 +164,22 @@ export function UsersView({
     run(m.id, () => resetUserPassword(m.id, pw));
   }
 
+  function renameLogin(m: Member) {
+    const current = displayUsername(m.email);
+    const next = window.prompt(
+      `ชื่อผู้ใช้ใหม่สำหรับ ${m.name || current}\n(ใช้ล็อกอินแทนชื่อเดิม "${current}" — รหัสผ่านเดิมยังใช้ได้ แจ้งผู้ใช้ด้วย)`,
+      current
+    );
+    const login = next?.trim();
+    if (!login || login.toLowerCase() === current.toLowerCase()) return;
+    run(m.id, () => renameUser(m.id, login));
+  }
+
   return (
     <div className="space-y-8">
       <PageHeader
         title="ผู้ใช้และบทบาท"
-        subtitle="แอดมินสร้างผู้ใช้ กำหนดบทบาท/แผนก และรีเซ็ตรหัสผ่านได้ที่นี่"
+        subtitle="แอดมินสร้างผู้ใช้ กำหนดบทบาท/แผนก เปลี่ยนชื่อผู้ใช้ และรีเซ็ตรหัสผ่านได้ที่นี่"
       />
 
       {canManage && !keyReady ? (
@@ -336,6 +347,15 @@ export function UsersView({
                         <div className="flex items-center justify-end gap-1">
                           {!isOwner ? (
                             <>
+                              <button
+                                className="rounded p-1.5 text-muted-foreground hover:bg-muted hover:text-primary disabled:opacity-40"
+                                title="เปลี่ยนชื่อผู้ใช้"
+                                aria-label="เปลี่ยนชื่อผู้ใช้"
+                                disabled={!keyReady || busy}
+                                onClick={() => renameLogin(m)}
+                              >
+                                <AtSign className="h-4 w-4" />
+                              </button>
                               <button
                                 className="rounded p-1.5 text-muted-foreground hover:bg-muted hover:text-primary disabled:opacity-40"
                                 title="รีเซ็ตรหัสผ่าน"

@@ -243,6 +243,93 @@ export async function resetUserPassword(
   return ok();
 }
 
+/**
+ * Admin changes the name a member signs in with. The login is an email under
+ * the hood (`name@unicloud.local`), so this changes the auth email, and the
+ * copy on the profile the users list reads. Everything else — jobs, roles, the
+ * technician roster, history — hangs on the user id, which does not change, and
+ * the password stays as it was.
+ */
+export async function renameUser(
+  memberId: string,
+  newUsername: string
+): Promise<ActionResult> {
+  const { ctx, error } = await requireAdmin();
+  if (error) return fail(error);
+
+  if (!isValidLoginId(newUsername))
+    return fail("ชื่อผู้ใช้ไม่ถูกต้อง (ใช้ตัวอักษร/ตัวเลข . _ - อย่างน้อย 2 ตัว หรือกรอกอีเมล)");
+  const email = toAuthEmail(newUsername);
+
+  // The service-role client below ignores RLS, so this lookup is what keeps
+  // the change inside the admin's own org. The owner is off limits, as with
+  // a password reset: their login is also what the import scripts look up.
+  const { data: mem, error: memErr } = await ctx.supabase
+    .from("organization_members")
+    .select("user_id, role")
+    .eq("id", memberId)
+    .eq("org_id", ctx.org.id)
+    .maybeSingle();
+  if (memErr) return fail(memErr.message);
+  if (!mem?.user_id) return fail("ไม่พบสมาชิก");
+  if (mem.role === "owner") return fail("เปลี่ยนชื่อผู้ใช้ของเจ้าของระบบไม่ได้");
+
+  let admin;
+  try {
+    admin = createAdminClient();
+  } catch (e) {
+    return fail(e instanceof Error ? e.message : "ตั้งค่า service key ไม่ถูกต้อง");
+  }
+  const userId = mem.user_id as string;
+
+  const { data: current, error: getErr } = await admin.auth.admin.getUserById(userId);
+  if (getErr) return fail(getErr.message);
+  if ((current.user?.email ?? "").toLowerCase() === email) return ok();
+
+  // Asked up front: GoTrue answers a taken address with a bare 500 and a
+  // message of "{}", which cannot be told apart from any other failure.
+  // Every account has a profile carrying its login, so that is where to look.
+  const { data: taken, error: takenErr } = await admin
+    .from("profiles")
+    .select("id")
+    // Exact, not ilike: "_" is a wildcard there, and usernames use it.
+    // toAuthEmail already lowercased the new address.
+    .eq("email", email)
+    .neq("id", userId)
+    .limit(1);
+  if (takenErr) return fail(takenErr.message);
+  if (taken?.length) return fail("ชื่อผู้ใช้นี้มีคนใช้อยู่แล้ว");
+
+  // email_confirm applies the change at once. Without it GoTrue may hold the
+  // new address as pending and try to mail a confirmation to it — and
+  // @unicloud.local mailboxes do not exist.
+  const { error: e } = await admin.auth.admin.updateUserById(userId, {
+    email,
+    email_confirm: true,
+  });
+  if (e) {
+    const detail = e.message && e.message !== "{}" ? ": " + e.message : "";
+    return fail("เปลี่ยนชื่อผู้ใช้ไม่สำเร็จ — ชื่อนี้อาจมีคนใช้อยู่แล้ว หรือลองใหม่อีกครั้ง" + detail);
+  }
+
+  // Profiles only let a user update their own row, so the session client
+  // would match nothing here and say nothing. The admin client it is, and an
+  // empty result counts as a failure.
+  const { data: prof, error: profErr } = await admin
+    .from("profiles")
+    .update({ email })
+    .eq("id", userId)
+    .select("id");
+  revalidatePath("/users");
+  revalidatePath("/technicians");
+  if (profErr || !prof?.length)
+    return fail(
+      "เปลี่ยนชื่อผู้ใช้สำหรับล็อกอินแล้ว แต่ปรับชื่อที่แสดงในรายการไม่สำเร็จ" +
+        (profErr ? ": " + profErr.message : "")
+    );
+  return ok();
+}
+
 export async function removeMember(memberId: string): Promise<ActionResult> {
   const { ctx, error } = await requireAdmin();
   if (error) return fail(error);
