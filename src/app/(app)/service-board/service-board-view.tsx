@@ -2,16 +2,42 @@
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
-import { CalendarClock, CalendarDays, ClipboardList, List, Repeat, Wrench } from "lucide-react";
+import {
+  CalendarClock,
+  CalendarDays,
+  Check,
+  ClipboardList,
+  LifeBuoy,
+  List,
+  Repeat,
+  Wrench,
+} from "lucide-react";
 import { PageHeader } from "@/components/app/page-header";
 import { Badge } from "@/components/ui/badge";
 import { EmptyState } from "@/components/ui/empty-state";
 import { cn } from "@/lib/utils";
 import { bangkokDay, fmtDate } from "@/lib/format";
-import { statusMeta, woCode, jobClassLabel, billingMeta } from "../work-orders/constants";
+import { statusMeta, woCode, jobClassLabel, billingMeta, typeLabel } from "../work-orders/constants";
+import { caseStatusMeta } from "../cases/constants";
+import type { CaseStatus } from "@/lib/database.types";
 import { MonthCalendar, type CalendarItem } from "@/components/app/month-calendar";
+import { CARDS, saveBoardUi, type BoardUi, type CardKey } from "./ui-state";
 
 type Board = { value: string; label: string };
+type CaseRow = {
+  id: string;
+  code: string | null;
+  number: number | null;
+  subject: string;
+  status: string;
+  dept_code: string | null;
+  case_type: string | null;
+  case_date: string | null;
+  employee: string | null;
+  site: string | null;
+};
+const caseCode = (c: CaseRow) =>
+  c.code ?? (c.number ? `CASE-${String(c.number).padStart(4, "0")}` : "เคส");
 type WO = {
   id: string;
   number: number | null;
@@ -54,22 +80,52 @@ const isOverdue = (d: string) => {
 };
 
 export function ServiceBoardView({
+  ui,
   boards,
+  cases,
   workOrders,
   contracts,
   visits,
   technicians,
 }: {
+  /** How the board was last left (cookie), so it opens the same way. */
+  ui: BoardUi;
   boards: Board[];
+  /** Open and in-progress cases on the boards this user can see. */
+  cases: CaseRow[];
   workOrders: WO[];
   contracts: Contract[];
   visits: Visit[];
   technicians: Tech[];
 }) {
-  const [active, setActive] = useState<string>(boards[0]?.value ?? "");
-  const [asCalendar, setAsCalendar] = useState(false);
+  // A saved tab for a board this user has since lost falls back to the first.
+  const [active, setActiveState] = useState<string>(
+    boards.some((b) => b.value === ui.tab) ? (ui.tab as string) : (boards[0]?.value ?? "")
+  );
+  const [asCalendar, setAsCalendarState] = useState(ui.calendar);
+  const [hidden, setHidden] = useState<CardKey[]>(ui.hidden);
+  const shows = (k: CardKey) => !hidden.includes(k);
+
+  // Every change is written straight back, so the next visit opens like this.
+  const remember = (next: Partial<BoardUi>) =>
+    saveBoardUi({ tab: active, calendar: asCalendar, hidden, ...next });
+  const setActive = (tab: string) => {
+    setActiveState(tab);
+    remember({ tab });
+  };
+  const setAsCalendar = (calendar: boolean) => {
+    setAsCalendarState(calendar);
+    remember({ calendar });
+  };
+  const toggleCard = (k: CardKey) => {
+    const next = hidden.includes(k) ? hidden.filter((x) => x !== k) : [...hidden, k];
+    setHidden(next);
+    remember({ hidden: next });
+  };
+  const visibleCount = CARDS.filter((c) => shows(c.key)).length;
   const [visitLimit, setVisitLimit] = useState(PAGE);
   const [woLimit, setWoLimit] = useState(PAGE);
+  const [caseLimit, setCaseLimit] = useState(PAGE);
   // Switching department starts both lists over — carrying a "showing 100"
   // into a board with six rows on it just looks broken.
   const [shownFor, setShownFor] = useState(active);
@@ -77,6 +133,7 @@ export function ServiceBoardView({
     setShownFor(active);
     setVisitLimit(PAGE);
     setWoLimit(PAGE);
+    setCaseLimit(PAGE);
   }
 
   const contractMap = useMemo(
@@ -93,6 +150,10 @@ export function ServiceBoardView({
       visits.filter((v) => contractMap.get(v.contract_id)?.board_key === active),
     [visits, contractMap, active]
   );
+  const boardCases = useMemo(
+    () => cases.filter((c) => c.dept_code === active),
+    [cases, active]
+  );
   const boardWOs = useMemo(
     () => workOrders.filter((w) => w.board_key === active),
     [workOrders, active]
@@ -104,7 +165,7 @@ export function ServiceBoardView({
    * are the same thing: something that has to happen on a date.
    */
   const calendarItems = useMemo<CalendarItem[]>(() => {
-    const rounds = boardVisits.map((v) => ({
+    const rounds = (hidden.includes("visits") ? [] : boardVisits).map((v) => ({
       id: `v-${v.id}`,
       date: v.due_date.slice(0, 10),
       href: `/service-contracts/${v.contract_id}`,
@@ -112,7 +173,7 @@ export function ServiceBoardView({
       sub: isOverdue(v.due_date) ? "เลยกำหนด" : "รอบบริการตามสัญญา",
       tone: (isOverdue(v.due_date) ? "danger" : "info") as CalendarItem["tone"],
     }));
-    const jobs = boardWOs
+    const jobs = (hidden.includes("workOrders") ? [] : boardWOs)
       // A job nobody has scheduled has no day to be drawn on; it stays on the
       // list, where "ยังไม่นัดหมาย" is a thing you can act on.
       .filter((w) => w.scheduled_start)
@@ -127,12 +188,13 @@ export function ServiceBoardView({
         tone: statusMeta(w.status as never).tone as CalendarItem["tone"],
       }));
     return [...rounds, ...jobs].sort((a, b) => a.date.localeCompare(b.date));
-  }, [boardVisits, boardWOs, contractMap, techName]);
+  }, [boardVisits, boardWOs, contractMap, techName, hidden]);
 
   const countFor = (key: string) => {
     const v = visits.filter((x) => contractMap.get(x.contract_id)?.board_key === key).length;
     const w = workOrders.filter((x) => x.board_key === key).length;
-    return v + w;
+    const c = cases.filter((x) => x.dept_code === key).length;
+    return v + w + c;
   };
 
   if (boards.length === 0) {
@@ -199,11 +261,49 @@ export function ServiceBoardView({
         ))}
       </div>
 
-      {asCalendar ? <MonthCalendar items={calendarItems} /> : null}
+      {/* Which cards are on — each one can be switched off. */}
+      <div className="mb-4 ml-0 inline-flex flex-wrap items-center gap-1 sm:ml-3">
+        <span className="mr-1 text-xs text-muted-foreground">แสดง</span>
+        {CARDS.map((c) => {
+          const on = shows(c.key);
+          return (
+            <button
+              key={c.key}
+              type="button"
+              aria-pressed={on}
+              onClick={() => toggleCard(c.key)}
+              className={cn(
+                "inline-flex items-center gap-1 rounded-full border px-3 py-1 text-xs font-medium transition-colors",
+                on
+                  ? "border-primary bg-primary/10 text-primary"
+                  : "border-border bg-card text-muted-foreground hover:bg-muted"
+              )}
+            >
+              {on ? <Check className="h-3 w-3" /> : null}
+              {c.label}
+            </button>
+          );
+        })}
+      </div>
 
-      <div className={cn("grid gap-6 lg:grid-cols-2", asCalendar && "hidden")}>
+      {visibleCount === 0 ? (
+        <p className="rounded-lg border border-dashed border-border py-10 text-center text-sm text-muted-foreground">
+          ปิดการแสดงทุกการ์ดอยู่ — กดที่ &ldquo;รอบบริการ&rdquo; &ldquo;เคส&rdquo; หรือ &ldquo;ใบงาน&rdquo; ด้านบนเพื่อเปิด
+        </p>
+      ) : asCalendar ? (
+        <MonthCalendar items={calendarItems} />
+      ) : null}
+
+      <div
+        className={cn(
+          "grid gap-6",
+          visibleCount === 2 && "lg:grid-cols-2",
+          visibleCount === 3 && "lg:grid-cols-2 xl:grid-cols-3",
+          (asCalendar || visibleCount === 0) && "hidden"
+        )}
+      >
         {/* Upcoming service visits */}
-        <section className="rounded-lg border border-border bg-card p-4 shadow-sm">
+        <section className={cn(!shows("visits") && "hidden", "rounded-lg border border-border bg-card p-4 shadow-sm")}>
           <div className="mb-3 flex items-center gap-2 text-sm font-medium">
             <Repeat className="h-4 w-4 text-primary" /> รอบบริการที่จะถึง ({boardVisits.length})
           </div>
@@ -255,8 +355,52 @@ export function ServiceBoardView({
           />
         </section>
 
+        {/* Open cases — what customers have reported and is not closed yet */}
+        <section className={cn(!shows("cases") && "hidden", "rounded-lg border border-border bg-card p-4 shadow-sm")}>
+          <div className="mb-3 flex items-center gap-2 text-sm font-medium">
+            <LifeBuoy className="h-4 w-4 text-primary" /> เคสที่เปิดอยู่ ({boardCases.length})
+          </div>
+          {boardCases.length === 0 ? (
+            <p className="py-4 text-center text-sm text-muted-foreground">ไม่มีเคสที่เปิดอยู่</p>
+          ) : (
+            <ul className="space-y-2">
+              {boardCases.slice(0, caseLimit).map((c) => {
+                const s = caseStatusMeta(c.status as CaseStatus);
+                return (
+                  <li key={c.id} className="rounded-md border border-border px-3 py-2">
+                    <Link href={`/cases/${c.id}`} className="block">
+                      <div className="flex items-center gap-2">
+                        <span className="font-mono text-xs text-muted-foreground">
+                          {caseCode(c)}
+                        </span>
+                        <Badge tone={s.tone}>{s.label}</Badge>
+                        {c.case_type ? <Badge tone="info">{typeLabel(c.case_type)}</Badge> : null}
+                      </div>
+                      <div className="mt-0.5 truncate text-sm font-medium hover:text-primary">
+                        {c.subject}
+                      </div>
+                      <div className="truncate text-xs text-muted-foreground">
+                        {[c.case_date ? fmtDate(c.case_date) : null, c.site, c.employee]
+                          .filter(Boolean)
+                          .join(" · ") || "—"}
+                      </div>
+                    </Link>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+          <ShowMore
+            shown={Math.min(caseLimit, boardCases.length)}
+            total={boardCases.length}
+            onMore={() => setCaseLimit((n) => Math.min(n + PAGE, MAX))}
+            restHref="/cases"
+            restLabel="ดูทั้งหมดที่เคส"
+          />
+        </section>
+
         {/* Open work orders */}
-        <section className="rounded-lg border border-border bg-card p-4 shadow-sm">
+        <section className={cn(!shows("workOrders") && "hidden", "rounded-lg border border-border bg-card p-4 shadow-sm")}>
           <div className="mb-3 flex items-center gap-2 text-sm font-medium">
             <Wrench className="h-4 w-4 text-primary" /> ใบงานที่เปิดอยู่ ({boardWOs.length})
           </div>

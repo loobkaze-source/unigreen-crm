@@ -1,9 +1,12 @@
+import { cookies } from "next/headers";
 import { rows } from "@/lib/data";
 import { SERVICE_BOARDS } from "@/lib/departments";
 import { ServiceBoardView } from "./service-board-view";
 import { requireFullAccess } from "@/lib/page-access";
+import { UI_COOKIE, parseBoardUi } from "./ui-state";
 
 const OPEN_STATUSES = ["new", "scheduled", "in_progress", "on_hold"];
+const OPEN_CASE_STATUSES = ["open", "in_progress"];
 
 /** A to-one embed comes back as an object; the generated types say array. */
 const embeddedName = (v: unknown): string | null => {
@@ -13,6 +16,7 @@ const embeddedName = (v: unknown): string | null => {
 
 export default async function ServiceBoardPage() {
   const { supabase, org, userId, isAdmin } = await requireFullAccess();
+  const ui = parseBoardUi((await cookies()).get(UI_COOKIE)?.value);
 
   // Which service boards may this user see?
   let boardKeys: string[];
@@ -32,13 +36,29 @@ export default async function ServiceBoardPage() {
 
   if (boardKeys.length === 0) {
     return (
-      <ServiceBoardView boards={[]} workOrders={[]} contracts={[]} visits={[]} technicians={[]} />
+      <ServiceBoardView
+        ui={ui}
+        boards={[]}
+        cases={[]}
+        workOrders={[]}
+        contracts={[]}
+        visits={[]}
+        technicians={[]}
+      />
     );
   }
 
   // One parallel wave: the pending rounds are filtered through their
   // contract's board with an inner join instead of a dependent second query.
-  const [woRes, contractsRes, techRes, visitsRes] = await Promise.all([
+  const [casesRes, woRes, contractsRes, techRes, visitsRes] = await Promise.all([
+    // A case belongs to the board that opened it (its code starts with it).
+    supabase
+      .from("cases")
+      .select("id, code, number, subject, status, dept_code, case_type, case_date, employee, sites(name)")
+      .eq("org_id", org.id)
+      .in("dept_code", boardKeys)
+      .in("status", OPEN_CASE_STATUSES)
+      .order("case_date", { ascending: false, nullsFirst: false }),
     supabase
       .from("work_orders")
       .select(
@@ -94,7 +114,20 @@ export default async function ServiceBoardPage() {
 
   return (
     <ServiceBoardView
+      ui={ui}
       boards={SERVICE_BOARDS.filter((d) => boardKeys.includes(d.value))}
+      cases={rows(casesRes).map((c) => ({
+        id: c.id as string,
+        code: (c.code as string) ?? null,
+        number: (c.number as number) ?? null,
+        subject: c.subject as string,
+        status: c.status as string,
+        dept_code: (c.dept_code as string) ?? null,
+        case_type: (c.case_type as string) ?? null,
+        case_date: (c.case_date as string) ?? null,
+        employee: (c.employee as string) ?? null,
+        site: embeddedName(c.sites),
+      }))}
       workOrders={rows(woRes)}
       // The title alone is "Solar PM 5Y" 57 times over; the site is what
       // tells one row from the next.
