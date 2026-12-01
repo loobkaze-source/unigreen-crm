@@ -42,8 +42,39 @@ export function parseBoardUi(raw: string | undefined | null): BoardUi {
   }
 }
 
-/** Browser-side: remember for a year, sent only to this page. */
+const CHANGED = "service-board-ui";
+/**
+ * The last value saved in this page session. Read ahead of the cookie so the
+ * board still responds when the browser refuses cookies — it just won't be
+ * remembered past this visit.
+ */
+let latest: string | null = null;
+
+/**
+ * Browser-side: remember for a year, sent only to this page, and tell the
+ * open page so it re-reads it.
+ */
 export function saveBoardUi(ui: BoardUi) {
   const value = encodeURIComponent(JSON.stringify(ui));
+  latest = value;
   document.cookie = `${UI_COOKIE}=${value}; Path=/service-board; Max-Age=31536000; SameSite=Lax`;
+  window.dispatchEvent(new Event(CHANGED));
+}
+
+/**
+ * The cookie as the browser holds it now — the source of truth once the page
+ * is running. The copy the server rendered with can be stale: Back/Forward
+ * restores the page from the router cache, rendered before the last change.
+ */
+export function readBoardUiCookie(): string {
+  if (latest !== null) return latest;
+  const hit = document.cookie
+    .split("; ")
+    .find((c) => c.startsWith(`${UI_COOKIE}=`));
+  return hit ? hit.slice(UI_COOKIE.length + 1) : "";
+}
+
+export function subscribeBoardUi(onChange: () => void) {
+  window.addEventListener(CHANGED, onChange);
+  return () => window.removeEventListener(CHANGED, onChange);
 }

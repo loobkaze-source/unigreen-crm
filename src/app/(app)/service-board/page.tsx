@@ -3,7 +3,7 @@ import { rows } from "@/lib/data";
 import { SERVICE_BOARDS } from "@/lib/departments";
 import { ServiceBoardView } from "./service-board-view";
 import { requireFullAccess } from "@/lib/page-access";
-import { UI_COOKIE, parseBoardUi } from "./ui-state";
+import { UI_COOKIE } from "./ui-state";
 
 const OPEN_STATUSES = ["new", "scheduled", "in_progress", "on_hold"];
 const OPEN_CASE_STATUSES = ["open", "in_progress"];
@@ -16,7 +16,7 @@ const embeddedName = (v: unknown): string | null => {
 
 export default async function ServiceBoardPage() {
   const { supabase, org, userId, isAdmin } = await requireFullAccess();
-  const ui = parseBoardUi((await cookies()).get(UI_COOKIE)?.value);
+  const uiCookie = (await cookies()).get(UI_COOKIE)?.value ?? "";
 
   // Which service boards may this user see?
   let boardKeys: string[];
@@ -37,7 +37,7 @@ export default async function ServiceBoardPage() {
   if (boardKeys.length === 0) {
     return (
       <ServiceBoardView
-        ui={ui}
+        uiCookie={uiCookie}
         boards={[]}
         cases={[]}
         workOrders={[]}
@@ -114,7 +114,7 @@ export default async function ServiceBoardPage() {
 
   return (
     <ServiceBoardView
-      ui={ui}
+      uiCookie={uiCookie}
       boards={SERVICE_BOARDS.filter((d) => boardKeys.includes(d.value))}
       cases={rows(casesRes).map((c) => ({
         id: c.id as string,

@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import {
   CalendarClock,
@@ -21,7 +21,15 @@ import { statusMeta, woCode, jobClassLabel, billingMeta, typeLabel } from "../wo
 import { caseStatusMeta } from "../cases/constants";
 import type { CaseStatus } from "@/lib/database.types";
 import { MonthCalendar, type CalendarItem } from "@/components/app/month-calendar";
-import { CARDS, saveBoardUi, type BoardUi, type CardKey } from "./ui-state";
+import {
+  CARDS,
+  parseBoardUi,
+  readBoardUiCookie,
+  saveBoardUi,
+  subscribeBoardUi,
+  type BoardUi,
+  type CardKey,
+} from "./ui-state";
 
 type Board = { value: string; label: string };
 type CaseRow = {
@@ -80,7 +88,7 @@ const isOverdue = (d: string) => {
 };
 
 export function ServiceBoardView({
-  ui,
+  uiCookie,
   boards,
   cases,
   workOrders,
@@ -88,8 +96,8 @@ export function ServiceBoardView({
   visits,
   technicians,
 }: {
-  /** How the board was last left (cookie), so it opens the same way. */
-  ui: BoardUi;
+  /** How the board was last left (raw cookie), so the first paint matches. */
+  uiCookie: string;
   boards: Board[];
   /** Open and in-progress cases on the boards this user can see. */
   cases: CaseRow[];
@@ -98,30 +106,24 @@ export function ServiceBoardView({
   visits: Visit[];
   technicians: Tech[];
 }) {
+  // The cookie is the state: the server's copy paints the first frame, the
+  // browser's own copy is read from then on, and every change writes it.
+  const raw = useSyncExternalStore(subscribeBoardUi, readBoardUiCookie, () => uiCookie);
+  const ui = useMemo(() => parseBoardUi(raw), [raw]);
   // A saved tab for a board this user has since lost falls back to the first.
-  const [active, setActiveState] = useState<string>(
-    boards.some((b) => b.value === ui.tab) ? (ui.tab as string) : (boards[0]?.value ?? "")
-  );
-  const [asCalendar, setAsCalendarState] = useState(ui.calendar);
-  const [hidden, setHidden] = useState<CardKey[]>(ui.hidden);
+  const active = boards.some((b) => b.value === ui.tab)
+    ? (ui.tab as string)
+    : (boards[0]?.value ?? "");
+  const asCalendar = ui.calendar;
+  const hidden = ui.hidden;
   const shows = (k: CardKey) => !hidden.includes(k);
 
-  // Every change is written straight back, so the next visit opens like this.
   const remember = (next: Partial<BoardUi>) =>
     saveBoardUi({ tab: active, calendar: asCalendar, hidden, ...next });
-  const setActive = (tab: string) => {
-    setActiveState(tab);
-    remember({ tab });
-  };
-  const setAsCalendar = (calendar: boolean) => {
-    setAsCalendarState(calendar);
-    remember({ calendar });
-  };
-  const toggleCard = (k: CardKey) => {
-    const next = hidden.includes(k) ? hidden.filter((x) => x !== k) : [...hidden, k];
-    setHidden(next);
-    remember({ hidden: next });
-  };
+  const setActive = (tab: string) => remember({ tab });
+  const setAsCalendar = (calendar: boolean) => remember({ calendar });
+  const toggleCard = (k: CardKey) =>
+    remember({ hidden: hidden.includes(k) ? hidden.filter((x) => x !== k) : [...hidden, k] });
   const visibleCount = CARDS.filter((c) => shows(c.key)).length;
   const [visitLimit, setVisitLimit] = useState(PAGE);
   const [woLimit, setWoLimit] = useState(PAGE);
