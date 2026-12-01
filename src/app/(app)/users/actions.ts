@@ -284,32 +284,36 @@ export async function renameUser(
 
   const { data: current, error: getErr } = await admin.auth.admin.getUserById(userId);
   if (getErr) return fail(getErr.message);
-  if ((current.user?.email ?? "").toLowerCase() === email) return ok();
+  // Already the login: a retry after the profile step failed. Skip the auth
+  // change, but still write the profile below, or the list never catches up.
+  const alreadyLogin = (current.user?.email ?? "").toLowerCase() === email;
 
-  // Asked up front: GoTrue answers a taken address with a bare 500 and a
-  // message of "{}", which cannot be told apart from any other failure.
-  // Every account has a profile carrying its login, so that is where to look.
-  const { data: taken, error: takenErr } = await admin
-    .from("profiles")
-    .select("id")
-    // Exact, not ilike: "_" is a wildcard there, and usernames use it.
-    // toAuthEmail already lowercased the new address.
-    .eq("email", email)
-    .neq("id", userId)
-    .limit(1);
-  if (takenErr) return fail(takenErr.message);
-  if (taken?.length) return fail("ชื่อผู้ใช้นี้มีคนใช้อยู่แล้ว");
+  if (!alreadyLogin) {
+    // Asked up front: GoTrue answers a taken address with a bare 500 and a
+    // message of "{}", which cannot be told apart from any other failure.
+    // Every account has a profile carrying its login, so that is where to look.
+    const { data: taken, error: takenErr } = await admin
+      .from("profiles")
+      .select("id")
+      // Exact, not ilike: "_" is a wildcard there, and usernames use it.
+      // toAuthEmail already lowercased the new address.
+      .eq("email", email)
+      .neq("id", userId)
+      .limit(1);
+    if (takenErr) return fail(takenErr.message);
+    if (taken?.length) return fail("ชื่อผู้ใช้นี้มีคนใช้อยู่แล้ว");
 
-  // email_confirm applies the change at once. Without it GoTrue may hold the
-  // new address as pending and try to mail a confirmation to it — and
-  // @unicloud.local mailboxes do not exist.
-  const { error: e } = await admin.auth.admin.updateUserById(userId, {
-    email,
-    email_confirm: true,
-  });
-  if (e) {
-    const detail = e.message && e.message !== "{}" ? ": " + e.message : "";
-    return fail("เปลี่ยนชื่อผู้ใช้ไม่สำเร็จ — ชื่อนี้อาจมีคนใช้อยู่แล้ว หรือลองใหม่อีกครั้ง" + detail);
+    // email_confirm applies the change at once. Without it GoTrue may hold the
+    // new address as pending and try to mail a confirmation to it — and
+    // @unicloud.local mailboxes do not exist.
+    const { error: e } = await admin.auth.admin.updateUserById(userId, {
+      email,
+      email_confirm: true,
+    });
+    if (e) {
+      const detail = e.message && e.message !== "{}" ? ": " + e.message : "";
+      return fail("เปลี่ยนชื่อผู้ใช้ไม่สำเร็จ — ชื่อนี้อาจมีคนใช้อยู่แล้ว หรือลองใหม่อีกครั้ง" + detail);
+    }
   }
 
   // Profiles only let a user update their own row, so the session client
