@@ -7,6 +7,7 @@ import { usePathname, useRouter } from "next/navigation";
 import {
   Box,
   Building2,
+  CalendarDays,
   ChevronDown,
   ClipboardCheck,
   ClipboardList,
@@ -54,6 +55,14 @@ const NAV = [
   { href: "/products", label: "สินค้า", icon: Package },
   { href: "/activities", label: "กิจกรรม", icon: ListChecks },
 ] as const;
+
+// กองช่าง opens into its own pages. `exact`: the roster lives at the group's
+// own path, so it must not also light up while the calendar is open.
+const TECHNICIANS_HREF = "/technicians";
+const TECHNICIANS_NAV = [
+  { href: "/technicians", label: "รายชื่อช่าง & ทีม", icon: Users, exact: true },
+  { href: "/technicians/calendar", label: "ปฏิทินช่าง", icon: CalendarDays, exact: false },
+];
 
 // Admin-only settings submenu.
 const SETTINGS_NAV = [
@@ -108,6 +117,8 @@ export function AppShell({
 
   const inSettings = pathname.startsWith("/users") || pathname.startsWith("/settings");
   const [settingsOpen, setSettingsOpen] = useState(inSettings);
+  const inTechnicians = routeMatches(pathname, TECHNICIANS_HREF);
+  const [techniciansOpen, setTechniciansOpen] = useState(inTechnicians);
 
   // On every route change: close the mobile drawer (links in the tab bar and
   // programmatic redirects don't run the sidebar links' onClick), and unfold
@@ -118,6 +129,7 @@ export function AppShell({
     setPrevPath(pathname);
     if (open) setOpen(false);
     if (inSettings && !settingsOpen) setSettingsOpen(true);
+    if (inTechnicians && !techniciansOpen) setTechniciansOpen(true);
   }
 
   const blocked = isTechnician && !isTechnicianAllowed(pathname);
@@ -172,6 +184,54 @@ export function AppShell({
 
         <nav className="min-h-0 flex-1 space-y-1 overflow-y-auto px-3 py-2">
           {visibleNav.map((item) => {
+            if (item.href === TECHNICIANS_HREF) {
+              return (
+                <div key={item.href}>
+                  <button
+                    onClick={() => setTechniciansOpen((o) => !o)}
+                    aria-expanded={techniciansOpen}
+                    className={cn(
+                      "flex w-full items-center gap-3 rounded-md px-3 py-2 text-sm font-medium transition-colors hover:bg-sidebar-accent hover:text-white",
+                      inTechnicians ? "text-white" : "text-slate-300"
+                    )}
+                  >
+                    <item.icon className="h-4.5 w-4.5" />
+                    {item.label}
+                    <ChevronDown
+                      className={cn(
+                        "ml-auto h-4 w-4 transition-transform",
+                        techniciansOpen && "rotate-180"
+                      )}
+                    />
+                  </button>
+                  {techniciansOpen ? (
+                    <div className="mt-1 space-y-1 border-l border-white/10 pl-3">
+                      {TECHNICIANS_NAV.map((sub) => {
+                        const active = sub.exact
+                          ? pathname === sub.href
+                          : routeMatches(pathname, sub.href);
+                        return (
+                          <Link
+                            key={sub.href}
+                            href={sub.href}
+                            onClick={() => setOpen(false)}
+                            className={cn(
+                              "flex items-center gap-3 rounded-md px-3 py-2 text-sm font-medium transition-colors",
+                              active
+                                ? "bg-primary text-white"
+                                : "text-slate-300 hover:bg-sidebar-accent hover:text-white"
+                            )}
+                          >
+                            <sub.icon className="h-4 w-4" />
+                            {sub.label}
+                          </Link>
+                        );
+                      })}
+                    </div>
+                  ) : null}
+                </div>
+              );
+            }
             const active = routeMatches(pathname, item.href);
             return (
               <Link

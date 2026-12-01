@@ -1,0 +1,124 @@
+import { rows } from "@/lib/data";
+import { bangkokDay } from "@/lib/format";
+import { requireFullAccess } from "@/lib/page-access";
+import { statusMeta, woCode } from "../../work-orders/constants";
+import { TechnicianCalendar, type CalEntry } from "./technician-calendar";
+
+/** A to-one embed comes back as an object; the generated types say array. */
+const embeddedName = (v: unknown): string | null => {
+  const row = Array.isArray(v) ? v[0] : v;
+  return (row as { name?: string } | null)?.name ?? null;
+};
+
+/**
+ * ปฏิทินช่าง — who is booked where, by person or by team.
+ *
+ * A technician is on a job either as its owner (work_orders.technician_id) or
+ * as crew (work_order_technicians), and on a course through
+ * activity_technicians. All three are folded here into one list of entries,
+ * each carrying the people on it; the browser does the filtering, because the
+ * whole of it is a few hundred rows and every filter change would otherwise be
+ * a round trip.
+ */
+export default async function TechnicianCalendarPage() {
+  const { supabase, org } = await requireFullAccess();
+
+  const [techRes, teamsRes, woRes, crewRes, trainingRes, traineesRes] = await Promise.all([
+    supabase
+      .from("technicians")
+      .select("id, name, nickname, team_id, active")
+      .eq("org_id", org.id)
+      .order("name", { ascending: true }),
+    supabase
+      .from("technician_teams")
+      .select("id, name, position")
+      .eq("org_id", org.id)
+      .order("position", { ascending: true })
+      .order("name", { ascending: true }),
+    supabase
+      .from("work_orders")
+      .select(
+        "id, number, report_no, title, status, board_key, scheduled_start, scheduled_end, technician_id, sites(name)"
+      )
+      .eq("org_id", org.id)
+      .not("scheduled_start", "is", null),
+    supabase.from("work_order_technicians").select("work_order_id, technician_id").eq("org_id", org.id),
+    supabase
+      .from("activities")
+      .select("id, subject, due_date, done")
+      .eq("org_id", org.id)
+      .eq("type", "training")
+      .not("due_date", "is", null),
+    supabase.from("activity_technicians").select("activity_id, technician_id").eq("org_id", org.id),
+  ]);
+
+  const crewOf = new Map<string, Set<string>>();
+  for (const c of rows(crewRes)) {
+    const set = crewOf.get(c.work_order_id as string) ?? new Set<string>();
+    set.add(c.technician_id as string);
+    crewOf.set(c.work_order_id as string, set);
+  }
+  const traineesOf = new Map<string, string[]>();
+  for (const t of rows(traineesRes)) {
+    const arr = traineesOf.get(t.activity_id as string) ?? [];
+    arr.push(t.technician_id as string);
+    traineesOf.set(t.activity_id as string, arr);
+  }
+
+  const entries: CalEntry[] = [];
+  for (const w of rows(woRes)) {
+    const people = new Set(crewOf.get(w.id as string) ?? []);
+    if (w.technician_id) people.add(w.technician_id as string);
+    // A job nobody is on belongs to no one's calendar.
+    if (!people.size) continue;
+    const s = statusMeta(w.status as never);
+    const start = bangkokDay(w.scheduled_start as string);
+    entries.push({
+      id: `w-${w.id}`,
+      kind: "wo",
+      start,
+      end: w.scheduled_end ? bangkokDay(w.scheduled_end as string) || start : start,
+      href: `/work-orders/${w.id}`,
+      label: `${woCode(w as { number: number | null; report_no: string | null })} · ${w.title}`,
+      statusLabel: s.label,
+      tone: s.tone as CalEntry["tone"],
+      closed: w.status === "completed" || w.status === "cancelled",
+      board: (w.board_key as string) ?? null,
+      site: embeddedName(w.sites),
+      people: [...people],
+    });
+  }
+  for (const a of rows(trainingRes)) {
+    const people = traineesOf.get(a.id as string) ?? [];
+    if (!people.length) continue;
+    const day = bangkokDay(a.due_date as string);
+    entries.push({
+      id: `t-${a.id}`,
+      kind: "training",
+      start: day,
+      end: day,
+      href: "/activities",
+      label: `อบรม · ${a.subject}`,
+      statusLabel: a.done ? "อบรมแล้ว" : "อบรม",
+      tone: "primary",
+      closed: !!a.done,
+      board: null,
+      site: null,
+      people,
+    });
+  }
+
+  return (
+    <TechnicianCalendar
+      technicians={rows(techRes).map((t) => ({
+        id: t.id as string,
+        name: t.name as string,
+        nickname: (t.nickname as string) ?? null,
+        team_id: (t.team_id as string) ?? null,
+        active: !!t.active,
+      }))}
+      teams={rows(teamsRes).map((t) => ({ id: t.id as string, name: t.name as string }))}
+      entries={entries}
+    />
+  );
+}
