@@ -2,8 +2,21 @@
 
 import { useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { HardHat, Mail, Pencil, Phone, Plus, Search, ShieldCheck, Trash2, UserCog, Users, X } from "lucide-react";
-import type { Technician } from "@/lib/database.types";
+import {
+  HardHat,
+  Mail,
+  Pencil,
+  Phone,
+  Plus,
+  Search,
+  ShieldCheck,
+  Trash2,
+  UserCog,
+  Users,
+  UsersRound,
+  X,
+} from "lucide-react";
+import type { Technician, TechnicianTeam } from "@/lib/database.types";
 import { PageHeader } from "@/components/app/page-header";
 import { Avatar } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
@@ -12,6 +25,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select } from "@/components/ui/select";
 import { Modal } from "@/components/ui/modal";
+import { Combobox } from "@/components/ui/combobox";
 import { EmptyState } from "@/components/ui/empty-state";
 import {
   useDataTable,
@@ -22,7 +36,14 @@ import {
   type ColumnDef,
 } from "@/components/ui/data-table";
 import { cn } from "@/lib/utils";
-import { saveTechnician, deleteTechnician, importTechniciansFromUsers } from "./actions";
+import {
+  saveTechnician,
+  deleteTechnician,
+  importTechniciansFromUsers,
+  saveTeam,
+  deleteTeam,
+  setTechnicianTeam,
+} from "./actions";
 
 /**
  * The skills the import form asks about, in its order, then the three this app
@@ -58,9 +79,20 @@ const EMPTY = {
   skills: [] as string[],
   certifications: [] as string[],
   active: "true",
+  team_id: "",
 };
 
-export function TechniciansView({ technicians }: { technicians: Technician[] }) {
+const NO_TEAM = "ยังไม่มีทีม";
+/** "สมชาย (ต้อง)" — the nickname is what the crew actually calls each other. */
+const techLabel = (t: Technician) => (t.nickname ? `${t.name} (${t.nickname})` : t.name);
+
+export function TechniciansView({
+  technicians,
+  teams,
+}: {
+  technicians: Technician[];
+  teams: TechnicianTeam[];
+}) {
   const router = useRouter();
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState(false);
@@ -69,6 +101,61 @@ export function TechniciansView({ technicians }: { technicians: Technician[] }) 
   const [customCert, setCustomCert] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
+  /** The add/rename-team dialog; null = closed, no id = a new team. */
+  const [teamForm, setTeamForm] = useState<{ id?: string; name: string } | null>(null);
+  const [teamError, setTeamError] = useState<string | null>(null);
+
+  const teamName = useMemo(() => {
+    const m = new Map(teams.map((t) => [t.id, t.name]));
+    return (id: string | null) => (id ? m.get(id) : undefined);
+  }, [teams]);
+  const membersOf = useMemo(() => {
+    const m = new Map<string, Technician[]>();
+    for (const t of technicians) {
+      if (!t.team_id) continue;
+      const arr = m.get(t.team_id) ?? [];
+      arr.push(t);
+      m.set(t.team_id, arr);
+    }
+    for (const arr of m.values()) arr.sort((a, b) => a.name.localeCompare(b.name, "th"));
+    return m;
+  }, [technicians]);
+  // A team_id that points at no listed team counts as no team.
+  const teamless = useMemo(
+    () => technicians.filter((t) => !teamName(t.team_id)),
+    [technicians, teamName]
+  );
+
+  function submitTeam(e: React.FormEvent) {
+    e.preventDefault();
+    if (!teamForm) return;
+    setTeamError(null);
+    startTransition(async () => {
+      const res = await saveTeam(teamForm);
+      if (!res.ok) return setTeamError(res.error);
+      setTeamForm(null);
+      router.refresh();
+    });
+  }
+  function removeTeam(team: TechnicianTeam) {
+    const n = membersOf.get(team.id)?.length ?? 0;
+    const msg = n
+      ? `ลบ "${team.name}"? ช่าง ${n} คนในทีมจะยังอยู่ แต่จะกลายเป็น "${NO_TEAM}"`
+      : `ลบ "${team.name}"?`;
+    if (!confirm(msg)) return;
+    startTransition(async () => {
+      const res = await deleteTeam(team.id);
+      if (!res.ok) alert(res.error);
+      else router.refresh();
+    });
+  }
+  function moveToTeam(techId: string, teamId: string | null) {
+    startTransition(async () => {
+      const res = await setTechnicianTeam(techId, teamId);
+      if (!res.ok) alert(res.error);
+      else router.refresh();
+    });
+  }
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -89,6 +176,12 @@ export function TechniciansView({ technicians }: { technicians: Technician[] }) 
         header: "ชื่อ",
         sortAccessor: (t) => t.name,
         filter: { kind: "text", accessor: (t) => t.name },
+      },
+      {
+        key: "team",
+        header: "ทีม",
+        sortAccessor: (t) => teamName(t.team_id) ?? null,
+        filter: { kind: "select", accessor: (t) => teamName(t.team_id) ?? NO_TEAM },
       },
       {
         key: "skills",
@@ -129,7 +222,7 @@ export function TechniciansView({ technicians }: { technicians: Technician[] }) 
       },
       { key: "_actions", header: "" },
     ],
-    []
+    [teamName]
   );
   const table = useDataTable(filtered, columns, {
     initialSort: { key: "name", dir: "asc" },
@@ -147,6 +240,7 @@ export function TechniciansView({ technicians }: { technicians: Technician[] }) 
       skills: t.skills || [],
       certifications: t.certifications || [],
       active: t.active ? "true" : "false",
+      team_id: teamName(t.team_id) ? (t.team_id as string) : "",
     });
     setCustomCert("");
     setError(null);
@@ -165,6 +259,7 @@ export function TechniciansView({ technicians }: { technicians: Technician[] }) 
         skills: form.skills,
         certifications: form.certifications,
         active: form.active === "true",
+        team_id: form.team_id || null,
       });
       if (!res.ok) return setError(res.error);
       setOpen(false);
@@ -219,11 +314,132 @@ export function TechniciansView({ technicians }: { technicians: Technician[] }) 
 
   return (
     <div>
-      <PageHeader title="ช่าง" subtitle="ทีมช่างเทคนิคสำหรับงานบริการภาคสนาม">
+      <PageHeader title="กองช่าง" subtitle="ทีมช่างเทคนิคสำหรับงานบริการภาคสนาม — จัดช่างเข้าทีม">
         <Button variant="secondary" onClick={importUsers} disabled={pending}>
           <Users className="h-4 w-4" /> ดึงช่างจากผู้ใช้ Technician
         </Button>
+        <Button
+          onClick={() => {
+            setTeamError(null);
+            setTeamForm({ name: "" });
+          }}
+        >
+          <Plus className="h-4 w-4" /> เพิ่มทีม
+        </Button>
       </PageHeader>
+
+      {/* Teams: each crew and who is in it. */}
+      <section className="mb-6">
+        {teams.length === 0 ? (
+          <div className="rounded-lg border border-dashed border-border px-4 py-6 text-center text-sm text-muted-foreground">
+            ยังไม่มีทีม — กด &ldquo;เพิ่มทีม&rdquo; เพื่อสร้างทีม เช่น ทีม A, ทีม B แล้วใส่ช่างเข้าทีม
+          </div>
+        ) : (
+          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
+            {teams.map((team) => {
+              const members = membersOf.get(team.id) ?? [];
+              const candidates = technicians
+                .filter((t) => t.team_id !== team.id)
+                .sort((a, b) => a.name.localeCompare(b.name, "th"))
+                .map((t) => ({
+                  value: t.id,
+                  label: techLabel(t),
+                  hint: teamName(t.team_id) ? `ย้ายจาก ${teamName(t.team_id)}` : NO_TEAM,
+                }));
+              return (
+                <div
+                  key={team.id}
+                  className="flex flex-col rounded-lg border border-border bg-card p-4 shadow-sm"
+                >
+                  <div className="mb-3 flex items-center gap-2">
+                    <UsersRound className="h-4 w-4 shrink-0 text-primary" />
+                    <span className="truncate font-medium">{team.name}</span>
+                    <span className="rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground">
+                      {members.length}
+                    </span>
+                    <div className="ml-auto flex">
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        className="h-7 w-7"
+                        title="เปลี่ยนชื่อทีม"
+                        onClick={() => {
+                          setTeamError(null);
+                          setTeamForm({ id: team.id, name: team.name });
+                        }}
+                      >
+                        <Pencil className="h-3.5 w-3.5" />
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        className="h-7 w-7"
+                        title="ลบทีม"
+                        onClick={() => removeTeam(team)}
+                        disabled={pending}
+                      >
+                        <Trash2 className="h-3.5 w-3.5 text-destructive" />
+                      </Button>
+                    </div>
+                  </div>
+                  {members.length === 0 ? (
+                    <p className="mb-3 text-xs text-muted-foreground">ยังไม่มีช่างในทีมนี้</p>
+                  ) : (
+                    <ul className="mb-3 space-y-1.5">
+                      {members.map((t) => (
+                        <li key={t.id} className="flex items-center gap-2 text-sm">
+                          <Avatar
+                            name={t.nickname || t.name}
+                            text={t.nickname || undefined}
+                            className="h-7 w-7 text-[10px]"
+                          />
+                          <span
+                            className={cn(
+                              "min-w-0 flex-1 truncate",
+                              !t.active && "text-muted-foreground"
+                            )}
+                          >
+                            {techLabel(t)}
+                            {!t.active ? " · พักงาน" : ""}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => moveToTeam(t.id, null)}
+                            disabled={pending}
+                            title="เอาออกจากทีม"
+                            aria-label={`เอา ${t.name} ออกจากทีม`}
+                            className="rounded p-1 text-muted-foreground hover:bg-muted hover:text-destructive disabled:opacity-50"
+                          >
+                            <X className="h-3.5 w-3.5" />
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                  <div className="mt-auto">
+                    <Combobox
+                      value=""
+                      onChange={(id) => {
+                        if (id) moveToTeam(id, team.id);
+                      }}
+                      options={candidates}
+                      placeholder="+ เพิ่มช่างเข้าทีม…"
+                      emptyText="ไม่มีช่างให้เพิ่ม"
+                      allowClear={false}
+                      disabled={pending}
+                    />
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+        {teams.length > 0 && teamless.length > 0 ? (
+          <p className="mt-3 text-xs text-muted-foreground">
+            {NO_TEAM} {teamless.length} คน: {teamless.map((t) => t.nickname || t.name).join(", ")}
+          </p>
+        ) : null}
+      </section>
 
       <div className="mb-3 flex flex-wrap items-center gap-2">
         <div className="relative max-w-xs flex-1">
@@ -278,6 +494,13 @@ export function TechniciansView({ technicians }: { technicians: Technician[] }) 
                         ) : null}
                       </div>
                     </div>
+                  </td>
+                  <td className="px-4 py-3">
+                    {teamName(t.team_id) ? (
+                      <Badge tone="info">{teamName(t.team_id)}</Badge>
+                    ) : (
+                      <span className="text-muted-foreground">—</span>
+                    )}
                   </td>
                   <td className="px-4 py-3">
                     {t.skills && t.skills.length ? (
@@ -485,6 +708,21 @@ export function TechniciansView({ technicians }: { technicians: Technician[] }) 
             </div>
           </div>
           <div>
+            <Label htmlFor="team_id">ทีม</Label>
+            <Select
+              id="team_id"
+              value={form.team_id}
+              onChange={(e) => setForm({ ...form, team_id: e.target.value })}
+            >
+              <option value="">— {NO_TEAM} —</option>
+              {teams.map((team) => (
+                <option key={team.id} value={team.id}>
+                  {team.name}
+                </option>
+              ))}
+            </Select>
+          </div>
+          <div>
             <Label htmlFor="active">สถานะ</Label>
             <Select
               id="active"
@@ -501,6 +739,38 @@ export function TechniciansView({ technicians }: { technicians: Technician[] }) 
             </Button>
             <Button type="submit" disabled={pending}>
               {pending ? "กำลังบันทึก…" : "บันทึกการแก้ไข"}
+            </Button>
+          </div>
+        </form>
+      </Modal>
+
+      <Modal
+        open={teamForm !== null}
+        onClose={() => setTeamForm(null)}
+        title={teamForm?.id ? "เปลี่ยนชื่อทีม" : "เพิ่มทีม"}
+      >
+        <form onSubmit={submitTeam} className="space-y-4">
+          {teamError ? (
+            <p className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">{teamError}</p>
+          ) : null}
+          <div>
+            <Label htmlFor="team_name">ชื่อทีม *</Label>
+            <Input
+              id="team_name"
+              value={teamForm?.name ?? ""}
+              onChange={(e) => setTeamForm((f) => (f ? { ...f, name: e.target.value } : f))}
+              placeholder="ทีม A"
+              maxLength={60}
+              required
+              autoFocus
+            />
+          </div>
+          <div className="flex justify-end gap-2 pt-2">
+            <Button type="button" variant="secondary" onClick={() => setTeamForm(null)}>
+              ยกเลิก
+            </Button>
+            <Button type="submit" disabled={pending || !teamForm?.name.trim()}>
+              {pending ? "กำลังบันทึก…" : "บันทึก"}
             </Button>
           </div>
         </form>

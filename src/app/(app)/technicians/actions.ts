@@ -17,7 +17,22 @@ export type TechnicianInput = {
   skills?: string[];
   certifications?: string[];
   active?: boolean;
+  /** Left out = unchanged; null = no team. */
+  team_id?: string | null;
 };
+
+type Supabase = Awaited<ReturnType<typeof getSessionContext>>["supabase"];
+
+/** A team id from the browser is only trusted once it is found in this org. */
+async function teamInOrg(supabase: Supabase, orgId: string, teamId: string) {
+  const { data } = await supabase
+    .from("technician_teams")
+    .select("id")
+    .eq("id", teamId)
+    .eq("org_id", orgId)
+    .maybeSingle();
+  return !!data;
+}
 
 export async function saveTechnician(
   input: TechnicianInput
@@ -33,6 +48,9 @@ export async function saveTechnician(
   }
   const name = input.name?.trim();
   if (!name) return fail("กรุณากรอกชื่อช่าง");
+  if (input.team_id && !(await teamInOrg(supabase, org.id, input.team_id))) {
+    return fail("ไม่พบทีมนี้ — อาจถูกลบไปแล้ว ลองโหลดหน้าใหม่");
+  }
 
   const payload = {
     org_id: org.id,
@@ -43,6 +61,7 @@ export async function saveTechnician(
     skills: input.skills ?? [],
     certifications: input.certifications ?? [],
     active: input.active ?? true,
+    ...(input.team_id !== undefined ? { team_id: input.team_id || null } : {}),
   };
 
   const { data: updated, error } = await supabase
@@ -126,6 +145,82 @@ export async function deleteTechnician(id: string): Promise<ActionResult> {
     .eq("id", id)
     .eq("org_id", org.id);
   if (error) return fail(error.message);
+  revalidatePath("/technicians");
+  return ok();
+}
+
+// ---------------------------------------------------------------------------
+//  Teams (กองช่าง)
+// ---------------------------------------------------------------------------
+
+/** Create a team, or rename one when `id` is given. */
+export async function saveTeam(input: { id?: string; name: string }): Promise<ActionResult> {
+  const { supabase, org } = await getSessionContext();
+  const name = input.name?.trim();
+  if (!name) return fail("กรุณากรอกชื่อทีม");
+  if (name.length > 60) return fail("ชื่อทีมยาวเกินไป");
+
+  let error;
+  if (input.id) {
+    const res = await supabase
+      .from("technician_teams")
+      .update({ name })
+      .eq("id", input.id)
+      .eq("org_id", org.id)
+      .select("id");
+    error = res.error;
+    if (!error && !res.data?.length) return fail("ไม่พบทีมนี้ — อาจถูกลบไปแล้ว");
+  } else {
+    // New teams go to the end of the row.
+    const { data: last } = await supabase
+      .from("technician_teams")
+      .select("position")
+      .eq("org_id", org.id)
+      .order("position", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    const res = await supabase
+      .from("technician_teams")
+      .insert({ org_id: org.id, name, position: ((last?.position as number) ?? 0) + 1 });
+    error = res.error;
+  }
+  if (error) {
+    return fail(error.code === "23505" ? `มีทีมชื่อ "${name}" อยู่แล้ว` : error.message);
+  }
+  revalidatePath("/technicians");
+  return ok();
+}
+
+/** Remove a team. Its technicians stay, without a team. */
+export async function deleteTeam(id: string): Promise<ActionResult> {
+  const { supabase, org } = await getSessionContext();
+  const { error } = await supabase
+    .from("technician_teams")
+    .delete()
+    .eq("id", id)
+    .eq("org_id", org.id);
+  if (error) return fail(error.message);
+  revalidatePath("/technicians");
+  return ok();
+}
+
+/** Put a technician in a team (moving them out of any other), or out of all. */
+export async function setTechnicianTeam(
+  technicianId: string,
+  teamId: string | null
+): Promise<ActionResult> {
+  const { supabase, org } = await getSessionContext();
+  if (teamId && !(await teamInOrg(supabase, org.id, teamId))) {
+    return fail("ไม่พบทีมนี้ — อาจถูกลบไปแล้ว ลองโหลดหน้าใหม่");
+  }
+  const { data, error } = await supabase
+    .from("technicians")
+    .update({ team_id: teamId })
+    .eq("id", technicianId)
+    .eq("org_id", org.id)
+    .select("id");
+  if (error) return fail(error.message);
+  if (!data?.length) return fail("ไม่พบช่างคนนี้ในองค์กรของคุณ");
   revalidatePath("/technicians");
   return ok();
 }

@@ -159,6 +159,17 @@ export interface Technician extends Mutable {
   /** Safety certifications ("ใบเซอร์") — e.g. จป.หัวหน้างาน, จป.ที่สูง. */
   certifications: string[];
   active: boolean;
+  /** The crew this technician works in (ทีม A …), if any. */
+  team_id: string | null;
+}
+
+export interface TechnicianTeam {
+  id: string;
+  org_id: string;
+  name: string;
+  position: number;
+  created_at: string;
+  updated_at: string;
 }
 
 /** งานซ่อมแก้ไข (CM) หรือ บำรุงรักษาเชิงป้องกัน (PM). */

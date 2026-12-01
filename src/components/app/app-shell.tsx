@@ -50,7 +50,7 @@ const NAV = [
   { href: "/work-orders", label: "ใบงาน (แจกงานซ่อม/บริการ)", icon: Wrench },
   { href: "/service-contracts", label: "สัญญาบริการ", icon: Repeat },
   { href: "/warranties", label: "การรับประกัน", icon: ShieldCheck },
-  { href: "/technicians", label: "ช่าง", icon: HardHat },
+  { href: "/technicians", label: "กองช่าง", icon: HardHat },
   { href: "/products", label: "สินค้า", icon: Package },
   { href: "/activities", label: "กิจกรรม", icon: ListChecks },
 ] as const;
