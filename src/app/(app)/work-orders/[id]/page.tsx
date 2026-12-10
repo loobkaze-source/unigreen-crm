@@ -32,6 +32,7 @@ export default async function WorkOrderDetailPage({
     partsRes,
     techRes,
     companyRes,
+    siteRes,
     contactRes,
     caseRes,
     contractRes,
@@ -62,6 +63,14 @@ export default async function WorkOrderDetailPage({
       .limit(500),
     workOrder.company_id
       ? supabase.from("companies").select("name").eq("id", workOrder.company_id).maybeSingle()
+      : Promise.resolve({ data: null, error: null }),
+    // Where the job is, with the person usually met there.
+    workOrder.site_id
+      ? supabase
+          .from("sites")
+          .select("id, name, address, map_url, contacts(first_name, last_name, phone)")
+          .eq("id", workOrder.site_id)
+          .maybeSingle()
       : Promise.resolve({ data: null, error: null }),
     workOrder.contact_id
       ? supabase
@@ -122,9 +131,18 @@ export default async function WorkOrderDetailPage({
   const parts = rows(partsRes);
   const techList = rows(techRes);
   const company = row<{ name: string }>(companyRes);
-  const contact = row<{ first_name: string; last_name: string | null; phone: string | null }>(
-    contactRes
-  );
+  type ContactRow = { first_name: string; last_name: string | null; phone: string | null };
+  const siteRow = row<{
+    id: string;
+    name: string;
+    address: string | null;
+    map_url: string | null;
+    contacts: unknown;
+  }>(siteRes);
+  // The person named on the job, else the site's own contact — as on งานของฉัน.
+  const contact =
+    row<ContactRow>(contactRes) ??
+    one(siteRow?.contacts as ContactRow | ContactRow[] | null | undefined);
   const caseRow = row<{ code: string | null; number: number | null; subject: string }>(caseRes);
   const contractRow = row<{ contract_no: string | null; title: string; sites: unknown }>(
     contractRes
@@ -201,6 +219,14 @@ export default async function WorkOrderDetailPage({
       backLabel={fieldOnly ? "กลับไปงานของฉัน" : "กลับไปใบงาน"}
       technicianName={techList.find((t) => t.id === workOrder.technician_id)?.name}
       companyName={company?.name}
+      site={
+        siteRow && {
+          id: siteRow.id,
+          name: siteRow.name,
+          address: siteRow.address,
+          mapUrl: siteRow.map_url,
+        }
+      }
       contactName={
         contact ? [contact.first_name, contact.last_name].filter(Boolean).join(" ") : undefined
       }

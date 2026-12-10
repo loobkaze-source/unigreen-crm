@@ -149,6 +149,7 @@ export function WorkOrderDetail({
   backLabel = "กลับไปใบงาน",
   technicianName,
   companyName,
+  site,
   clashes,
   contactName,
   contactPhone,
@@ -181,6 +182,8 @@ export function WorkOrderDetail({
   backLabel?: string;
   technicianName?: string;
   companyName?: string;
+  /** The site the job is linked to, if it is linked to one. */
+  site: { id: string; name: string; address: string | null; mapUrl: string | null } | null;
   /** Anything this job's people are also down for that day. */
   clashes: { label: string; href: string }[];
   contactName?: string;
@@ -222,12 +225,14 @@ export function WorkOrderDetail({
   const s = statusMeta(workOrder.status);
   const p = priorityMeta(workOrder.priority);
 
+  // A job carries its own copy of the address for a one-off place; most leave it
+  // blank and mean the site's.
+  const address = workOrder.site_address || site?.address || null;
   const mapHref =
     workOrder.site_map_url ||
-    (workOrder.site_address
-      ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
-          workOrder.site_address
-        )}`
+    site?.mapUrl ||
+    (address
+      ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(address)}`
       : null);
 
   function changeStatus(status: string) {
@@ -630,8 +635,31 @@ export function WorkOrderDetail({
           <div className="flex items-start gap-2">
             <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />
             <div className="min-w-0">
-              <div className="text-xs text-muted-foreground">สถานที่</div>
-              <div className="text-sm">{workOrder.site_address || "—"}</div>
+              <div className="text-xs text-muted-foreground">ไซต์งาน</div>
+              {site ? (
+                <div className="break-words text-sm">
+                  {/* Field technicians can't open the site's own page. */}
+                  {canEdit ? (
+                    <Link href={`/sites/${site.id}`} className="text-primary hover:underline">
+                      {site.name}
+                    </Link>
+                  ) : (
+                    site.name
+                  )}
+                </div>
+              ) : null}
+              {address && address !== site?.name ? (
+                <div
+                  className={cn(
+                    "whitespace-pre-line break-words",
+                    site ? "text-xs text-muted-foreground" : "text-sm"
+                  )}
+                >
+                  {address}
+                </div>
+              ) : site ? null : (
+                <div className="text-sm">—</div>
+              )}
               {mapHref ? (
                 <a
                   href={mapHref}
