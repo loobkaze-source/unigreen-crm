@@ -255,10 +255,66 @@ const SERVICE_CONTRACTS = {
   ],
 };
 
+/**
+ * The กองช่าง sheet — technicians and their teams, edited in Excel and read
+ * back by import-technicians-sheet.mjs.
+ *
+ * Deliberately NOT in SPECS. Every template in SPECS is read by import-xlsx.mjs,
+ * where a blank cell means "leave it alone" and a row that matches nothing is
+ * created. Neither is right for technicians: the sheet has to be able to empty a
+ * team or take a skill away, and a technician cannot be created from a row,
+ * because each one belongs to a user account that has to exist first. So this
+ * sheet has its own importer, and the bulk one skips it ("ไม่ตรงเทมเพลต").
+ *
+ * There is no blank template either — the sheet is only useful with the current
+ * people already in it, which export-technicians.mjs writes.
+ */
+const TECHNICIANS = {
+  file: "technicians-edit.xlsx",
+  title: "แก้ไขข้อมูลกองช่าง (technicians + ทีม)",
+  table: "public.technicians",
+  intro: [
+    "แก้ในชีต “ข้อมูล” เท่านั้น — แถวที่ 1 เป็นหัวคอลัมน์ ห้ามแก้ ห้ามสลับลำดับ ห้ามลบ",
+    LEGEND,
+    "1 แถว = ช่าง 1 คน ไฟล์นี้ดึงมาจากระบบ ณ ตอนที่สร้างไฟล์ — แก้ค่าที่ต้องการ แล้วนำเข้ากลับด้วย node scripts/import-technicians-sheet.mjs",
+    "ไฟล์นี้ “แก้ของเดิม” เท่านั้น — ไม่สร้างช่างใหม่ ช่างทุกคนผูกกับบัญชีผู้ใช้ (role Technician) ต้องสร้างผู้ใช้ที่หน้าผู้ใช้ก่อน ระบบจะเพิ่มเข้าทะเบียนช่างให้เอง",
+    "แถวที่หาช่างในระบบไม่เจอ จะถูกข้ามพร้อมแจ้งเหตุผล · ช่างที่ลบแถวออกจากไฟล์ = ไม่แตะต้อง (ไม่ได้ลบช่าง)",
+    "ต่างจากเทมเพลตนำเข้าอื่น: ช่องที่เว้นว่าง = ล้างค่านั้นทิ้ง (เช่น เว้นว่างช่องทีม = ไม่มีทีม, เว้นว่างช่องทักษะ = ไม่มีทักษะ) ยกเว้นช่อง active ที่เว้นว่าง = ไม่เปลี่ยน",
+    "ถ้าลบทั้งคอลัมน์ออกจากไฟล์ (ทั้งหัวคอลัมน์) = ไม่แตะข้อมูลนั้นของทุกคน",
+    "การเปลี่ยนชื่อทีม ลบทีม และเรียงลำดับทีม ทำในหน้ากองช่างของแอป — ไฟล์นี้ทำได้แค่ย้ายคนเข้า/ออกทีม และสร้างทีมใหม่โดยพิมพ์ชื่อใหม่ลงในช่องทีม",
+    "ก่อนนำเข้าจริงให้รันแบบทดลองก่อนเสมอ (ไม่ใส่ --apply) จะแสดงว่าใครเปลี่ยนอะไรบ้าง รวมถึงทักษะที่จะถูกเอาออก",
+  ],
+  cols: [
+    { key: "name", req: true, type: "ข้อความ", width: 26,
+      desc: "ชื่อ-นามสกุลช่าง — ใช้จับคู่กับช่างในระบบเมื่อไม่มี id (ถ้าแก้ชื่อแล้วแถวยังมี id อยู่ ระบบจะเปลี่ยนชื่อให้ แถวที่ไม่มีชื่อจะถูกข้าม)" },
+    { key: "nickname", type: "ข้อความ", width: 14,
+      desc: "ชื่อเล่น — ที่ทีมใช้เรียกกัน แสดงต่อท้ายชื่อในหน้ากองช่างและปฏิทิน" },
+    { key: "team", type: "ข้อความ", width: 18,
+      desc: "ชื่อทีม เช่น ทีม A — 1 คนอยู่ได้ทีมเดียว · เว้นว่าง = ไม่มีทีม · พิมพ์ชื่อที่ยังไม่มีในระบบ = สร้างทีมใหม่ให้ (ต่อท้ายลำดับทีมที่มีอยู่)" },
+    { key: "phone", type: "ข้อความ", width: 16, fmt: "text",
+      desc: "เบอร์โทร — ตั้งรูปแบบช่องเป็น Text ไว้แล้ว เลข 0 นำหน้าจะไม่หาย" },
+    { key: "email", type: "อีเมล", width: 28,
+      desc: "อีเมลติดต่อของช่าง (ไม่ใช่ username ที่ใช้เข้าระบบ — ชื่อผู้ใช้และรหัสผ่านไม่ถูกแตะต้องเลย)" },
+    { key: "skills", type: "ข้อความ คั่นด้วย ,", width: 40,
+      desc: "ทักษะ คั่นด้วยจุลภาค เช่น “Solar, EV, Pump” · ใส่ค่าเท่าไหร่ ระบบเก็บเท่านั้น (ค่าที่ไม่เคยมีในระบบจะถูกเตือนในโหมดทดลอง กันพิมพ์ผิด)" },
+    { key: "certifications", type: "ข้อความ คั่นด้วย ,", width: 34,
+      desc: "ใบเซอร์ความปลอดภัย คั่นด้วยจุลภาค เช่น “จป.หัวหน้างาน, จป.ที่สูง”" },
+    { key: "active", type: "ตัวเลือก", width: 13, list: ["ใช้งาน", "ไม่ใช้งาน"],
+      desc: "สถานะ: ใช้งาน = รับงานได้, ไม่ใช้งาน = ซ่อนจากรายชื่อที่มอบหมายงาน · เว้นว่าง = ไม่เปลี่ยน" },
+    { key: "id", rec: true, type: "รหัสระบบ (อย่าแก้)", width: 12,
+      desc: "รหัสภายในของช่าง — ห้ามแก้ ห้ามลบ ใช้จับคู่แถวนี้กับช่างในระบบ ทำให้เปลี่ยนชื่อช่างในไฟล์ได้โดยไม่หลุดจากเดิม · แถวที่ไม่มี id จะจับคู่ด้วยชื่อแทน" },
+  ],
+  examples: [
+    ["สมชาย ใจดี", "ต้อง", "ทีม A", "0812345678", "somchai@example.co.th", "Solar, EV, Pump", "จป.หัวหน้างาน, จป.ที่สูง", "ใช้งาน", "(ระบบเติมให้)"],
+    ["วราภรณ์ ศรีสุข", "", "ทีม B", "0898765432", "", "ATG, POS", "", "ใช้งาน", "(ระบบเติมให้)"],
+    ["ธนวัฒน์", "วัฒน์", "", "", "", "", "", "ไม่ใช้งาน", "(ระบบเติมให้)"],
+  ],
+};
+
 /** In the order they must be imported — parents before children. */
 export const SPECS = [COMPANIES, CONTACTS, SITES, ASSETS, SERVICE_CONTRACTS];
 
-export { LEGEND, COMPANIES, CONTACTS, SITES, ASSETS, SERVICE_CONTRACTS };
+export { LEGEND, COMPANIES, CONTACTS, SITES, ASSETS, SERVICE_CONTRACTS, TECHNICIANS };
 
 /** Identify which template a sheet's header row came from. */
 export function specForHeaders(headers) {
