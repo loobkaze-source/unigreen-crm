@@ -1,81 +1,75 @@
 // Full data backup -> JSON. Run: node scripts/backup.mjs
-// Uses SUPABASE_SERVICE_ROLE_KEY if present (all rows), else signs in as a
-// member (RLS -> your workspace's rows). Output goes to backups/ (gitignored).
-import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
-import { createClient } from "@supabase/supabase-js";
+// Needs SUPABASE_SERVICE_ROLE_KEY in .env.local. Output goes to backups/ in the
+// repo (gitignored). Covers every database table; it does not cover uploaded
+// files (Storage) or login accounts (auth.users).
+//
+// The tables come from the live database rather than a list kept here, so a
+// migration that adds one cannot be forgotten. Any read error, or a table that
+// comes back short, stops the run: a backup with a hole in it is worse than none.
+import { writeFileSync, mkdirSync, statSync, renameSync } from "node:fs";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { connect } from "./crm-connect.mjs";
 
-const env = Object.fromEntries(
-  readFileSync("c:/CRM/.env.local", "utf8")
-    .split(/\r?\n/)
-    .filter((l) => l && !l.startsWith("#") && l.includes("="))
-    .map((l) => {
-      const i = l.indexOf("=");
-      return [l.slice(0, i).trim(), l.slice(i + 1).trim()];
-    })
-);
+const PAGE = 1000;
+const OUT_DIR = fileURLToPath(new URL("../backups", import.meta.url));
 
-const URL = env.NEXT_PUBLIC_SUPABASE_URL;
-const ANON = env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-const SVC = env.SUPABASE_SERVICE_ROLE_KEY || "";
-const svcValid = SVC.length >= 40 && !/your-|placeholder/i.test(SVC);
+const { sb, url } = await connect();
 
-// Optional member login for the RLS fallback (only used if no service key).
-const LOGIN_EMAIL = process.env.BACKUP_EMAIL || "nudach0318@gmail.com";
-const LOGIN_PW = process.env.BACKUP_PW || "123456";
-
-// Every table created by supabase/migrations/*.sql, roughly parent-before-child
-// so the list doubles as a restore order. Keep in sync when a migration adds a
-// table — verify with:
-//   grep -ohiE "create table[[:space:]]+(if not exists[[:space:]]+)?public\.[a-zA-Z_]+" \
-//     supabase/migrations/*.sql | awk '{print $NF}' | sed 's/public\.//' | sort -u
-const TABLES = [
-  "organizations", "organization_members", "profiles", "invites",
-  "stages", "companies", "contacts", "contact_companies", "leads", "deals",
-  "activities", "cases", "case_attachments", "case_assets", "products",
-  "sites", "asset_groups", "equipment",
-  "technicians", "work_orders", "work_order_items", "work_order_assets",
-  "work_order_photos", "work_order_parts",
-  "service_contracts", "service_visits", "warranties",
-  "board_assignments",
-];
-
-const sb = svcValid
-  ? createClient(URL, SVC, { auth: { persistSession: false } })
-  : createClient(URL, ANON);
-
-if (!svcValid) {
-  const { error } = await sb.auth.signInWithPassword({ email: LOGIN_EMAIL, password: LOGIN_PW });
-  if (error) {
-    console.log("SIGN-IN FAILED:", error.message);
-    console.log("→ ใส่ SUPABASE_SERVICE_ROLE_KEY ใน .env.local หรือ set BACKUP_EMAIL/BACKUP_PW ที่ล็อกอินได้");
-    process.exit(1);
-  }
-  console.log("mode: member session (RLS) as", LOGIN_EMAIL);
-} else {
-  console.log("mode: service role (all rows)");
+/** Every table the API exposes, with its primary key columns. */
+async function listTables() {
+  const key = sb.supabaseKey;
+  const res = await fetch(`${url}/rest/v1/`, {
+    headers: { apikey: key, Authorization: `Bearer ${key}` },
+  });
+  if (!res.ok) throw new Error(`could not list the tables: HTTP ${res.status}`);
+  const { definitions } = await res.json();
+  const tables = Object.entries(definitions ?? {}).map(([name, def]) => ({
+    name,
+    pk: Object.entries(def.properties ?? {})
+      .filter(([, p]) => p.description?.includes("<pk/>"))
+      .map(([col]) => col),
+  }));
+  if (!tables.length) throw new Error("the database listed no tables");
+  return tables.sort((a, b) => a.name.localeCompare(b.name));
 }
 
-const out = { exported_at: new Date().toISOString(), source: URL, tables: {} };
-let totalRows = 0;
-for (const t of TABLES) {
-  // paginate in case a table is large
+async function readTable({ name, pk }) {
+  const { count, error: countError } = await sb.from(name).select("*", { count: "exact", head: true });
+  if (countError || count == null) throw new Error(`${name}: ${countError?.message || "could not count rows"}`);
   const rows = [];
-  let from = 0;
-  const page = 1000;
-  for (;;) {
-    const { data, error } = await sb.from(t).select("*").range(from, from + page - 1);
-    if (error) { console.log(`  ${t}: ERROR ${error.message}`); break; }
-    rows.push(...(data ?? []));
-    if (!data || data.length < page) break;
-    from += page;
+  for (let from = 0; ; from += PAGE) {
+    let q = sb.from(name).select("*");
+    // Without a fixed order, pages can overlap and skip rows.
+    for (const col of pk) q = q.order(col, { ascending: true });
+    const { data, error } = await q.range(from, from + PAGE - 1);
+    if (error) throw new Error(`${name}: ${error.message}`);
+    rows.push(...data);
+    if (data.length < PAGE) break;
   }
-  out.tables[t] = rows;
-  totalRows += rows.length;
-  console.log(`  ${t}: ${rows.length}`);
+  if (rows.length < count) throw new Error(`${name}: read ${rows.length} of ${count} rows`);
+  const unique = new Set(rows.map((r) => JSON.stringify(pk.map((c) => r[c]))));
+  if (pk.length && unique.size !== rows.length) throw new Error(`${name}: the same row was read twice, run it again`);
+  return rows;
 }
 
-mkdirSync("c:/CRM/backups", { recursive: true });
-const stamp = new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19);
-const file = `c:/CRM/backups/unicloud-backup-${stamp}.json`;
-writeFileSync(file, JSON.stringify(out, null, 2), "utf8");
-console.log(`\n✅ ${totalRows} rows -> ${file}`);
+const out = { exported_at: new Date().toISOString(), source: url, tables: {} };
+let total = 0;
+for (const table of await listTables()) {
+  // A view is derived from tables already being saved.
+  if (!table.pk.length) {
+    console.log(`  ${table.name}: skipped (no primary key)`);
+    continue;
+  }
+  const rows = await readTable(table);
+  out.tables[table.name] = rows;
+  total += rows.length;
+  console.log(`  ${table.name}: ${rows.length}`);
+}
+
+mkdirSync(OUT_DIR, { recursive: true });
+const stamp = out.exported_at.replace(/[:.]/g, "-").slice(0, 19);
+const file = join(OUT_DIR, `unicloud-backup-${stamp}.json`);
+writeFileSync(`${file}.part`, JSON.stringify(out, null, 2), "utf8");
+renameSync(`${file}.part`, file);
+console.log(`\n✅ ${total} rows, ${Object.keys(out.tables).length} tables, ${(statSync(file).size / 1e6).toFixed(1)} MB -> ${file}`);
