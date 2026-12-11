@@ -40,14 +40,19 @@ function cellXml(ref, value, style) {
  * rows: [{ height?, cells: [{v, s}] }]
  * cols: [{ width, style? }]
  */
-export function sheetXml({ cols = [], rows = [], freezeRows = 0, autoFilter, merges = [], validations = [] }) {
+export function sheetXml({ cols = [], rows = [], freezeRows = 0, freezeCols = 0, autoFilter, merges = [], validations = [] }) {
   const lastCol = colName(Math.max(1, cols.length));
   const dim = `A1:${lastCol}${Math.max(1, rows.length)}`;
 
-  const pane = freezeRows
-    ? `<pane ySplit="${freezeRows}" topLeftCell="A${freezeRows + 1}" activePane="bottomLeft" state="frozen"/>` +
-      `<selection pane="bottomLeft" activeCell="A${freezeRows + 1}" sqref="A${freezeRows + 1}"/>`
-    : "";
+  // Rows and/or leading columns held still while the rest scrolls.
+  const topLeft = `${colName(freezeCols + 1)}${freezeRows + 1}`;
+  const activePane = freezeRows && freezeCols ? "bottomRight" : freezeRows ? "bottomLeft" : "topRight";
+  const pane =
+    freezeRows || freezeCols
+      ? `<pane${freezeCols ? ` xSplit="${freezeCols}"` : ""}${freezeRows ? ` ySplit="${freezeRows}"` : ""}` +
+        ` topLeftCell="${topLeft}" activePane="${activePane}" state="frozen"/>` +
+        `<selection pane="${activePane}" activeCell="${topLeft}" sqref="${topLeft}"/>`
+      : "";
 
   const colsXml = cols.length
     ? `<cols>${cols
@@ -109,10 +114,12 @@ export const S = {
   WRAP: 8,       // bordered + wrapped body cell
   EX_BODY: 9,    // example row cell (light grey fill)
   HEAD_REC: 10,  // amber header — optional, but other templates match on it
+  TICK: 11,      // bordered, centred body cell — a ✓ column
+  HEAD_ALT: 12,  // blue header — a second group of columns beside the green ones
 };
 
 /** Header fill for a column, and how the guide sheet labels it. */
-export const headStyle = (c) => (c.req ? S.HEAD_REQ : c.rec ? S.HEAD_REC : S.HEAD_OPT);
+export const headStyle = (c) => (c.req ? S.HEAD_REQ : c.rec ? S.HEAD_REC : c.alt ? S.HEAD_ALT : S.HEAD_OPT);
 export const headNeed = (c) => (c.req ? "ใช่" : c.rec ? "แนะนำ" : "—");
 
 const STYLES =
@@ -126,13 +133,14 @@ const STYLES =
   `<font><i/><sz val="10"/><color rgb="FF6B7280"/><name val="Calibri"/><family val="2"/></font>` +
   `<font><b/><sz val="14"/><color rgb="FF111827"/><name val="Calibri"/><family val="2"/></font>` +
   `</fonts>` +
-  `<fills count="6">` +
+  `<fills count="7">` +
   `<fill><patternFill patternType="none"/></fill>` +
   `<fill><patternFill patternType="gray125"/></fill>` +
   `<fill><patternFill patternType="solid"><fgColor rgb="FF15803D"/><bgColor indexed="64"/></patternFill></fill>` +
   `<fill><patternFill patternType="solid"><fgColor rgb="FFC2410C"/><bgColor indexed="64"/></patternFill></fill>` +
   `<fill><patternFill patternType="solid"><fgColor rgb="FFF3F4F6"/><bgColor indexed="64"/></patternFill></fill>` +
   `<fill><patternFill patternType="solid"><fgColor rgb="FFB45309"/><bgColor indexed="64"/></patternFill></fill>` +
+  `<fill><patternFill patternType="solid"><fgColor rgb="FF1D4ED8"/><bgColor indexed="64"/></patternFill></fill>` +
   `</fills>` +
   `<borders count="2">` +
   `<border><left/><right/><top/><bottom/><diagonal/></border>` +
@@ -140,7 +148,7 @@ const STYLES =
   `<top style="thin"><color rgb="FFD1D5DB"/></top><bottom style="thin"><color rgb="FFD1D5DB"/></bottom><diagonal/></border>` +
   `</borders>` +
   `<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>` +
-  `<cellXfs count="11">` +
+  `<cellXfs count="13">` +
   `<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>` +
   `<xf numFmtId="0" fontId="1" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>` +
   `<xf numFmtId="0" fontId="1" fillId="3" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>` +
@@ -152,6 +160,8 @@ const STYLES =
   `<xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyAlignment="1"><alignment vertical="top" wrapText="1"/></xf>` +
   `<xf numFmtId="0" fontId="0" fillId="4" borderId="1" xfId="0" applyFill="1" applyBorder="1" applyAlignment="1"><alignment vertical="top" wrapText="1"/></xf>` +
   `<xf numFmtId="0" fontId="1" fillId="5" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>` +
+  `<xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>` +
+  `<xf numFmtId="0" fontId="1" fillId="6" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>` +
   `</cellXfs>` +
   `<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>` +
   `</styleSheet>`;

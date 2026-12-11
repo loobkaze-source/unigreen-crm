@@ -67,3 +67,32 @@ export async function loadTechnicians(sb, orgId) {
   if (error) throw new Error(`อ่านช่างไม่ได้: ${error.message}`);
   return data ?? [];
 }
+
+/**
+ * The sheet wrote "Dispensor" once; the app and the work-order types say
+ * "Dispenser". The export and the sheet importer apply the same correction so a
+ * technician never ends up with the two spellings side by side.
+ */
+export const SPELLING = new Map([["Dispensor", "Dispenser"]]);
+export const fixSpelling = (v) => SPELLING.get(v) ?? v;
+
+/**
+ * The skills and certificates the technicians page offers as chips, read from
+ * its source so this list cannot drift from the page. Empty if the page moves
+ * or the lists are renamed — callers then fall back to what is already in use.
+ */
+export function appPresets() {
+  try {
+    const src = readFileSync(
+      fileURLToPath(new URL("../src/app/(app)/technicians/technicians-view.tsx", import.meta.url)),
+      "utf8"
+    );
+    const grab = (name) => {
+      const m = src.match(new RegExp(`const ${name} = \\[([\\s\\S]*?)\\];`));
+      return m ? [...m[1].matchAll(/"([^"]+)"/g)].map((x) => x[1]) : [];
+    };
+    return { skills: grab("SKILLS"), certs: grab("CERTS") };
+  } catch {
+    return { skills: [], certs: [] };
+  }
+}

@@ -15,6 +15,9 @@
  *   - It never creates a technician. Every technician belongs to a user account
  *     that has to exist first; a row that matches nobody is reported and left.
  *   - `user_id` — the account, and with it the username — is never written.
+ *   - Skills and certificates are one ✓ column each ("ทักษะ: Solar"). A ticked
+ *     cell is a skill held, an empty one is not. A skill with no column in the
+ *     file is left alone.
  *   - Rows are matched on the `id` column first, then on name, so a technician
  *     can be renamed in the sheet without becoming "someone who is not found".
  *
@@ -23,11 +26,10 @@
  *
  * Dry by default. Take a backup first:  node scripts/backup.mjs
  */
-import { readFileSync } from "node:fs";
 import { basename } from "node:path";
-import { fileURLToPath } from "node:url";
 import { readSheet } from "./xlsx-read.mjs";
-import { connect, loadTeams, loadTechnicians } from "./crm-connect.mjs";
+import { SKILL_PREFIX, CERT_PREFIX } from "./import-schema.mjs";
+import { connect, loadTeams, loadTechnicians, appPresets, fixSpelling } from "./crm-connect.mjs";
 
 const args = process.argv.slice(2);
 const APPLY = args.includes("--apply");
@@ -47,25 +49,14 @@ const foldSaraAm = (v) => v.replace(/ํา/g, "ำ");
 /** Loose key for matching human-typed text. */
 const norm = (v) => foldSaraAm(clean(v)).toLowerCase();
 
-const splitList = (v) => [...new Set(String(v ?? "").split(/[,，;\n]/).map(clean).filter(Boolean))];
 const sameSet = (a, b) => a.length === b.length && [...a].sort().join("\u0000") === [...b].sort().join("\u0000");
 
-/** The app's own skill and certificate presets — what "known" means for the typo warning. */
-function presetsFromApp() {
-  try {
-    const src = readFileSync(
-      fileURLToPath(new URL("../src/app/(app)/technicians/technicians-view.tsx", import.meta.url)),
-      "utf8"
-    );
-    const grab = (name) => {
-      const m = src.match(new RegExp(`const ${name} = \\[([\\s\\S]*?)\\];`));
-      return m ? [...m[1].matchAll(/"([^"]+)"/g)].map((x) => x[1]) : [];
-    };
-    return { skills: grab("SKILLS"), certs: grab("CERTS") };
-  } catch {
-    return { skills: [], certs: [] };
-  }
-}
+/**
+ * A ✓ cell. Anything typed counts (✓, x, 1, yes) except the things that read as
+ * "no" — someone who types 0 or "ไม่" in a box means it is not ticked.
+ */
+const NOT_TICKED = new Set(["0", "false", "no", "n", "-", "ไม่", "✗", "×"]);
+const isTick = (v) => clean(v) !== "" && !NOT_TICKED.has(norm(v));
 
 // ---------------------------------------------------------------------------
 //  Load
@@ -82,21 +73,24 @@ if (!has("name") && !has("id")) {
   console.error(`✗ ${basename(FILE)} ไม่ใช่ไฟล์แก้ไขกองช่าง — ไม่พบคอลัมน์ name หรือ id (ต้องสร้างไฟล์ด้วย node scripts/export-technicians.mjs)`);
   process.exit(1);
 }
-const KNOWN_COLS = ["name", "nickname", "team", "phone", "email", "skills", "certifications", "active", "id"];
-const unknownCols = header.filter((h) => h && !KNOWN_COLS.includes(h));
+const KNOWN_COLS = ["name", "nickname", "team", "phone", "email", "active", "id"];
+/** "ทักษะ: Solar" / "ใบเซอร์: จป.ที่สูง" — one ✓ column per skill or certificate. */
+const tickColumns = (prefix) =>
+  header
+    .map((h, i) => ({ i, m: h.match(new RegExp(`^${prefix.trim().replace(":", "")}\\s*:\\s*(.+)$`)) }))
+    .filter((x) => x.m)
+    .map((x) => ({ i: x.i, name: clean(x.m[1]) }));
+const skillCols = tickColumns(SKILL_PREFIX);
+const certCols = tickColumns(CERT_PREFIX);
+const tickIdx = new Set([...skillCols, ...certCols].map((c) => c.i));
+const unknownCols = header.filter((h, i) => h && !KNOWN_COLS.includes(h) && !tickIdx.has(i));
 
 /** Skills and certificates already on someone, plus the app's presets. */
-const preset = presetsFromApp();
+const preset = appPresets();
 const knownSkills = new Map();
 const knownCerts = new Map();
 for (const v of [...preset.skills, ...techs.flatMap((t) => t.skills ?? [])]) knownSkills.set(norm(v), v);
 for (const v of [...preset.certs, ...techs.flatMap((t) => t.certifications ?? [])]) knownCerts.set(norm(v), v);
-
-/**
- * The sheet wrote "Dispensor" once; the app and the work-order types say
- * "Dispenser". Same correction import-technicians.mjs makes, so the two importers agree.
- */
-const SPELLING = new Map([["Dispensor", "Dispenser"]]);
 
 const byId = new Map(techs.map((t) => [t.id, t]));
 const byName = new Map();
@@ -187,22 +181,22 @@ for (let i = 1; i < sheet.rows.length; i++) {
       else errors.push(`active ต้องเป็น “ใช้งาน” หรือ “ไม่ใช้งาน” (ได้ “${v}”)`);
     }
   }
-  for (const [key, known, labelTh] of [
-    ["skills", knownSkills, "ทักษะ"],
-    ["certifications", knownCerts, "ใบเซอร์"],
+  // Each ✓ column decides one value. A value with no column in the file is
+  // left as it is, so dropping a column from the sheet never strips it from anyone.
+  for (const [key, cols, known, labelTh] of [
+    ["skills", skillCols, knownSkills, "ทักษะ"],
+    ["certifications", certCols, knownCerts, "ใบเซอร์"],
   ]) {
-    if (!has(key)) continue;
-    const list = [
-      ...new Set(
-        splitList(cells[col(key)]).map((v) => {
-          const fixed = SPELLING.get(v) ?? v;
-          return known.get(norm(fixed)) ?? fixed; // adopt the spelling already in use
-        })
-      ),
-    ];
-    want[key] = list;
-    for (const v of list) {
-      if (!known.has(norm(v))) note.push(`${labelTh}ใหม่ที่ไม่เคยมีในระบบ: “${v}” (ถ้าพิมพ์ผิดให้แก้ก่อนนำเข้า)`);
+    if (!cols.length) continue;
+    const named = cols.map((c) => fixSpelling(c.name));
+    const decided = new Set(named.map(norm));
+    const kept = (hit[key] ?? []).map(fixSpelling).filter((v) => !decided.has(norm(v)));
+    const ticked = cols
+      .filter((c) => isTick(cells[c.i]))
+      .map((c) => known.get(norm(fixSpelling(c.name))) ?? fixSpelling(c.name)); // adopt the spelling already in use
+    want[key] = [...new Set([...kept, ...ticked])];
+    for (const v of ticked) {
+      if (!known.has(norm(v))) note.push(`${labelTh}ใหม่ที่ไม่เคยมีในระบบ: “${v}” (ถ้าพิมพ์ผิดให้แก้ชื่อหัวคอลัมน์ก่อนนำเข้า)`);
     }
   }
   // Learn a new value so the second row that uses it is not warned about again.

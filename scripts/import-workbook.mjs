@@ -21,13 +21,14 @@ const VALIDATION_ROWS = 2000;
  * @param data  rows as objects keyed by column key — [] for a blank template
  */
 function buildDataSheet(spec, data) {
+  const bodyStyle = (c) => (c.fmt === "text" ? S.TEXT : c.fmt === "tick" ? S.TICK : S.BODY);
   const cols = spec.cols.map((c) => ({
     width: c.width,
-    style: c.fmt === "text" ? S.TEXT : undefined,
+    style: c.fmt === "text" ? S.TEXT : c.fmt === "tick" ? S.TICK : undefined,
   }));
-  const header = { height: 32, cells: spec.cols.map((c) => ({ v: c.key, s: headStyle(c) })) };
+  const header = { height: spec.headHeight ?? 32, cells: spec.cols.map((c) => ({ v: c.key, s: headStyle(c) })) };
   const body = data.map((row) => ({
-    cells: spec.cols.map((c) => ({ v: row[c.key] ?? "", s: c.fmt === "text" ? S.TEXT : S.BODY })),
+    cells: spec.cols.map((c) => ({ v: row[c.key] ?? "", s: bodyStyle(c) })),
   }));
   const validations = spec.cols
     .map((c, i) =>
@@ -43,6 +44,7 @@ function buildDataSheet(spec, data) {
     cols,
     rows: [header, ...body],
     freezeRows: 1,
+    freezeCols: spec.freezeCols ?? 0,
     autoFilter: `A1:${colName(spec.cols.length)}${Math.max(1, data.length + 1)}`,
     validations,
   });
