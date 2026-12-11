@@ -1,0 +1,1118 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>คู่มือ Unicloud CRM</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Thai:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #f6f8fb;
+    --surface: #ffffff;
+    --ink: #17233a;
+    --quiet: #586579;
+    --line: #dde3ec;
+    --accent: #2563eb;
+    --accent-soft: #e6effd;
+    --band: #eef2f7;
+    --warn-bg: #fdf3e1;
+    --warn-line: #d9942a;
+    --nav-bg: #12233f;
+    --nav-ink: #c8d3e4;
+    --nav-active: #ffffff;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0f1623;
+      --surface: #182233;
+      --ink: #e7ecf4;
+      --quiet: #a3afc2;
+      --line: #2e3b50;
+      --accent: #6ea0f5;
+      --accent-soft: #1d2f4f;
+      --band: #1f2b3f;
+      --warn-bg: #3a2c14;
+      --warn-line: #d9a24a;
+      --nav-bg: #0b1320;
+    }
+  }
+
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; scroll-padding-top: 72px; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: "Noto Sans Thai", "Leelawadee UI", "Tahoma", sans-serif;
+    font-size: 16px;
+    line-height: 1.75;
+  }
+  a { color: var(--accent); }
+
+  .layout { display: grid; grid-template-columns: 272px minmax(0, 1fr); min-height: 100vh; }
+
+  .toc {
+    position: sticky; top: 0; align-self: start;
+    height: 100vh; overflow-y: auto;
+    background: var(--nav-bg); color: var(--nav-ink);
+    padding: 28px 16px;
+  }
+  .toc-brand { color: #fff; font-weight: 700; font-size: 18px; padding: 0 12px; }
+  .toc-sub { font-size: 13px; padding: 0 12px 20px; color: var(--nav-ink); }
+  .toc ol { list-style: none; margin: 0; padding: 0; }
+  .toc a {
+    display: block; padding: 7px 12px; border-radius: 8px;
+    color: var(--nav-ink); text-decoration: none; font-size: 15px; line-height: 1.45;
+  }
+  .toc a:hover { background: rgba(255,255,255,.08); color: var(--nav-active); }
+  .toc a.active { background: #2563eb; color: var(--nav-active); }
+  .print-btn {
+    margin: 20px 12px 0; padding: 8px 12px; width: calc(100% - 24px);
+    background: transparent; color: var(--nav-ink);
+    border: 1px solid rgba(255,255,255,.28); border-radius: 8px;
+    font: inherit; font-size: 14px; cursor: pointer;
+  }
+  .print-btn:hover { color: #fff; border-color: #fff; }
+
+  main { padding: 48px 32px 96px; min-width: 0; }
+  .page { max-width: 780px; margin: 0 auto; }
+
+  h1 { font-size: 34px; line-height: 1.3; margin: 0 0 4px; font-weight: 700; }
+  .meta { color: var(--quiet); font-size: 14px; margin: 0 0 20px; }
+  .lead { font-size: 18px; margin: 0 0 12px; }
+
+  section { padding-top: 32px; margin-top: 32px; border-top: 1px solid var(--line); }
+  h2 { font-size: 26px; line-height: 1.35; margin: 0 0 10px; font-weight: 700; }
+  h3 { font-size: 18px; line-height: 1.4; margin: 28px 0 8px; font-weight: 600; }
+  p { margin: 0 0 12px; }
+  ol, ul { margin: 0 0 14px; padding-left: 26px; }
+  li { margin-bottom: 5px; }
+
+  .table-wrap {
+    overflow-x: auto; margin: 12px 0 16px;
+    background: var(--surface); border: 1px solid var(--line); border-radius: 10px;
+  }
+  table { border-collapse: collapse; width: 100%; font-size: 15px; line-height: 1.6; }
+  th, td { padding: 10px 14px; text-align: left; vertical-align: top; border-bottom: 1px solid var(--line); }
+  th { background: var(--band); font-weight: 600; white-space: nowrap; }
+  tr:last-child td { border-bottom: 0; }
+  td:first-child { font-weight: 500; }
+
+  .note {
+    margin: 14px 0; padding: 10px 14px;
+    background: var(--warn-bg); border-left: 3px solid var(--warn-line); border-radius: 0 8px 8px 0;
+  }
+
+  figure { margin: 16px 0 12px; }
+  .diagram {
+    overflow-x: auto; background: var(--surface);
+    border: 1px solid var(--line); border-radius: 10px; padding: 8px;
+  }
+  .diagram svg { display: block; width: 100%; min-width: 620px; height: auto; font-family: inherit; }
+  figcaption { color: var(--quiet); font-size: 13px; margin-top: 6px; }
+  .d-band { fill: var(--band); }
+  .d-box { fill: var(--surface); stroke: var(--quiet); stroke-width: 1.25; }
+  .d-main { fill: var(--accent-soft); stroke: var(--accent); stroke-width: 2; }
+  .d-line { fill: none; stroke: var(--quiet); stroke-width: 1.25; }
+  .d-head { fill: var(--quiet); }
+  .d-ink { fill: var(--ink); }
+  .d-quiet { fill: var(--quiet); }
+
+  /* Screen illustrations. They always use the app's light theme, so a figure
+     looks like the real screen even when this page is showing in dark mode. */
+  .shot { margin: 16px 0 18px; }
+  .shot-frame {
+    overflow-x: auto; border: 1px solid var(--line); border-radius: 10px;
+    background: #f5f8fd;
+  }
+  .ui {
+    color: #0f172a; font-size: 13px; line-height: 1.5; padding: 16px;
+    background: #f5f8fd;
+  }
+  .ui.wide { min-width: 660px; }
+  .ui * { box-sizing: border-box; }
+  .ui h4 { margin: 0; font-size: 18px; line-height: 1.35; font-weight: 700; }
+  .ui-sub { color: #58657a; font-size: 12px; }
+  .ui-mono { font-family: Consolas, "Courier New", monospace; font-size: 12px; color: #58657a; }
+  .ui-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .ui-between { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+  .ui-stack > * + * { margin-top: 10px; }
+  .ui-grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 12px; }
+  .ui-grid3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px 12px; }
+  .ui-card { background: #fff; border: 1px solid #e3e9f2; border-radius: 10px; padding: 12px; }
+  .ui-label { display: block; font-size: 12px; font-weight: 500; margin-bottom: 3px; }
+  .ui-input {
+    display: block; min-height: 34px; padding: 6px 10px; background: #fff;
+    border: 1px solid #d8e1ef; border-radius: 7px; color: #0f172a;
+  }
+  .ui-input.empty { color: #8a96a8; }
+  .ui-btn {
+    display: inline-block; padding: 6px 12px; border-radius: 7px; font-weight: 500;
+    white-space: nowrap; border: 1px solid transparent;
+    background: #2563eb; color: #fff;
+  }
+  .ui-btn.sec { background: #eef2f9; color: #0f172a; }
+  .ui-btn.out { background: transparent; border-color: #e3e9f2; color: #0f172a; }
+  .ui-link { color: #2563eb; font-weight: 500; }
+  .ui-b {
+    display: inline-block; padding: 1px 8px; border-radius: 999px;
+    font-size: 11.5px; font-weight: 500; white-space: nowrap;
+    background: #eef2f9; color: #58657a;
+  }
+  .ui-b.ok { background: #dcfce7; color: #15803d; }
+  .ui-b.warn { background: #fef3c7; color: #b45309; }
+  .ui-b.bad { background: #fee2e2; color: #b91c1c; }
+  .ui-b.info { background: #e0f2fe; color: #0369a1; }
+  .ui-tabs { display: flex; gap: 2px; border-bottom: 1px solid #e3e9f2; }
+  .ui-tab { padding: 6px 14px; color: #58657a; font-weight: 500; border-bottom: 2px solid transparent; margin-bottom: -1px; }
+  .ui-tab.on { color: #2563eb; border-color: #2563eb; }
+  .ui-seg { display: inline-flex; border: 1px solid #e3e9f2; border-radius: 7px; padding: 2px; background: #fff; }
+  .ui-seg span { padding: 3px 10px; border-radius: 5px; color: #58657a; font-weight: 500; }
+  .ui-seg .on { background: #2563eb; color: #fff; }
+  .ui-chip { padding: 3px 12px; border-radius: 999px; border: 1px solid #e3e9f2; background: #fff; color: #58657a; font-weight: 500; white-space: nowrap; }
+  .ui-chip.on { background: #2563eb; border-color: #2563eb; color: #fff; }
+  .ui table { font-size: 12.5px; background: #fff; }
+  .ui th { background: #eef2f9; padding: 6px 10px; white-space: nowrap; color: #0f172a; }
+  .ui td { padding: 7px 10px; border-color: #e3e9f2; font-weight: 400; color: #0f172a; }
+  .ui tr:last-child td { border-bottom: 0; }
+  .ui-tablewrap { border: 1px solid #e3e9f2; border-radius: 10px; overflow: hidden; }
+  .ui-filter td { background: #f8fafd; padding: 4px 10px; color: #8a96a8; font-size: 11.5px; }
+
+  .ui-shell { display: grid; grid-template-columns: 186px minmax(0, 1fr); padding: 0; min-width: 680px; }
+  .ui-side { background: #0b1b33; color: #b7c4d8; padding: 12px 10px; display: flex; flex-direction: column; gap: 8px; }
+  .ui-side .brand { color: #fff; font-weight: 700; font-size: 15px; padding: 2px 8px; }
+  .ui-side .org { background: #15294a; border-radius: 7px; padding: 5px 8px; font-size: 11px; }
+  .ui-side .org b { display: block; color: #fff; font-size: 12px; font-weight: 500; }
+  .ui-side .item { padding: 4px 8px; border-radius: 6px; font-size: 12px; }
+  .ui-side .item.on { background: #2563eb; color: #fff; }
+  .ui-side .me { margin-top: 6px; padding-top: 8px; border-top: 1px solid rgba(255,255,255,.12); font-size: 11px; }
+  .ui-side .me b { display: block; color: #fff; font-size: 12px; font-weight: 500; }
+  .ui-main { padding: 14px; min-width: 0; }
+
+  .ui-phones { display: grid; grid-template-columns: repeat(auto-fit, minmax(214px, 1fr)); gap: 12px; align-items: start; padding: 14px; }
+  .ui-phone { border: 1px solid #d8e1ef; border-radius: 16px; background: #f5f8fd; padding: 10px; }
+  .ui-phone-title { font-size: 11px; font-weight: 600; color: #58657a; margin-bottom: 6px; text-align: center; }
+  .job { background: #fff; border: 1px solid #e3e9f2; border-radius: 10px; overflow: hidden; font-size: 12px; }
+  .job-body { padding: 10px; }
+  .job-title { font-weight: 500; font-size: 13px; margin-top: 4px; line-height: 1.4; }
+  .job-sec { border-top: 1px solid #e3e9f2; padding: 8px 10px; }
+  .job-actions { display: flex; border-top: 1px solid #e3e9f2; }
+  .job-actions span { flex: 1; text-align: center; padding: 8px 2px; color: #2563eb; font-weight: 500; border-left: 1px solid #e3e9f2; }
+  .job-actions span:first-child { border-left: 0; }
+  .job-actions .go { flex: 2; background: #2563eb; color: #fff; font-weight: 600; }
+  .job-close { padding: 10px; text-align: center; color: #fff; font-weight: 600; font-size: 13px; background: #64748b; }
+  .job-close.ready { background: #059669; }
+  .job-sign { border: 1px dashed #d8e1ef; border-radius: 7px; padding: 8px; text-align: center; color: #2563eb; font-weight: 500; margin-top: 4px; }
+  .sig-box { flex: 1; min-height: 110px; border: 1px dashed #c6d1e2; border-radius: 10px; background: #fff; display: flex; align-items: center; justify-content: center; color: #58657a; }
+
+  .ui-modal { max-width: 620px; margin: 0 auto; background: #fff; border: 1px solid #e3e9f2; border-radius: 12px; padding: 16px; }
+  .ui-modal-title { font-size: 15px; font-weight: 600; margin-bottom: 10px; }
+  .ui-foot { display: flex; justify-content: flex-end; gap: 8px; align-items: center; margin-top: 14px; flex-wrap: wrap; }
+  .asset-pick { border: 1px solid #e3e9f2; border-radius: 7px; background: #f8fafd; padding: 6px; }
+  .asset-row { padding: 6px 8px; border: 1px solid transparent; border-radius: 7px; }
+  .asset-row.on { border-color: #b4cbf6; background: #fff; }
+  .box { display: inline-block; width: 13px; height: 13px; border: 1px solid #94a3b8; border-radius: 3px; vertical-align: -2px; margin-right: 6px; background: #fff; }
+  .box.on { background: #2563eb; border-color: #2563eb; }
+  .cond { display: flex; gap: 4px; margin: 5px 0 0 19px; }
+  .cond span { flex: 1; text-align: center; border: 1px solid #e3e9f2; border-radius: 6px; padding: 2px 4px; font-size: 11.5px; color: #58657a; background: #fff; }
+  .cond .on { border-color: #ef4444; background: #fee2e2; color: #b91c1c; font-weight: 500; }
+
+  .kanban { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+  .kanban-col { background: #eef2f9; border-radius: 10px; padding: 8px; min-height: 150px; }
+  .kanban-head { display: flex; justify-content: space-between; font-weight: 600; font-size: 12px; margin-bottom: 6px; }
+  .deal { background: #fff; border: 1px solid #e3e9f2; border-radius: 8px; padding: 8px; }
+  .deal + .deal { margin-top: 6px; }
+  .deal b { font-weight: 500; display: block; }
+
+  .round { display: flex; gap: 8px; align-items: flex-start; padding: 7px 2px; border-bottom: 1px solid #eef2f9; }
+  .round:last-child { border-bottom: 0; }
+  .round .dot { width: 15px; height: 15px; border: 1.5px solid #94a3b8; border-radius: 50%; flex: none; margin-top: 2px; }
+  .round .dot.done { background: #16a34a; border-color: #16a34a; }
+  .round .seq { width: 22px; flex: none; font-weight: 600; color: #58657a; }
+  .round .body { flex: 1; min-width: 0; }
+  .bar { height: 7px; background: #e3e9f2; border-radius: 99px; overflow: hidden; margin: 4px 0; }
+  .bar i { display: block; height: 100%; background: #2563eb; border-radius: 99px; }
+
+  .pin {
+    display: inline-flex; align-items: center; justify-content: center;
+    width: 20px; height: 20px; border-radius: 50%; flex: none;
+    background: #ea580c; color: #fff; font-size: 11.5px; font-weight: 700; line-height: 1;
+    font-style: normal; vertical-align: middle;
+    box-shadow: 0 0 0 2px #fff;
+  }
+  .shot figcaption { font-size: 13.5px; font-weight: 600; color: var(--ink); margin-top: 8px; }
+  .keys { list-style: none; margin: 6px 0 0; padding: 0; font-size: 15px; line-height: 1.6; }
+  .keys li { display: flex; gap: 8px; align-items: flex-start; margin-bottom: 4px; }
+  .keys .pin { margin-top: 3px; box-shadow: none; }
+
+  @media (max-width: 900px) {
+    .layout { display: block; }
+    .toc { position: static; height: auto; padding: 20px 8px; }
+    .toc-sub { padding-bottom: 10px; }
+    .toc ol { display: grid; grid-template-columns: 1fr 1fr; gap: 2px; }
+    .toc a { font-size: 14px; }
+    .print-btn { display: none; }
+    main { padding: 28px 16px 64px; }
+    h1 { font-size: 28px; }
+    h2 { font-size: 23px; }
+    html { scroll-padding-top: 12px; }
+  }
+
+  @media print {
+    :root {
+      --bg: #fff; --surface: #fff; --ink: #000; --quiet: #444; --line: #bbb;
+      --band: #eee; --accent: #1d4ed8; --accent-soft: #e6effd; --warn-bg: #fff;
+    }
+    html { scroll-behavior: auto; }
+    body { font-size: 11.5pt; line-height: 1.6; }
+    .layout { display: block; }
+    .toc { display: none; }
+    main { padding: 0; }
+    .page { max-width: none; }
+    section { break-inside: auto; }
+    h2, h3 { break-after: avoid; }
+    tr, figure, .note, .shot { break-inside: avoid; }
+    .shot-frame { overflow: visible; }
+    .ui.wide, .ui-shell { min-width: 0; }
+    .ui, .pin, .ui-btn, .ui-b, .ui-side, .ui-chip, .ui-seg .on, .job-actions .go, .job-close, .round .dot, .bar i, .kanban-col, .box.on, .cond .on {
+      -webkit-print-color-adjust: exact; print-color-adjust: exact;
+    }
+    .table-wrap, .diagram { overflow: visible; }
+    .diagram svg { min-width: 0; }
+    a { color: inherit; text-decoration: none; }
+  }
+</style>
+</head>
+<body>
+<div class="layout">
+  <nav class="toc" aria-label="สารบัญ">
+    <div class="toc-brand">Unicloud CRM</div>
+    <div class="toc-sub">คู่มือการใช้งาน</div>
+    <ol>
+      <li><a href="#overview">ภาพรวม</a></li>
+      <li><a href="#start">เริ่มต้นใช้งาน</a></li>
+      <li><a href="#roles">สิทธิ์ตามบทบาท</a></li>
+      <li><a href="#tech">ช่างภาคสนาม</a></li>
+      <li><a href="#cases">เคส (แจ้งซ่อม)</a></li>
+      <li><a href="#work-orders">ใบงานและ Service Board</a></li>
+      <li><a href="#contracts">สัญญาบริการ</a></li>
+      <li><a href="#customers">ลูกค้า ไซต์งาน Asset และการรับประกัน</a></li>
+      <li><a href="#sales">งานขาย</a></li>
+      <li><a href="#admin">สำหรับแอดมิน</a></li>
+      <li><a href="#faq">ปัญหาที่พบบ่อย</a></li>
+    </ol>
+    <button class="print-btn" type="button" onclick="window.print()">พิมพ์ / บันทึก PDF</button>
+  </nav>
+
+  <main>
+    <div class="page">
+      <header>
+        <h1>คู่มือการใช้งาน Unicloud CRM</h1>
+        <p class="meta">ฉบับวันที่ 06-11-2026</p>
+        <p class="lead">คู่มือนี้บอกวิธีใช้ Unicloud CRM ตามหน้าที่ของแต่ละคน ถ้าเป็นช่าง อ่านหัวข้อ <a href="#start">เริ่มต้นใช้งาน</a> และ <a href="#tech">ช่างภาคสนาม</a> ก็เริ่มงานได้เลย</p>
+        <p class="note">ภาพประกอบในคู่มือนี้เป็นภาพจำลองที่วาดตามหน้าจอจริง ชื่อลูกค้า เลขที่ และตัวเลขทั้งหมดเป็นข้อมูลสมมติ หน้าจอจริงอาจต่างเล็กน้อยตามสิทธิ์ของคุณและขนาดจอ ตัวเลขสีส้ม <i class="pin">1</i> ในภาพตรงกับคำอธิบายใต้ภาพ</p>
+      </header>
+
+      <section id="overview">
+        <h2>ภาพรวม</h2>
+        <p>งานบริการเริ่มจากเคสหรือรอบของสัญญา แล้วกลายเป็นใบงานที่ช่างรับไปทำหน้างาน</p>
+        <figure>
+          <div class="diagram">
+            <svg viewBox="0 0 760 340" role="img" aria-label="ปิดงานได้เมื่อลูกค้าเซ็นแล้ว และปิดเคสได้เมื่อทุกใบงานจบ" font-size="13">
+              <defs>
+                <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                  <path d="M0 0L10 5L0 10z" class="d-head"/>
+                </marker>
+              </defs>
+              <text x="24" y="32" font-size="15" font-weight="600" class="d-ink">ปิดงานได้เมื่อลูกค้าเซ็นแล้ว และปิดเคสได้เมื่อทุกใบงานจบ</text>
+              <rect class="d-band" x="24" y="52" width="712" height="80" rx="8"/>
+              <rect class="d-band" x="24" y="140" width="712" height="80" rx="8"/>
+              <rect class="d-band" x="24" y="228" width="712" height="92" rx="8"/>
+              <text font-size="12" font-weight="600" class="d-ink"><tspan x="36" y="89">Customer Service</tspan><tspan x="36" y="105">/ Dispatcher</tspan></text>
+              <text x="36" y="184" font-size="12" font-weight="600" class="d-ink">Dispatcher</text>
+              <text x="36" y="272" font-size="12" font-weight="600" class="d-ink">ช่าง</text>
+              <g class="d-line" marker-end="url(#arrow)">
+                <path d="M285 92H410V158" marker-end="url(#arrow)"/>
+                <path d="M285 180H325" marker-end="url(#arrow)"/>
+                <path d="M410 202V224H210V246" marker-end="url(#arrow)"/>
+                <path d="M260 268H280" marker-end="url(#arrow)"/>
+                <path d="M380 268H400" marker-end="url(#arrow)"/>
+                <path d="M500 268H540" marker-end="url(#arrow)"/>
+                <path d="M590 246V114" marker-end="url(#arrow)"/>
+              </g>
+              <rect class="d-box" x="155" y="70" width="130" height="44" rx="8"/>
+              <text x="220" y="96" text-anchor="middle" class="d-ink">เปิดเคส</text>
+              <rect class="d-box" x="540" y="70" width="100" height="44" rx="8"/>
+              <text x="590" y="96" text-anchor="middle" class="d-ink">ปิดเคส</text>
+              <rect class="d-box" x="155" y="158" width="130" height="44" rx="8"/>
+              <text x="220" y="184" text-anchor="middle" class="d-ink">รอบบริการตามสัญญา</text>
+              <rect class="d-box" x="325" y="158" width="170" height="44" rx="8"/>
+              <text x="410" y="184" text-anchor="middle" class="d-ink">สร้างใบงาน มอบหมายช่าง</text>
+              <rect class="d-box" x="160" y="246" width="100" height="44" rx="8"/>
+              <text x="210" y="272" text-anchor="middle" class="d-ink">รับงาน</text>
+              <rect class="d-box" x="280" y="246" width="100" height="44" rx="8"/>
+              <text x="330" y="272" text-anchor="middle" class="d-ink">เริ่มงาน</text>
+              <rect class="d-main" x="400" y="246" width="100" height="44" rx="8"/>
+              <text x="450" y="272" text-anchor="middle" font-weight="600" class="d-ink">ลูกค้าเซ็น</text>
+              <rect class="d-box" x="540" y="246" width="100" height="44" rx="8"/>
+              <text x="590" y="272" text-anchor="middle" class="d-ink">ปิดงาน</text>
+              <text x="310" y="216" text-anchor="middle" font-size="11.5" class="d-quiet">ขึ้นในงานของฉัน</text>
+              <text font-size="11.5" class="d-quiet"><tspan x="600" y="177">เมื่อทุกใบงาน</tspan><tspan x="600" y="193">เสร็จหรือยกเลิก</tspan></text>
+              <text x="590" y="308" text-anchor="middle" font-size="11.5" class="d-quiet">เครื่องที่เสียกลับเป็น ใช้งานได้</text>
+            </svg>
+          </div>
+          <figcaption>การส่งต่องานบริการ · จากแจ้งซ่อมถึงปิดเคส</figcaption>
+        </figure>
+        <p>แผนภาพนี้แสดงงานตามปกติ ใบงานที่มาจากสัญญาหรือสร้างเดี่ยวๆ จะจบที่การปิดงาน โดยไม่มีเคสให้ปิดต่อ</p>
+      </section>
+
+      <section id="start">
+        <h2>เริ่มต้นใช้งาน</h2>
+        <p>เข้าใช้งานที่ <a href="https://unicloudcrm.netlify.app">unicloudcrm.netlify.app</a> ได้ทั้งคอมพิวเตอร์และมือถือ โดยไม่ต้องติดตั้งแอป</p>
+
+        <h3>เข้าสู่ระบบครั้งแรก</h3>
+        <ol>
+          <li>กรอกชื่อผู้ใช้หรืออีเมล และรหัสผ่านเริ่มต้นที่ได้จากแอดมิน แล้วกด <strong>เข้าสู่ระบบ</strong></li>
+          <li>ระบบจะพาไปหน้า <strong>ตั้งรหัสผ่านใหม่</strong> ก่อนเสมอ ตั้งรหัสอย่างน้อย 6 ตัวอักษร แล้วกรอกยืนยันอีกครั้ง</li>
+          <li>กด <strong>บันทึกและเข้าใช้งาน</strong></li>
+        </ol>
+        <figure class="shot">
+          <div class="shot-frame"><div class="ui">
+            <div class="ui-card ui-stack" style="max-width:340px;margin:0 auto;padding:18px">
+              <div><h4>ยินดีต้อนรับกลับมา</h4><div class="ui-sub">เข้าสู่ระบบพื้นที่ทำงาน Unicloud CRM ของคุณ</div></div>
+              <div><span class="ui-label">ชื่อผู้ใช้ หรือ อีเมล <i class="pin">1</i></span><span class="ui-input empty">เช่น somchai</span></div>
+              <div>
+                <div class="ui-between"><span class="ui-label">รหัสผ่าน <i class="pin">2</i></span><span class="ui-sub">ลืมรหัส? ติดต่อผู้ดูแลระบบ</span></div>
+                <span class="ui-input empty">••••••••</span>
+              </div>
+              <div class="ui-row"><span class="ui-btn" style="flex:1;text-align:center">เข้าสู่ระบบ</span><i class="pin">3</i></div>
+            </div>
+          </div></div>
+          <figcaption>รูปที่ 1 หน้าเข้าสู่ระบบ</figcaption>
+          <ul class="keys">
+            <li><i class="pin">1</i><span>ชื่อผู้ใช้ที่แอดมินให้มา ถ้าบัญชีของคุณใช้อีเมล ให้กรอกอีเมล</span></li>
+            <li><i class="pin">2</i><span>รหัสผ่านเริ่มต้น หรือรหัสที่คุณตั้งเอง</span></li>
+            <li><i class="pin">3</i><span>กดเพื่อเข้าระบบ ครั้งแรกจะไปหน้าตั้งรหัสผ่านใหม่ก่อน</span></li>
+          </ul>
+        </figure>
+
+        <p>ถ้าลืมรหัสผ่าน ให้ติดต่อแอดมิน ระบบไม่มีการรีเซ็ตทางอีเมล แอดมินจะตั้งรหัสชั่วคราวให้ แล้วคุณต้องตั้งรหัสของตัวเองอีกครั้ง</p>
+
+        <h3>บัญชีของฉัน</h3>
+        <p>กดชื่อของคุณที่มุมล่างซ้ายของเมนู เพื่อเลือกรูปประจำตัวหรือเปลี่ยนรหัสผ่าน แถบเดียวกันนี้มีปุ่มสลับโหมดสว่าง/มืด และปุ่ม <strong>ออกจากระบบ</strong></p>
+
+        <h3>เมนูหลัก</h3>
+        <figure class="shot">
+          <div class="shot-frame"><div class="ui ui-shell">
+            <div class="ui-side">
+              <div class="brand">Unicloud</div>
+              <div class="org">พื้นที่ทำงาน<b>บริษัทตัวอย่าง จำกัด</b></div>
+              <div class="ui-row" style="padding:0 8px"><span style="color:#fff;font-weight:500;font-size:11px">เมนู</span><i class="pin">1</i></div>
+              <div>
+                <div class="item">แดชบอร์ด</div>
+                <div class="item">ลูกค้า</div>
+                <div class="item">ผู้ติดต่อ</div>
+                <div class="item">ไซต์งาน</div>
+                <div class="item">Asset</div>
+                <div class="item">Service Board</div>
+                <div class="item">เคส (แจ้งซ่อม)</div>
+                <div class="item on">ใบงาน (แจกงานซ่อม/บริการ)</div>
+                <div class="item">สัญญาบริการ</div>
+                <div class="item">การรับประกัน</div>
+                <div class="item">ช่าง</div>
+                <div class="item">สินค้า</div>
+                <div class="item">กิจกรรม</div>
+              </div>
+              <div class="me"><div class="ui-row" style="justify-content:space-between"><span><b>สมชาย ใจดี</b>somchai</span><i class="pin">2</i></div></div>
+            </div>
+            <div class="ui-main ui-stack">
+              <div class="ui-between">
+                <div><h4>ใบงาน</h4><div class="ui-sub">ใบสั่งงานสำรวจ ติดตั้ง และบำรุงรักษาหน้างาน</div></div>
+                <div class="ui-row"><span class="ui-btn">+ สร้างใบสั่งงาน</span><i class="pin">3</i></div>
+              </div>
+              <div class="ui-row">
+                <span class="ui-input empty" style="flex:1;min-width:150px">ค้นหางาน / เลขที่ / ที่อยู่…</span><i class="pin">4</i>
+                <span class="ui-seg"><span class="on">รายการ</span><span>กำหนดการ</span></span>
+              </div>
+              <div class="ui-tablewrap"><table>
+                <thead><tr><th>เลขที่ / งาน</th><th>สถานะ</th><th>ช่าง</th><th>นัดหมาย</th></tr></thead>
+                <tbody>
+                  <tr class="ui-filter"><td>กรอง… <i class="pin">5</i></td><td>ทั้งหมด</td><td>ทั้งหมด</td><td></td></tr>
+                  <tr><td><span class="ui-mono">SER-1126-00001-01</span><br>ตรวจเช็คเครื่อง ATG</td><td><span class="ui-b info">นัดหมายแล้ว</span></td><td>ช่างเอ</td><td>10-11-2026 09:00</td></tr>
+                  <tr><td><span class="ui-mono">WO-0002</span><br>เปลี่ยนมอเตอร์ปั๊ม</td><td><span class="ui-b warn">กำลังดำเนินการ</span></td><td>ช่างบี</td><td>06-11-2026 13:00</td></tr>
+                </tbody>
+              </table></div>
+            </div>
+          </div></div>
+          <figcaption>รูปที่ 2 หน้าจอหลัก เปิดหน้าใบงานเป็นตัวอย่าง</figcaption>
+          <ul class="keys">
+            <li><i class="pin">1</i><span>เมนูด้านซ้าย รายการที่เห็นขึ้นกับบทบาท แอดมินจะมีเมนูตั้งค่าเพิ่มที่ท้ายรายการ</span></li>
+            <li><i class="pin">2</i><span>ชื่อของคุณ กดเพื่อเปิดบัญชีของฉัน ข้างกันมีปุ่มสลับโหมดสว่าง/มืด และปุ่มออกจากระบบ</span></li>
+            <li><i class="pin">3</i><span>ปุ่มเพิ่มรายการใหม่ อยู่มุมขวาบนของทุกหน้าที่เพิ่มข้อมูลได้</span></li>
+            <li><i class="pin">4</i><span>ช่องค้นหา ถ้าหารายการเก่าไม่เจอ ให้พิมพ์ที่นี่</span></li>
+            <li><i class="pin">5</i><span>แถวกรองรายคอลัมน์ และกดหัวคอลัมน์เพื่อเรียงลำดับ</span></li>
+          </ul>
+        </figure>
+        <div class="table-wrap"><table>
+          <thead><tr><th>เมนู</th><th>ใช้ทำอะไร</th></tr></thead>
+          <tbody>
+            <tr><td>งานของฉัน</td><td>งานที่มอบหมายให้ช่างคนนั้น</td></tr>
+            <tr><td>แดชบอร์ด</td><td>ภาพรวมตัวเลขและทางลัด</td></tr>
+            <tr><td>ลูกค้า / ผู้ติดต่อ</td><td>บริษัทลูกค้า และบุคคลที่ติดต่อด้วย</td></tr>
+            <tr><td>ดีล</td><td>บอร์ดติดตามการขาย</td></tr>
+            <tr><td>ไซต์งาน</td><td>สถานที่ติดตั้งของลูกค้า และเครื่องในแต่ละไซต์</td></tr>
+            <tr><td>Asset</td><td>ทะเบียนเครื่องทั้งหมด พร้อมประวัติการซ่อม</td></tr>
+            <tr><td>Service Board</td><td>งานบริการที่เปิดอยู่ และรอบบริการที่กำลังจะถึง</td></tr>
+            <tr><td>เคส (แจ้งซ่อม)</td><td>คำร้องและปัญหาจากลูกค้า</td></tr>
+            <tr><td>ใบงาน</td><td>งานที่มอบหมายให้ช่างไปทำหน้างาน</td></tr>
+            <tr><td>สัญญาบริการ</td><td>สัญญาดูแลรายปี และรอบเข้าบริการ</td></tr>
+            <tr><td>การรับประกัน</td><td>ประกันโครงการและประกันอุปกรณ์</td></tr>
+            <tr><td>ช่าง</td><td>ทะเบียนช่าง ความชำนาญ และใบเซอร์</td></tr>
+            <tr><td>สินค้า</td><td>แคตตาล็อกสินค้าและราคา</td></tr>
+            <tr><td>กิจกรรม</td><td>งานติดตามผล การโทร การประชุม และคิวอบรม</td></tr>
+            <tr><td>ตั้งค่า</td><td>เฉพาะแอดมิน: ผู้ใช้ ประวัติการเปลี่ยนแปลง ไปป์ไลน์ และ Service Board</td></tr>
+          </tbody>
+        </table></div>
+        <p>บนมือถือ กดปุ่มสามขีดมุมซ้ายบนเพื่อเปิดเมนู ถ้าคุณเป็นช่างที่มีบทบาทอื่นด้วย จะมีแถบทางลัดด้านล่างจอเพิ่มให้</p>
+
+        <h3>วิธีใช้ตาราง</h3>
+        <ul>
+          <li>ทุกตารางหลักเรียงลำดับและกรองได้ทีละคอลัมน์</li>
+          <li>บางหน้าโหลดเฉพาะรายการล่าสุด ถ้าหารายการเก่าไม่เจอ ให้พิมพ์ในช่องค้นหา</li>
+          <li>วันที่แสดงแบบ วัน-เดือน-ปี ค.ศ. และเวลาทั้งหมดเป็นเวลาไทย</li>
+          <li>การลบบางอย่างย้อนกลับไม่ได้ ควรอ่านข้อความยืนยันก่อนกดตกลง</li>
+        </ul>
+      </section>
+
+      <section id="roles">
+        <h2>สิทธิ์ตามบทบาท</h2>
+        <p>เมนูและปุ่มที่คุณเห็นขึ้นกับบทบาทที่แอดมินกำหนด คนหนึ่งมีได้หลายบทบาท และจะได้สิทธิ์รวมกันทุกบทบาท</p>
+        <div class="table-wrap"><table>
+          <thead><tr><th>บทบาท</th><th>เมนูที่เห็น</th><th>สิ่งที่ทำได้เป็นพิเศษ</th></tr></thead>
+          <tbody>
+            <tr><td>admin</td><td>ทุกเมนู รวมถึงตั้งค่า</td><td>จัดการผู้ใช้ เห็นทุก Service Board แก้ขั้นตอนไปป์ไลน์ และปลดระวางเครื่อง</td></tr>
+            <tr><td>Sales</td><td>เมนูทั่วไป + ดีล</td><td>ทำงานกับดีล และแปลงลูกค้ามุ่งหวังเป็นดีล</td></tr>
+            <tr><td>Customer Service</td><td>เมนูทั่วไป</td><td>เปิดและจัดการเคส</td></tr>
+            <tr><td>Dispatcher</td><td>เมนูทั่วไป</td><td>เปิดและจัดการเคส ปรับสถานะเครื่อง และใช้ Service Board ที่ได้รับมอบหมาย</td></tr>
+            <tr><td>Technical Supporter</td><td>เมนูทั่วไป</td><td>ถูกระบุเป็นผู้ดูแลเทคนิคในเคส และใช้ Service Board ที่ได้รับมอบหมาย</td></tr>
+            <tr><td>Manager, Accounting, Safety</td><td>เมนูทั่วไป</td><td>ไม่มีสิทธิ์พิเศษเพิ่มจากเมนูทั่วไป</td></tr>
+            <tr><td>Technician อย่างเดียว</td><td>งานของฉัน</td><td>ทำงานตามที่มอบหมายให้ตัวเองเท่านั้น ดูขั้นตอนที่หัวข้อ <a href="#tech">ช่างภาคสนาม</a></td></tr>
+            <tr><td>Technician + บทบาทอื่น</td><td>เมนูทั่วไป + งานของฉัน</td><td>ทำงานของตัวเอง และได้สิทธิ์ของบทบาทอื่นด้วย</td></tr>
+          </tbody>
+        </table></div>
+        <p>"เมนูทั่วไป" คือทุกเมนูยกเว้น งานของฉัน ดีล และตั้งค่า ส่วนหน้า Service Board จะว่างจนกว่าแอดมินจะมอบหมายบอร์ดให้ ผู้ที่ไม่มีสิทธิ์จัดการเคสยังเปิดดูเคสได้ แต่แก้ไขไม่ได้</p>
+      </section>
+
+      <section id="tech">
+        <h2>ช่างภาคสนาม</h2>
+        <p>ช่างทำงานจากหน้า <strong>งานของฉัน</strong> โดยงานหนึ่งงานต้องรับงาน เริ่มงาน ให้ลูกค้าเซ็น แล้วจึงปิดงานได้</p>
+
+        <h3>ดูรายการงาน</h3>
+        <p>งานแบ่งตามวันนัดเป็น เลยกำหนด, วันนี้, ถัดไป, ยังไม่ระบุวัน และเสร็จแล้ว ปุ่มด้านบน (งานใหม่ / รับแล้ว / เสร็จแล้ว) ใช้ซ่อนหรือแสดงแต่ละหมวด งานที่เสร็จแล้วแสดงเฉพาะรายการล่าสุด</p>
+        <p>แต่ละการ์ดมีปุ่ม <strong>นำทาง</strong> และ <strong>โทรผู้ติดต่อ</strong> ให้กดได้ทันที ถ้าใบงานมีลิงก์แผนที่และเบอร์โทร</p>
+
+        <h3>ขั้นตอนทำงาน</h3>
+        <ol>
+          <li>กด <strong>รับงาน</strong> เพื่อแจ้งว่าเห็นงานแล้ว Dispatcher จะเห็นเวลาที่คุณรับ และต้องเป็นช่างที่ถูกมอบหมายเท่านั้นจึงกดได้</li>
+          <li>เมื่อถึงหน้างาน กด <strong>เริ่มงาน</strong> สถานะจะเป็น "กำลังดำเนินการ"</li>
+          <li>กดที่การ์ดเพื่อเปิดรายละเอียด แล้วบันทึกข้อมูลหน้างานตามตารางด้านล่าง</li>
+          <li>กด <strong>ขอลายเซ็นลูกค้า</strong> แล้วส่งเครื่องให้ลูกค้าเซ็น ถ้าต้องแก้ให้กด <strong>เซ็นใหม่</strong></li>
+          <li>กด <strong>ปิดงาน</strong> สถานะจะเป็น "เสร็จสิ้น" และเครื่องในงานที่เคยแจ้งว่า "พอใช้งานได้" หรือ "ใช้งานไม่ได้" จะกลับเป็น "ใช้งานได้" โดยอัตโนมัติ</li>
+        </ol>
+        <figure class="shot">
+          <div class="shot-frame"><div class="ui-phones" style="background:#f5f8fd;color:#0f172a;font-size:12px;line-height:1.5">
+            <div class="ui-phone">
+              <div class="ui-phone-title">ก. งานใหม่</div>
+              <div class="ui-row" style="margin-bottom:8px;gap:4px"><span class="ui-chip on">งานใหม่ 1</span><span class="ui-chip on">รับแล้ว 2</span><span class="ui-chip on">เสร็จแล้ว 5</span><i class="pin">1</i></div>
+              <div class="job">
+                <div class="job-body">
+                  <div class="ui-row" style="gap:4px"><span class="ui-mono">SER-1126-00001-01</span><span class="ui-b info">นัดหมายแล้ว</span><span class="ui-b warn">รอรับงาน</span></div>
+                  <div class="job-title">ตรวจเช็คเครื่อง ATG</div>
+                  <div class="ui-sub">10-11-2026 09:00<br>คุณสมหญิง · 02-000-0000<br>บริษัทตัวอย่าง จำกัด · สาขา 1</div>
+                </div>
+                <div class="job-actions"><span>นำทาง</span><span>โทรผู้ติดต่อ</span><span class="go">รับงาน <i class="pin">2</i></span></div>
+              </div>
+            </div>
+            <div class="ui-phone">
+              <div class="ui-phone-title">ข. รับงานแล้ว</div>
+              <div class="job">
+                <div class="job-body">
+                  <div class="ui-row" style="gap:4px"><span class="ui-mono">SER-1126-00001-01</span><span class="ui-b info">นัดหมายแล้ว</span></div>
+                  <div class="job-title">ตรวจเช็คเครื่อง ATG</div>
+                  <div class="ui-sub">10-11-2026 09:00<br>บริษัทตัวอย่าง จำกัด · สาขา 1</div>
+                </div>
+                <div class="job-sec"><span class="ui-sub">ลายเซ็นลูกค้า</span><div class="job-sign">ขอลายเซ็นลูกค้า <i class="pin">5</i></div></div>
+                <div class="job-actions"><span>นำทาง <i class="pin">3</i></span><span>โทรผู้ติดต่อ</span><span>เริ่มงาน <i class="pin">4</i></span></div>
+                <div class="job-close">ขอลายเซ็นก่อนปิดงาน</div>
+              </div>
+            </div>
+            <div class="ui-phone">
+              <div class="ui-phone-title">ค. เซ็นแล้ว พร้อมปิดงาน</div>
+              <div class="job">
+                <div class="job-body">
+                  <div class="ui-row" style="gap:4px"><span class="ui-mono">SER-1126-00001-01</span><span class="ui-b warn">กำลังดำเนินการ</span></div>
+                  <div class="job-title">ตรวจเช็คเครื่อง ATG</div>
+                  <div class="ui-sub">10-11-2026 09:00<br>บริษัทตัวอย่าง จำกัด · สาขา 1</div>
+                </div>
+                <div class="job-sec">
+                  <div class="ui-between"><span class="ui-sub">ลายเซ็นลูกค้า</span><span class="ui-link" style="font-size:11.5px">เซ็นใหม่</span></div>
+                  <div class="ui-row" style="margin-top:4px">
+                    <svg width="84" height="36" viewBox="0 0 84 36" role="img" aria-label="ตัวอย่างลายเซ็น" style="border:1px solid #e3e9f2;border-radius:4px;background:#fff"><path d="M8 24c6-14 10-16 12-10s-4 14 2 10 8-12 12-8-2 10 4 8 8-8 14-6 10 2 24-2" fill="none" stroke="#1e293b" stroke-width="1.5"/></svg>
+                    <span class="ui-sub"><span style="color:#0f172a">คุณสมหญิง</span><br>10-11-2026 11:40</span>
+                  </div>
+                </div>
+                <div class="job-actions"><span>นำทาง</span><span>โทรผู้ติดต่อ</span></div>
+                <div class="job-close ready">ปิดงาน <i class="pin">6</i></div>
+              </div>
+            </div>
+          </div></div>
+          <figcaption>รูปที่ 3 การ์ดงานในหน้างานของฉัน เรียงตามลำดับการทำงาน</figcaption>
+          <ul class="keys">
+            <li><i class="pin">1</i><span>ปุ่มหมวดงาน แตะเพื่อซ่อนหรือแสดงแต่ละหมวด ตัวเลขคือจำนวนงาน</span></li>
+            <li><i class="pin">2</i><span>กดรับงานก่อน ปุ่มเซ็นชื่อและปิดงานจะยังไม่ขึ้นจนกว่าจะรับงาน</span></li>
+            <li><i class="pin">3</i><span>เปิดแผนที่ไปไซต์งาน หรือโทรหาผู้ติดต่อ</span></li>
+            <li><i class="pin">4</i><span>กดเมื่อถึงหน้างาน แล้วแตะที่การ์ดเพื่อบันทึกรายละเอียด</span></li>
+            <li><i class="pin">5</i><span>เปิดช่องให้ลูกค้าเซ็น ดูรูปที่ 4</span></li>
+            <li><i class="pin">6</i><span>เมื่อมีลายเซ็นแล้ว ปุ่มจะเปลี่ยนเป็นสีเขียว กดเพื่อปิดงาน</span></li>
+          </ul>
+        </figure>
+
+        <p>ถ้ายังไม่มีลายเซ็น ปุ่มปิดงานจะขึ้นว่า <strong>ขอลายเซ็นก่อนปิดงาน</strong> และจะเปิดช่องเซ็นแทน</p>
+
+        <figure class="shot">
+          <div class="shot-frame"><div class="ui">
+            <div class="ui-card" style="max-width:560px;margin:0 auto;padding:0;overflow:hidden">
+              <div class="ui-between" style="padding:8px 12px;border-bottom:1px solid #e3e9f2;align-items:center">
+                <div><b style="font-weight:600">ลายเซ็นลูกค้า</b><div class="ui-sub">SER-1126-00001-01 · ตรวจเช็คเครื่อง ATG</div></div>
+                <div class="ui-row"><span class="ui-input" style="min-height:28px;padding:3px 8px">คุณสมหญิง</span><i class="pin">1</i></div>
+              </div>
+              <div style="padding:10px;display:flex"><div class="sig-box">เซ็นชื่อในกรอบนี้&nbsp;<i class="pin">2</i></div></div>
+              <div class="ui-row" style="padding:8px 12px;border-top:1px solid #e3e9f2">
+                <span class="ui-btn out">ล้าง</span><i class="pin">3</i>
+                <span style="flex:1"></span>
+                <span class="ui-btn out">ยกเลิก</span><span class="ui-btn">บันทึกลายเซ็น</span><i class="pin">4</i>
+              </div>
+            </div>
+          </div></div>
+          <figcaption>รูปที่ 4 ช่องให้ลูกค้าเซ็นชื่อ</figcaption>
+          <ul class="keys">
+            <li><i class="pin">1</i><span>ชื่อผู้เซ็น ระบบเติมชื่อผู้ติดต่อของงานให้ แก้ได้ถ้าคนเซ็นเป็นคนอื่น</span></li>
+            <li><i class="pin">2</i><span>ส่งเครื่องให้ลูกค้าเซ็นด้วยนิ้วในกรอบนี้</span></li>
+            <li><i class="pin">3</i><span>ล้างแล้วเซ็นใหม่</span></li>
+            <li><i class="pin">4</i><span>บันทึกแล้วกลับไปกดปิดงาน</span></li>
+          </ul>
+        </figure>
+
+        <h3>สิ่งที่บันทึกในใบงานได้</h3>
+        <div class="table-wrap"><table>
+          <thead><tr><th>ส่วน</th><th>ใส่อะไร</th></tr></thead>
+          <tbody>
+            <tr><td>รายงานการซ่อม</td><td>ลักษณะงาน เวลาเริ่ม-เสร็จ เลขไมล์ออก-กลับ รหัสอาการเสีย รหัสซ่อม สาเหตุ วิธีแก้ และรายชื่อช่างที่เข้าหน้างาน</td></tr>
+            <tr><td>วัสดุที่ใช้</td><td>ชื่อรายการ จำนวน หน่วย ราคา และเครื่องที่เกี่ยวข้อง</td></tr>
+            <tr><td>ของที่เบิกจาก store</td><td>รายการที่เบิกสำหรับงานนี้</td></tr>
+            <tr><td>ค่าแรง</td><td>รายละเอียด จำนวนชั่วโมง และราคาต่อชั่วโมง</td></tr>
+            <tr><td>รายละเอียดงานที่ทำ</td><td>สิ่งที่พบหน้างาน อาการ วิธีแก้ และข้อควรระวังครั้งหน้า</td></tr>
+            <tr><td>รูปหน้างาน</td><td>รูปแยกตามหัวข้อ เช่น รูปก่อนทำงาน และรูปหลังทำงาน</td></tr>
+          </tbody>
+        </table></div>
+        <p>ระบบย่อรูปให้ก่อนอัปโหลด บนคอมพิวเตอร์ลากรูปย้ายหัวข้อได้ ส่วนบนมือถือใช้ปุ่มลูกศรที่รูป</p>
+
+        <h3>สิ่งที่ช่างทำไม่ได้</h3>
+        <p>ช่างที่มีบทบาท Technician อย่างเดียว สร้าง แก้ไข หรือลบใบงานไม่ได้ และเปิดใบงานที่ไม่ได้มอบหมายให้ตัวเองไม่ได้ ถ้าต้องแก้วันนัดหรือรายละเอียดใบงาน ให้แจ้ง Dispatcher</p>
+      </section>
+
+      <section id="cases">
+        <h2>เคส (แจ้งซ่อม)</h2>
+        <p>เคสคือบันทึกคำร้องจากลูกค้า ผู้เปิดและแก้ไขได้คือ Customer Service, Dispatcher และแอดมิน</p>
+
+        <h3>เปิดเคสใหม่</h3>
+        <ol>
+          <li>ไปที่เมนู <strong>เคส (แจ้งซ่อม)</strong> แล้วกด <strong>เพิ่มเคส</strong></li>
+          <li>เลือก <strong>แผนกที่เปิดเคส</strong> (SER, UNG หรือ ETD) และกรอก <strong>หัวข้อ</strong></li>
+          <li>เลือกลูกค้าและไซต์ ถ้ายังไม่มีผู้ติดต่อให้กด <strong>+ เพิ่มผู้ติดต่อใหม่</strong> ได้จากฟอร์มนี้</li>
+          <li>ติ๊ก <strong>เครื่องที่มีปัญหา</strong> แล้วระบุสถานะของแต่ละเครื่อง สถานะนี้จะอัปเดตให้ Asset ทันทีเมื่อบันทึก</li>
+          <li>กรอก <strong>WO ref. ของลูกค้า</strong> ถ้ามี และแนบรูปหรือ PDF เช่น จดหมายแจ้งซ่อม</li>
+          <li>บันทึก ระบบจะออกรหัสเคสให้ เช่น SER-0826-00001 (แผนก-เดือนปี-ลำดับ)</li>
+          <li>ระบบจะถามว่าจะสร้างใบงานเลยไหม ถ้ากด <strong>สร้างใบงาน</strong> ลูกค้า ไซต์ ผู้ติดต่อ และเครื่องจะถูกกรอกให้จากเคส</li>
+        </ol>
+
+        <figure class="shot">
+          <div class="shot-frame"><div class="ui">
+            <div class="ui-modal ui-stack">
+              <div class="ui-modal-title" style="margin:0">เพิ่มเคส</div>
+              <div class="ui-grid2">
+                <div><span class="ui-label">แผนกที่เปิดเคส <i class="pin">1</i></span><span class="ui-input">SER</span></div>
+                <div><span class="ui-label">สถานะ</span><span class="ui-input">เปิด</span></div>
+              </div>
+              <div><span class="ui-label">หัวข้อ *</span><span class="ui-input">เครื่อง ATG ไม่อ่านค่าระดับน้ำมัน</span></div>
+              <div><span class="ui-label">WO ref. ของลูกค้า (ถ้ามี)</span><span class="ui-input empty">รหัสใบงานที่ลูกค้าออกให้</span></div>
+              <div class="ui-grid2">
+                <div><span class="ui-label">ลูกค้า <i class="pin">2</i></span><span class="ui-input">บริษัทตัวอย่าง จำกัด</span></div>
+                <div><span class="ui-label">ไซต์</span><span class="ui-input">สาขา 1</span></div>
+                <div><span class="ui-label">ผู้ติดต่อ</span><span class="ui-input">คุณสมหญิง</span><span class="ui-link" style="font-size:12px">+ เพิ่มผู้ติดต่อใหม่</span></div>
+                <div><span class="ui-label">Technical Supporter</span><span class="ui-input empty">— ไม่ระบุ —</span></div>
+              </div>
+              <div>
+                <span class="ui-label">เครื่องที่มีปัญหา · เลือกแล้ว 1 เครื่อง <i class="pin">3</i></span>
+                <div class="asset-pick">
+                  <div class="asset-row on"><i class="box on"></i><b style="font-weight:500">เครื่อง ATG ถังที่ 1</b>
+                    <div class="cond"><span>ใช้งานได้</span><span>พอใช้งานได้</span><span class="on">ใช้งานไม่ได้</span></div>
+                  </div>
+                  <div class="asset-row"><i class="box"></i><b style="font-weight:500">เครื่อง ATG ถังที่ 2</b></div>
+                </div>
+              </div>
+              <div><span class="ui-label">ไฟล์แนบ (รูป / PDF เช่น จดหมายแจ้งซ่อม) <i class="pin">4</i></span><span class="ui-btn out">เลือกไฟล์…</span></div>
+              <div class="ui-foot" style="margin-top:6px"><span class="ui-btn sec">ยกเลิก</span><span class="ui-btn">เพิ่มเคส</span><i class="pin">5</i></div>
+            </div>
+          </div></div>
+          <figcaption>รูปที่ 5 ฟอร์มเพิ่มเคส (ย่อบางช่องเพื่อให้ดูง่าย)</figcaption>
+          <ul class="keys">
+            <li><i class="pin">1</i><span>แผนกกำหนดอักษรนำหน้ารหัสเคส และแก้ภายหลังไม่ได้</span></li>
+            <li><i class="pin">2</i><span>เลือกลูกค้าก่อน รายการไซต์จะแสดงเฉพาะไซต์ของลูกค้ารายนั้น</span></li>
+            <li><i class="pin">3</i><span>ติ๊กเครื่องที่เสีย แล้วเลือกสถานะ สถานะของ Asset จะเปลี่ยนทันทีเมื่อบันทึก</span></li>
+            <li><i class="pin">4</i><span>แนบรูปหน้างานหรือจดหมายแจ้งซ่อมได้หลายไฟล์</span></li>
+            <li><i class="pin">5</i><span>บันทึกเคส แล้วระบบจะถามต่อตามรูปที่ 6</span></li>
+          </ul>
+        </figure>
+
+        <figure class="shot">
+          <div class="shot-frame"><div class="ui">
+            <div class="ui-modal" style="max-width:440px">
+              <div class="ui-modal-title">เปิดเคสแล้ว</div>
+              <b style="font-weight:500">เครื่อง ATG ไม่อ่านค่าระดับน้ำมัน</b><br>
+              สร้างใบงานสำหรับเคสนี้เลยไหม? ลูกค้า ไซต์ ผู้ติดต่อ และเครื่องที่มีปัญหาจะถูกกรอกให้จากเคส
+              <div class="ui-foot"><span class="ui-btn sec">ยังไม่สร้าง</span><span class="ui-btn">สร้างใบงาน</span><i class="pin">1</i></div>
+            </div>
+          </div></div>
+          <figcaption>รูปที่ 6 หลังบันทึกเคส</figcaption>
+          <ul class="keys">
+            <li><i class="pin">1</i><span>กดสร้างใบงานเพื่อไปฟอร์มใบงานที่กรอกข้อมูลจากเคสให้แล้ว ถ้ายังไม่พร้อม กดยังไม่สร้าง แล้วสร้างจากหน้าเคสภายหลังได้</span></li>
+          </ul>
+        </figure>
+
+        <h3>ติดตามและแก้ไขเคส</h3>
+        <ul>
+          <li>กดที่เคสเพื่อดูใบงาน ผู้เกี่ยวข้อง และไฟล์แนบ และสร้างใบงานเพิ่มจากหน้านี้ได้</li>
+          <li>การเปลี่ยนลูกค้า ไซต์ หรือรายการเครื่อง ทำจากปุ่มดินสอในหน้ารายการเคส</li>
+          <li>ตรวจหน้างานแล้วพบเครื่องเสียเพิ่ม กลับมาติ๊กเพิ่มภายหลังได้</li>
+        </ul>
+
+        <h3>ปิดเคส</h3>
+        <p>เปลี่ยนสถานะเป็น <strong>ปิดแล้ว</strong> ได้เมื่อใบงานทุกใบของเคสเป็น "เสร็จสิ้น" หรือ "ยกเลิก" แล้วเท่านั้น</p>
+      </section>
+
+      <section id="work-orders">
+        <h2>ใบงานและ Service Board</h2>
+        <p>ใบงานคืองานหน้างานหนึ่งงานที่มอบให้ช่าง สร้างได้จากเคส จากรอบของสัญญา หรือสร้างเดี่ยวๆ บทบาทใดก็สร้างได้ ยกเว้นช่างที่มีบทบาท Technician อย่างเดียว</p>
+
+        <h3>สร้างใบงาน</h3>
+        <ol>
+          <li>ไปที่เมนู <strong>ใบงาน</strong> แล้วกด <strong>สร้างใบสั่งงาน</strong></li>
+          <li>ที่ <strong>งานนี้มาจาก</strong> เลือกเคสหรือสัญญาบริการ หรือเว้นว่างไว้ก็ได้</li>
+          <li>กรอก <strong>ชื่องาน</strong> แล้วเลือกประเภทงาน สถานะ และความสำคัญ</li>
+          <li>เลือกลูกค้าและไซต์งาน ที่อยู่หน้างานจะเติมให้จากไซต์ แล้วจึงเลือก Asset ได้หลายรายการ</li>
+          <li>เลือก <strong>Service Board</strong> ถ้าไม่เลือก งานจะไม่ขึ้นบนบอร์ด</li>
+          <li>เลือกประเภท CM (ซ่อมแก้ไข) หรือ PM (บำรุงรักษาเชิงป้องกัน) และการเรียกเก็บ (อยู่ในประกัน / สัญญาบำรุงรักษา / มีค่าซ่อม)</li>
+          <li>เลือก <strong>ช่างผู้รับผิดชอบ</strong> และกำหนด <strong>นัดหมาย (ไป–กลับ)</strong> แล้วบันทึก</li>
+        </ol>
+        <figure class="shot">
+          <div class="shot-frame"><div class="ui">
+            <div class="ui-modal ui-stack">
+              <div class="ui-modal-title" style="margin:0">สร้างใบสั่งงาน</div>
+              <div><span class="ui-label">งานนี้มาจาก <i class="pin">1</i></span>
+                <div class="ui-row"><span class="ui-chip on">เคส (แจ้งซ่อม)</span><span class="ui-chip">สัญญาบริการ</span></div>
+                <span class="ui-input" style="margin-top:6px">SER-1126-00001 · เครื่อง ATG ไม่อ่านค่าระดับน้ำมัน</span>
+              </div>
+              <div><span class="ui-label">ชื่องาน *</span><span class="ui-input">ตรวจเช็คเครื่อง ATG</span></div>
+              <div class="ui-grid3">
+                <div><span class="ui-label">ประเภทงาน</span><span class="ui-input">ATG</span></div>
+                <div><span class="ui-label">สถานะ</span><span class="ui-input">นัดหมายแล้ว</span></div>
+                <div><span class="ui-label">ความสำคัญ</span><span class="ui-input">ปกติ</span></div>
+              </div>
+              <div class="ui-grid3">
+                <div><span class="ui-label">ลูกค้า (บริษัท) <i class="pin">2</i></span><span class="ui-input">บริษัทตัวอย่าง จำกัด</span></div>
+                <div><span class="ui-label">ไซต์งาน</span><span class="ui-input">สาขา 1</span></div>
+                <div><span class="ui-label">ผู้ติดต่อ</span><span class="ui-input">คุณสมหญิง</span></div>
+              </div>
+              <div class="ui-grid3">
+                <div><span class="ui-label">ประเภทงาน (CM/PM)</span><span class="ui-input">CM (ซ่อมแก้ไข)</span></div>
+                <div><span class="ui-label">การเรียกเก็บ</span><span class="ui-input">อยู่ในประกัน</span></div>
+                <div><span class="ui-label">Service Board <i class="pin">3</i></span><span class="ui-input">SER</span></div>
+              </div>
+              <div><span class="ui-label">ช่างผู้รับผิดชอบ <i class="pin">4</i></span><span class="ui-input">ช่างเอ</span></div>
+              <div><span class="ui-label">Asset / ประกัน (เลือกได้หลายรายการ · 1 ที่เลือก)</span>
+                <div class="asset-pick"><div class="asset-row on"><i class="box on"></i>AS-0001 · เครื่อง ATG ถังที่ 1</div></div>
+              </div>
+              <div><span class="ui-label">นัดหมาย (ไป–กลับ) <i class="pin">5</i></span><span class="ui-input">10-11-2026 09:00 – 10-11-2026 16:00</span></div>
+              <div class="ui-foot" style="margin-top:6px"><span class="ui-btn sec">ยกเลิก</span><span class="ui-btn">สร้างใบสั่งงาน</span></div>
+            </div>
+          </div></div>
+          <figcaption>รูปที่ 7 ฟอร์มสร้างใบงาน (ย่อบางช่องเพื่อให้ดูง่าย)</figcaption>
+          <ul class="keys">
+            <li><i class="pin">1</i><span>ผูกงานกับเคสหรือสัญญา เลขที่ใบงานจะออกตามเลขนั้น ไม่ผูกก็ได้</span></li>
+            <li><i class="pin">2</i><span>เลือกจากซ้ายไปขวา ไซต์ขึ้นกับลูกค้า และ Asset ขึ้นกับไซต์</span></li>
+            <li><i class="pin">3</i><span>ต้องเลือกบอร์ด งานจึงจะขึ้นในหน้า Service Board</span></li>
+            <li><i class="pin">4</i><span>ช่างที่เลือกจะเห็นงานนี้ในงานของฉัน</span></li>
+            <li><i class="pin">5</i><span>วันเวลาที่นัด ถ้าช่างมีงานวันเดียวกันอยู่แล้ว ระบบจะขึ้นคำเตือนในหน้าใบงาน</span></li>
+          </ul>
+        </figure>
+
+        <p>ใบงานจะขึ้นใน งานของฉัน ของช่างคนนั้น ถ้าเปลี่ยนช่างภายหลัง ช่างคนใหม่ต้องกดรับงานใหม่</p>
+
+        <h3>เลขที่และสถานะ</h3>
+        <p>ใบงานจากเคสใช้เลขของเคสตามด้วยครั้งที่เข้า เช่น SER-0826-00001-01 ใบงานที่ไม่มีเคสหรือสัญญาใช้เลขแบบ WO-0001</p>
+        <div class="table-wrap"><table>
+          <thead><tr><th>สถานะ</th><th>ความหมาย</th></tr></thead>
+          <tbody>
+            <tr><td>ใหม่</td><td>เพิ่งสร้าง</td></tr>
+            <tr><td>นัดหมายแล้ว</td><td>กำหนดวันแล้ว</td></tr>
+            <tr><td>กำลังดำเนินการ</td><td>ช่างเริ่มงานแล้ว</td></tr>
+            <tr><td>พักไว้</td><td>หยุดชั่วคราว</td></tr>
+            <tr><td>เสร็จสิ้น</td><td>ปิดงานแล้ว</td></tr>
+            <tr><td>ยกเลิก</td><td>ไม่ทำแล้ว ไม่ต้องมีลายเซ็น</td></tr>
+          </tbody>
+        </table></div>
+        <p>การปิดงานต้องมีลายเซ็นลูกค้า ยกเว้นการคีย์งานย้อนหลังผ่านฟอร์มแก้ไขใบงาน</p>
+
+        <h3>ดูและติดตาม</h3>
+        <figure class="shot">
+          <div class="shot-frame"><div class="ui wide ui-stack">
+            <span class="ui-btn out" style="background:#fff">← กลับไปใบงาน</span>
+            <div class="ui-between">
+              <div>
+                <div class="ui-row"><span class="ui-mono">SER-1126-00001-01</span><span class="ui-b info">นัดหมายแล้ว</span><span class="ui-b">ปกติ</span></div>
+                <h4 style="margin-top:2px">ตรวจเช็คเครื่อง ATG</h4>
+                <div class="ui-sub">ช่างรับงานแล้ว · 09-11-2026 16:20 <i class="pin">1</i></div>
+              </div>
+              <div class="ui-row">
+                <span class="ui-input" style="width:120px">นัดหมายแล้ว</span><i class="pin">2</i>
+                <span class="ui-btn out" style="background:#fff">บันทึก PDF</span><i class="pin">3</i>
+                <span class="ui-btn out" style="background:#fff">บันทึกไฟล์รูปหน้างาน</span>
+                <span class="ui-btn sec">แก้ไข</span><i class="pin">4</i>
+              </div>
+            </div>
+            <div class="ui-card ui-grid2">
+              <div><span class="ui-sub">ประเภทงาน</span><br>ATG</div>
+              <div><span class="ui-sub">ช่างผู้รับผิดชอบ</span><br>ช่างเอ</div>
+              <div><span class="ui-sub">ลูกค้า</span><br>บริษัทตัวอย่าง จำกัด</div>
+              <div><span class="ui-sub">เคสที่เกี่ยวข้อง</span><br>SER-1126-00001</div>
+              <div><span class="ui-sub">นัดหมาย</span><br>10-11-2026 09:00</div>
+              <div><span class="ui-sub">สถานที่</span><br>สาขา 1 · <span class="ui-link">เปิดแผนที่</span></div>
+            </div>
+          </div></div>
+          <figcaption>รูปที่ 8 ส่วนบนของหน้ารายละเอียดใบงาน</figcaption>
+          <ul class="keys">
+            <li><i class="pin">1</i><span>บอกว่าช่างรับงานแล้วเมื่อไหร่ หรือขึ้นว่า "รอช่างกดรับงาน"</span></li>
+            <li><i class="pin">2</i><span>เปลี่ยนสถานะงาน ถ้าเลือกเสร็จสิ้นโดยยังไม่มีลายเซ็น ระบบจะไม่ยอมปิดงาน</span></li>
+            <li><i class="pin">3</i><span>ออกรายงานการซ่อมเป็น PDF</span></li>
+            <li><i class="pin">4</i><span>แก้ไขใบงาน ปุ่มนี้และปุ่มลบไม่ขึ้นสำหรับช่างที่มีบทบาท Technician อย่างเดียว</span></li>
+          </ul>
+        </figure>
+        <ul>
+          <li>หน้าใบงานสลับได้ระหว่าง <strong>รายการ</strong> กับ <strong>กำหนดการ</strong></li>
+          <li>หน้ารายละเอียดบอกว่า "รอช่างกดรับงาน" หรือเวลาที่ช่างรับงานแล้ว</li>
+          <li>ถ้าช่างคนเดียวกันถูกลงใบงานหรืออบรมซ้อนกันในวันเดียว ระบบจะขึ้นคำเตือน แต่ไม่ได้ห้ามบันทึก</li>
+          <li>กด <strong>บันทึก PDF</strong> เพื่อออกรายงานการซ่อม และกด <strong>บันทึกไฟล์รูปหน้างาน</strong> เพื่อออกไฟล์รูปทีละหัวข้อ</li>
+        </ul>
+
+        <h3>Service Board</h3>
+        <p>Service Board มี 3 บอร์ด คือ SER, UNG และ ETD แต่ละบอร์ดแสดง <strong>รอบบริการที่จะถึง</strong> และ <strong>ใบงานที่เปิดอยู่</strong> ดูเป็นรายการหรือปฏิทินก็ได้ แอดมินเห็นทุกบอร์ด ส่วนคนอื่นเห็นเฉพาะบอร์ดที่ได้รับมอบหมาย</p>
+        <figure class="shot">
+          <div class="shot-frame"><div class="ui wide ui-stack">
+            <div class="ui-row"><div class="ui-tabs" style="flex:1"><span class="ui-tab on">SER 4</span><span class="ui-tab">UNG 1</span><span class="ui-tab">ETD 0</span></div><i class="pin">1</i></div>
+            <div class="ui-row"><span class="ui-seg"><span class="on">รายการ</span><span>ปฏิทิน</span></span><i class="pin">2</i></div>
+            <div class="ui-grid2">
+              <div class="ui-card ui-stack">
+                <b style="font-weight:500">รอบบริการที่จะถึง (2) <i class="pin">3</i></b>
+                <div class="ui-between" style="border:1px solid #e3e9f2;border-radius:7px;padding:6px 8px"><span>สัญญาบำรุงรักษา · สาขา 1<br><span class="ui-sub">รอบที่ 3</span></span><span class="ui-b bad">เลยกำหนด 02-11-2026</span></div>
+                <div class="ui-between" style="border:1px solid #e3e9f2;border-radius:7px;padding:6px 8px"><span>สัญญาบำรุงรักษา · สาขา 2<br><span class="ui-sub">รอบที่ 1</span></span><span class="ui-b info">ครบกำหนด 20-11-2026</span></div>
+              </div>
+              <div class="ui-card ui-stack">
+                <b style="font-weight:500">ใบงานที่เปิดอยู่ (2) <i class="pin">4</i></b>
+                <div style="border:1px solid #e3e9f2;border-radius:7px;padding:6px 8px"><div class="ui-row" style="gap:4px"><span class="ui-mono">SER-1126-00001-01</span><span class="ui-b info">นัดหมายแล้ว</span></div>ตรวจเช็คเครื่อง ATG</div>
+                <div style="border:1px solid #e3e9f2;border-radius:7px;padding:6px 8px"><div class="ui-row" style="gap:4px"><span class="ui-mono">WO-0002</span><span class="ui-b warn">กำลังดำเนินการ</span></div>เปลี่ยนมอเตอร์ปั๊ม</div>
+              </div>
+            </div>
+          </div></div>
+          <figcaption>รูปที่ 9 หน้า Service Board</figcaption>
+          <ul class="keys">
+            <li><i class="pin">1</i><span>สลับบอร์ด ตัวเลขคือจำนวนรอบบริการรวมกับใบงานที่เปิดอยู่</span></li>
+            <li><i class="pin">2</i><span>ดูเป็นรายการ หรือปฏิทินรายเดือน</span></li>
+            <li><i class="pin">3</i><span>รอบของสัญญาที่ยังไม่ได้เข้าบริการ ป้ายสีแดงคือเลยกำหนดแล้ว</span></li>
+            <li><i class="pin">4</i><span>ใบงานที่ยังไม่จบ กดเพื่อเปิดใบงาน</span></li>
+          </ul>
+        </figure>
+      </section>
+
+      <section id="contracts">
+        <h2>สัญญาบริการ</h2>
+        <p>สัญญาบริการใช้กำหนดรอบเข้าบริการรายปี ระบบจะสร้างรอบให้อัตโนมัติ และนับความคืบหน้าจากใบงานของแต่ละรอบ</p>
+
+        <h3>สร้างสัญญา</h3>
+        <ol>
+          <li>ไปที่เมนู <strong>สัญญาบริการ</strong> แล้วกด <strong>สร้างสัญญา</strong></li>
+          <li>กรอกชื่อสัญญา ประเภทบริการ ช่างประจำ ลูกค้า และไซต์งาน</li>
+          <li>เลือก Service Board เพื่อให้รอบบริการขึ้นบนบอร์ด</li>
+          <li>กรอก <strong>วันที่เริ่มสัญญา</strong> และ <strong>วันที่เข้าบริการครั้งแรก</strong> ซึ่งต้องไม่ก่อนวันเริ่มสัญญา</li>
+          <li>กรอกจำนวน <strong>ครั้ง/ปี</strong> และ <strong>ระยะเวลา (ปี)</strong> แล้วบันทึก</li>
+        </ol>
+        <p>ตัวอย่าง: 4 ครั้ง/ปี เป็นเวลา 2 ปี จะได้ 8 รอบ รอบแรกตรงกับวันที่เข้าบริการครั้งแรก รอบต่อไปทุก 3 เดือน</p>
+
+        <h3>ทำงานกับรอบเข้าบริการ</h3>
+        <figure class="shot">
+          <div class="shot-frame"><div class="ui wide">
+            <div style="display:grid;grid-template-columns:1fr 2fr;gap:12px;align-items:start">
+              <div class="ui-card ui-stack">
+                <b style="font-weight:600">สรุปสัญญา</b>
+                <div><span class="ui-sub">ความถี่</span><br>ปีละ 4 ครั้ง · 2 ปี</div>
+                <div style="background:#f5f8fd;border-radius:8px;padding:8px">
+                  <div class="ui-between"><b style="font-weight:500">เข้าบริการแล้ว <i class="pin">1</i></b><span class="ui-sub">1/8 ครั้ง</span></div>
+                  <div class="bar"><i style="width:12.5%"></i></div>
+                  <span class="ui-sub">รอบถัดไป: 02-11-2026</span>
+                </div>
+              </div>
+              <div class="ui-card">
+                <div class="ui-between" style="align-items:center;margin-bottom:4px"><b style="font-weight:600">รอบเข้าบริการ</b><span class="ui-row"><span class="ui-btn sec">จัดตารางใหม่</span><i class="pin">2</i></span></div>
+                <div class="round"><span class="dot done"></span><span class="seq">#1</span><div class="body"><span class="ui-sub">ครบกำหนด 02-08-2026</span><br><span class="ui-mono">SER-1126-0001-01</span> <span class="ui-b ok">เสร็จสิ้น</span> <span class="ui-sub">เข้าบริการ 03-08-2026</span></div><span class="ui-b ok">เข้าบริการแล้ว</span></div>
+                <div class="round"><span class="dot"></span><span class="seq">#2</span><div class="body">ครบกำหนด <span class="ui-link">02-11-2026</span> <i class="pin">3</i><br><span class="ui-link" style="font-size:12px">+ สร้างใบงานสำหรับรอบนี้</span> <i class="pin">4</i></div><span class="ui-b bad">เลยกำหนด</span></div>
+                <div class="round"><span class="dot"></span><span class="seq">#3</span><div class="body">ครบกำหนด <span class="ui-link">02-02-2027</span><br><span class="ui-link" style="font-size:12px">+ สร้างใบงานสำหรับรอบนี้</span></div><span class="ui-b">รอเข้าบริการ</span></div>
+              </div>
+            </div>
+          </div></div>
+          <figcaption>รูปที่ 10 หน้าสัญญาบริการ</figcaption>
+          <ul class="keys">
+            <li><i class="pin">1</i><span>ความคืบหน้า นับจากรอบที่ใบงานเสร็จแล้ว</span></li>
+            <li><i class="pin">2</i><span>เปลี่ยนความถี่หรือวางตารางรอบที่ค้างใหม่ทั้งหมด</span></li>
+            <li><i class="pin">3</i><span>กดวันที่เพื่อเลื่อนเฉพาะรอบนั้น</span></li>
+            <li><i class="pin">4</i><span>สร้างใบงานของรอบ รอบที่สร้างแล้วจะแสดงเลขใบงานและสถานะแทน</span></li>
+          </ul>
+        </figure>
+        <ul>
+          <li>กด <strong>สร้างใบงานสำหรับรอบนี้</strong> ในหน้าสัญญา เมื่อใบงานเสร็จ รอบนั้นจะนับว่าเข้าบริการแล้ว</li>
+          <li>เลื่อนวันทีละรอบได้ในหน้าสัญญา ยกเว้นรอบที่เข้าบริการแล้ว</li>
+          <li>กด <strong>จัดตารางใหม่</strong> ถ้าลูกค้าเปลี่ยนความถี่ ใส่วันเริ่มรอบถัดไป ความถี่ และเหตุผล รอบที่เข้าบริการแล้วจะคงเดิม และการเปลี่ยนจะลงในประวัติของสัญญา</li>
+          <li>การลบสัญญาจะลบรอบเข้าบริการทั้งหมดด้วย</li>
+        </ul>
+        <p>ตัวกรองในหน้ารายการแยกสัญญาเป็น ยังมีผล, หมดอายุ และเข้าบริการครบแล้ว</p>
+      </section>
+
+      <section id="customers">
+        <h2>ลูกค้า ไซต์งาน Asset และการรับประกัน</h2>
+        <p>ข้อมูลเก็บเป็นลำดับชั้น: ลูกค้าหนึ่งรายมีได้หลายไซต์ และไซต์หนึ่งแห่งมีได้หลาย Asset ควรสร้างตามลำดับนี้</p>
+
+        <h3>ลูกค้าและผู้ติดต่อ</h3>
+        <ul>
+          <li>กด <strong>เพิ่มลูกค้า</strong> ชื่อบริษัทจำเป็นต้องกรอก ส่วนรหัสลูกค้า Tax ID และแท็กใส่เพิ่มได้</li>
+          <li>ค้นหาได้จากชื่อ รหัส Tax ID หรือแท็ก</li>
+          <li>กด <strong>เพิ่มผู้ติดต่อ</strong> แล้วเลือกบริษัทที่สังกัด</li>
+          <li>การลบลูกค้าย้อนกลับไม่ได้</li>
+        </ul>
+
+        <h3>ไซต์งาน</h3>
+        <p>กด <strong>เพิ่มไซต์</strong> แล้วกรอกชื่อไซต์ ลูกค้า ที่อยู่ ลิงก์แผนที่ และผู้ติดต่อหน้างาน ที่อยู่และแผนที่จะตามไปในใบงานและใช้กดนำทางในงานของช่าง</p>
+        <p class="note"><strong>ระวัง:</strong> การลบไซต์จะลบอุปกรณ์ในไซต์นั้นด้วย</p>
+
+        <h3>Asset</h3>
+        <p>เพิ่ม Asset จากหน้าไซต์งาน เมนู Asset ใช้ค้นและดูประวัติ</p>
+        <figure class="shot">
+          <div class="shot-frame"><div class="ui wide ui-stack">
+            <div class="ui-row"><span class="ui-input empty" style="flex:1">ค้นหา Asset / รหัส / Serial / ไซต์…</span><i class="pin">1</i></div>
+            <div class="ui-tablewrap"><table>
+              <thead><tr><th>รหัส Asset</th><th>Asset</th><th>สถานะเครื่อง <i class="pin">2</i></th><th>ไซต์</th><th>Serial / เลขโครงการ</th><th>ประกัน <i class="pin">3</i></th></tr></thead>
+              <tbody>
+                <tr><td class="ui-mono">AS-0001</td><td>เครื่อง ATG ถังที่ 1 <span class="ui-b warn">มีงานค้าง</span></td><td><span class="ui-b bad">ใช้งานไม่ได้</span></td><td>สาขา 1</td><td>SN-10001</td><td><span class="ui-b ok">ในประกัน</span></td></tr>
+                <tr><td class="ui-mono">AS-0002</td><td>เครื่อง ATG ถังที่ 2</td><td><span class="ui-b ok">ใช้งานได้</span></td><td>สาขา 1</td><td>SN-10002</td><td><span class="ui-b">หมดประกัน</span></td></tr>
+                <tr><td class="ui-mono">AS-0003</td><td>ปั๊มน้ำมันหัวจ่าย</td><td><span class="ui-b warn">พอใช้งานได้</span></td><td>สาขา 2</td><td>SN-20001</td><td><span class="ui-b">ไม่มี</span></td></tr>
+              </tbody>
+            </table></div>
+          </div></div>
+          <figcaption>รูปที่ 11 ทะเบียน Asset (ย่อบางคอลัมน์เพื่อให้ดูง่าย)</figcaption>
+          <ul class="keys">
+            <li><i class="pin">1</i><span>ค้นจากรหัส ชื่อ Serial หรือไซต์ แล้วกดที่แถวเพื่อดูประวัติของเครื่อง</span></li>
+            <li><i class="pin">2</i><span>สถานะปัจจุบันของเครื่อง ป้าย "มีงานค้าง" หมายถึงมีใบงานของเครื่องนี้ที่ยังไม่เสร็จ</span></li>
+            <li><i class="pin">3</i><span>สถานะประกัน คำนวณจากวันเริ่มและจำนวนเดือนที่ใส่ไว้</span></li>
+          </ul>
+        </figure>
+        <ul>
+          <li><strong>ชนิด Asset:</strong> วัตถุใช้ Serial Number ส่วนโครงการใช้เลขที่โครงการ</li>
+          <li><strong>กลุ่ม Asset:</strong> ติ๊กหลายเครื่องแล้วย้ายเข้ากลุ่มได้ การลบกลุ่มไม่ลบเครื่อง</li>
+          <li><strong>ประกัน:</strong> ใส่วันเริ่มและจำนวนเดือน เช่น 24 = 2 ปี ระบบจะแสดงว่าในประกันหรือหมดประกัน</li>
+          <li><strong>ประวัติ:</strong> กดที่เครื่องเพื่อดูวันส่งมอบ ประกัน รอบซ่อม และอะไหล่ที่เปลี่ยน</li>
+        </ul>
+        <div class="table-wrap"><table>
+          <thead><tr><th>สถานะเครื่อง</th><th>เปลี่ยนได้จาก</th><th>ใครปรับเองได้ในหน้า Asset</th></tr></thead>
+          <tbody>
+            <tr><td>ใช้งานได้</td><td>ฟอร์มเคส หรือการปิดงาน</td><td>Dispatcher, แอดมิน</td></tr>
+            <tr><td>พอใช้งานได้</td><td>ฟอร์มเคส</td><td>Dispatcher, แอดมิน</td></tr>
+            <tr><td>ใช้งานไม่ได้</td><td>ฟอร์มเคส</td><td>Dispatcher, แอดมิน</td></tr>
+            <tr><td>ปลดระวาง</td><td>หน้า Asset เท่านั้น</td><td>แอดมิน</td></tr>
+          </tbody>
+        </table></div>
+
+        <h3>การรับประกัน</h3>
+        <p>แยกเป็นประกันโครงการ (งานติดตั้ง) และประกันอุปกรณ์ (ตาม Serial) กรองได้ว่ายังมีผลหรือหมดอายุ รายการที่ติดป้าย "จาก Asset" ต้องไปแก้ที่หน้า Asset</p>
+      </section>
+
+      <section id="sales">
+        <h2>งานขาย</h2>
+        <p>ดีลใช้ได้เฉพาะบทบาท Sales และแอดมิน ส่วนกิจกรรมและสินค้าอยู่ในเมนูทั่วไป</p>
+
+        <h3>ดีล</h3>
+        <ul>
+          <li>บอร์ดมี 3 แผนก คือ Unigreen, Product Sales และ Services Sales</li>
+          <li>กด <strong>เพิ่มดีล</strong> แล้วกรอกชื่อดีล มูลค่า ขั้นตอน บริษัท ผู้ติดต่อ และวันที่คาดว่าจะปิด</li>
+          <li>ลากการ์ดดีลไปคอลัมน์ถัดไปเพื่อเปลี่ยนขั้นตอน</li>
+          <li>Won และ Missed เป็นขั้นตอนถาวร แก้ชื่อ ย้าย หรือลบไม่ได้</li>
+        </ul>
+
+        <figure class="shot">
+          <div class="shot-frame"><div class="ui wide ui-stack">
+            <div class="ui-between">
+              <div><h4>ไปป์ไลน์</h4><div class="ui-sub">3 ดีลในบอร์ดนี้ · รวม ฿850,000</div></div>
+              <div class="ui-row"><span class="ui-btn">+ เพิ่มดีล</span><i class="pin">2</i></div>
+            </div>
+            <div class="ui-row"><div class="ui-tabs" style="flex:1"><span class="ui-tab">Unigreen 5</span><span class="ui-tab on">Product Sales 3</span><span class="ui-tab">Services Sales 2</span></div><i class="pin">1</i></div>
+            <div class="kanban">
+              <div class="kanban-col">
+                <div class="kanban-head"><span>Open</span><span>2</span></div>
+                <div class="deal"><b>เครื่องชาร์จ EV 4 จุด <i class="pin">3</i></b><span class="ui-sub">บริษัทตัวอย่าง จำกัด</span><br>฿500,000</div>
+                <div class="deal"><b>อัปเกรดระบบ POS</b><span class="ui-sub">บริษัทสมมติ จำกัด</span><br>฿200,000</div>
+              </div>
+              <div class="kanban-col">
+                <div class="kanban-head"><span>Won <i class="pin">4</i></span><span>1</span></div>
+                <div class="deal"><b>ติดตั้งปั๊มน้ำ</b><span class="ui-sub">บริษัทสมมติ จำกัด</span><br>฿150,000</div>
+              </div>
+              <div class="kanban-col">
+                <div class="kanban-head"><span>Missed</span><span>0</span></div>
+              </div>
+            </div>
+          </div></div>
+          <figcaption>รูปที่ 12 บอร์ดดีล</figcaption>
+          <ul class="keys">
+            <li><i class="pin">1</i><span>สลับบอร์ดตามแผนก ผู้ที่สังกัดแผนกจะเห็นเฉพาะบอร์ดของตัวเอง</span></li>
+            <li><i class="pin">2</i><span>เพิ่มดีลใหม่ลงในบอร์ดที่เปิดอยู่</span></li>
+            <li><i class="pin">3</i><span>ลากการ์ดไปคอลัมน์อื่นเพื่อเปลี่ยนขั้นตอน</span></li>
+            <li><i class="pin">4</i><span>Won และ Missed เป็นขั้นตอนถาวร ส่วนขั้นตอนอื่นแอดมินแก้ได้ และแต่ละบอร์ดอาจมีขั้นตอนต่างกัน</span></li>
+          </ul>
+        </figure>
+
+        <h3>ลูกค้ามุ่งหวัง</h3>
+        <p>หน้านี้ไม่อยู่ในเมนูด้านข้าง ให้เข้าจากทางลัด <strong>เพิ่มลูกค้ามุ่งหวัง</strong> ในแดชบอร์ด เมื่อผ่านการคัดกรองแล้ว Sales กด <strong>แปลงเป็นดีล</strong> ระบบจะสร้างผู้ติดต่อและดีลให้ และสร้างบริษัทให้ด้วยถ้ามีชื่อบริษัท</p>
+
+        <h3>กิจกรรม</h3>
+        <p>บันทึกงาน การโทร การประชุม อีเมล โน้ต หรืออบรม พร้อมกำหนดส่ง ดูเป็นรายการหรือปฏิทินได้ กิจกรรมอบรมใส่รายชื่อช่างที่เข้าอบรมได้ ถ้าวันชนกับใบงาน ระบบจะขึ้นคำเตือน</p>
+
+        <h3>สินค้า</h3>
+        <p>แคตตาล็อกเก็บชื่อ SKU บาร์โค้ด หมวดหมู่ ทุน ราคาขาย และจำนวนคงเหลือ ตั้งสถานะเป็นเปิดขายหรือปิดขายได้</p>
+      </section>
+
+      <section id="admin">
+        <h2>สำหรับแอดมิน</h2>
+        <p>เมนู <strong>ตั้งค่า</strong> มีเฉพาะแอดมิน ใช้จัดการบัญชี การเข้าถึงบอร์ด และตรวจประวัติการแก้ข้อมูล</p>
+
+        <h3>เพิ่มผู้ใช้</h3>
+        <ol>
+          <li>ไปที่ <strong>ตั้งค่า &gt; ผู้ใช้</strong> แล้วกรอกชื่อ-นามสกุลและชื่อผู้ใช้</li>
+          <li>เว้นรหัสผ่านเริ่มต้นว่างไว้ให้ระบบสุ่ม หรือกด <strong>สุ่มรหัส</strong></li>
+          <li>เลือกบทบาทอย่างน้อย 1 อย่าง และแผนกถ้าบทบาทนั้นสังกัดแผนก</li>
+          <li>กด <strong>สร้างผู้ใช้</strong> แล้วคัดลอกรหัสให้ผู้ใช้ทันที เพราะออกจากหน้านี้แล้วจะดูรหัสไม่ได้อีก</li>
+        </ol>
+        <figure class="shot">
+          <div class="shot-frame"><div class="ui wide">
+            <div class="ui-card ui-stack">
+              <b style="font-weight:600">เพิ่มผู้ใช้ใหม่</b>
+              <div class="ui-grid3">
+                <div><span class="ui-label">ชื่อ-นามสกุล</span><span class="ui-input">สมชาย ใจดี</span></div>
+                <div><span class="ui-label">ชื่อผู้ใช้ (ใช้ล็อกอิน) <i class="pin">1</i></span><span class="ui-input">somchai</span></div>
+                <div><span class="ui-label">รหัสผ่านเริ่มต้น <i class="pin">2</i></span><span class="ui-input empty">เว้นว่าง = สุ่มให้</span></div>
+                <div><span class="ui-label">บทบาท <i class="pin">3</i></span><span class="ui-input">Technician</span></div>
+                <div><span class="ui-label">แผนก</span><span class="ui-input">Unigreen</span></div>
+                <div style="align-self:end"><span class="ui-btn" style="display:block;text-align:center">สร้างผู้ใช้</span></div>
+              </div>
+              <div class="ui-row" style="background:#dcfce7;color:#14532d;border-radius:7px;padding:7px 10px">
+                <span>สร้าง <b>somchai</b> แล้ว · รหัสเริ่มต้น <span class="ui-mono" style="color:inherit;background:rgba(255,255,255,.7);padding:1px 6px;border-radius:4px">xxxxxxxxxx</span></span><i class="pin">4</i>
+                <span>คัดลอกไปให้ผู้ใช้ — ออกจากหน้านี้แล้วจะดูรหัสนี้ไม่ได้อีก</span>
+              </div>
+            </div>
+          </div></div>
+          <figcaption>รูปที่ 13 ฟอร์มเพิ่มผู้ใช้ในหน้า ตั้งค่า &gt; ผู้ใช้</figcaption>
+          <ul class="keys">
+            <li><i class="pin">1</i><span>ชื่อที่ใช้เข้าระบบ เป็นตัวอักษร ตัวเลข หรือ . _ - อย่างน้อย 2 ตัว หรือจะกรอกอีเมลก็ได้</span></li>
+            <li><i class="pin">2</i><span>เว้นว่างให้ระบบสุ่ม ปลอดภัยกว่าการตั้งรหัสเอง</span></li>
+            <li><i class="pin">3</i><span>เลือกได้หลายบทบาท ช่องแผนกใช้ได้เมื่อบทบาทนั้นสังกัดแผนก</span></li>
+            <li><i class="pin">4</i><span>รหัสจะแสดงครั้งเดียวตรงนี้ ส่งให้ผู้ใช้ก่อนออกจากหน้า</span></li>
+          </ul>
+        </figure>
+
+        <p>ผู้ใช้ใหม่จะถูกบังคับให้ตั้งรหัสของตัวเองตอนเข้าครั้งแรก ถ้าเลือกบทบาท Technician ระบบจะเพิ่มชื่อเข้าทะเบียนช่างให้ การเพิ่มช่างต้องทำผ่านหน้าผู้ใช้เท่านั้น</p>
+
+        <h3>จัดการบัญชีที่มีอยู่</h3>
+        <ul>
+          <li>เปลี่ยนบทบาทและแผนกได้ในตารางผู้ใช้ ยกเว้นบัญชีเจ้าของระบบ</li>
+          <li><strong>รีเซ็ตรหัสผ่าน</strong> จะตั้งรหัสชั่วคราวใหม่ คัดลอกรหัสก่อนกดตกลง</li>
+          <li><strong>นำออกจากพื้นที่ทำงาน</strong> ใช้เมื่อพนักงานออก</li>
+          <li>หน้า <strong>ช่าง</strong> มีปุ่ม <strong>ดึงช่างจากผู้ใช้ Technician</strong> สำหรับบัญชีช่างที่ยังไม่เชื่อมทะเบียน</li>
+        </ul>
+
+        <h3>มอบหมายบอร์ด</h3>
+        <div class="table-wrap"><table>
+          <thead><tr><th>เมนู</th><th>มอบหมายให้ใครได้</th></tr></thead>
+          <tbody>
+            <tr><td>ตั้งค่า &gt; ไปป์ไลน์</td><td>Sales, Manager</td></tr>
+            <tr><td>ตั้งค่า &gt; Service Board</td><td>Dispatcher, Technical Supporter, Technician</td></tr>
+          </tbody>
+        </table></div>
+        <p>ผู้ใช้ที่ไม่ใช่แอดมินจะเห็น Service Board ว่าง จนกว่าจะถูกเพิ่มเข้าบอร์ดที่นี่</p>
+
+        <h3>แก้ขั้นตอนดีล</h3>
+        <p>แอดมินเพิ่ม เปลี่ยนชื่อ เลื่อนลำดับ และลบขั้นตอนได้ในหน้าดีล ขั้นตอนที่ยังมีดีลอยู่ลบไม่ได้ ต้องย้ายดีลออกก่อน</p>
+
+        <h3>ประวัติการเปลี่ยนแปลง</h3>
+        <p>ระบบบันทึกว่าใครแก้อะไร เมื่อไหร่ ในลูกค้า ผู้ติดต่อ ไซต์งาน Asset ใบงาน เคส สัญญาบริการ การรับประกัน และช่าง ถ้าผู้แก้แสดงว่า "ระบบ" แปลว่ามาจากสคริปต์หรือการแก้ในฐานข้อมูลโดยตรง</p>
+      </section>
+
+      <section id="faq">
+        <h2>ปัญหาที่พบบ่อย</h2>
+        <p>ตารางนี้รวมข้อความที่ระบบแจ้งจริง และอาการที่มักถูกถาม</p>
+        <div class="table-wrap"><table>
+          <thead><tr><th>สิ่งที่เห็น</th><th>สาเหตุ</th><th>วิธีแก้</th></tr></thead>
+          <tbody>
+            <tr><td>ลืมรหัสผ่าน</td><td>ระบบไม่มีการรีเซ็ตทางอีเมล</td><td>ให้แอดมินรีเซ็ตรหัสให้</td></tr>
+            <tr><td>ยังไม่ได้เชื่อมบัญชีกับทะเบียนช่าง</td><td>บัญชียังไม่ผูกกับรายชื่อช่าง</td><td>แจ้งแอดมินให้กด ดึงช่างจากผู้ใช้ Technician</td></tr>
+            <tr><td>ยังไม่ได้รับมอบหมาย Service Board</td><td>ยังไม่ได้ถูกเพิ่มเข้าบอร์ด</td><td>แจ้งแอดมินให้เพิ่มที่ ตั้งค่า &gt; Service Board</td></tr>
+            <tr><td>ยังไม่มีลายเซ็นลูกค้า — ขอลายเซ็นก่อนจึงจะปิดงานได้</td><td>งานยังไม่มีลายเซ็น</td><td>กด ขอลายเซ็น ให้ลูกค้าเซ็น แล้วปิดงานอีกครั้ง</td></tr>
+            <tr><td>ปิดเคสไม่ได้ — ยังมีใบสั่งงานที่ทำไม่เสร็จ</td><td>เคสยังมีใบงานค้าง</td><td>ปิดหรือยกเลิกใบงานก่อน</td></tr>
+            <tr><td>เฉพาะ Customer Service / Dispatcher (หรือแอดมิน) เท่านั้นที่จัดการเคสได้</td><td>บทบาทไม่มีสิทธิ์</td><td>ให้ผู้มีสิทธิ์ทำแทน หรือขอแอดมินเพิ่มบทบาท</td></tr>
+            <tr><td>ใบสั่งงานนี้ไม่ได้มอบหมายให้คุณ</td><td>งานถูกมอบให้ช่างคนอื่น</td><td>ให้ Dispatcher ตรวจช่างในใบงาน</td></tr>
+            <tr><td>ลบไม่ได้ — ยังมีดีลในขั้นตอนนี้</td><td>ขั้นตอนยังมีดีล</td><td>ย้ายดีลออกก่อน</td></tr>
+            <tr><td>รอบนี้เข้าบริการแล้ว เลื่อนวันไม่ได้</td><td>ใบงานของรอบเสร็จแล้ว</td><td>เลื่อนได้เฉพาะรอบที่ยังไม่เข้าบริการ</td></tr>
+            <tr><td>เลือกเครื่องในเคสหรือใบงานไม่ได้</td><td>ยังไม่ได้เลือกไซต์ หรือไซต์ไม่มี Asset</td><td>เลือกลูกค้าและไซต์ก่อน หรือเพิ่ม Asset ในหน้าไซต์</td></tr>
+            <tr><td>หารายการเก่าไม่เจอ</td><td>หน้านั้นแสดงเฉพาะรายการล่าสุด</td><td>พิมพ์ค้นหาเลขที่หรือชื่อ</td></tr>
+            <tr><td>อัปโหลดรูปหรือลายเซ็นไม่สำเร็จหน้างาน</td><td>สัญญาณอินเทอร์เน็ตไม่ดี</td><td>รอสัญญาณแล้วกดอีกครั้ง</td></tr>
+          </tbody>
+        </table></div>
+      </section>
+    </div>
+  </main>
+</div>
+
+<script>
+  // Highlight the section being read. Purely a convenience: the links work without it.
+  (function () {
+    var links = Array.prototype.slice.call(document.querySelectorAll('.toc a'));
+    if (!('IntersectionObserver' in window) || !links.length) return;
+    var observer = new IntersectionObserver(function (entries) {
+      entries.forEach(function (entry) {
+        if (!entry.isIntersecting) return;
+        links.forEach(function (link) {
+          link.classList.toggle('active', link.getAttribute('href') === '#' + entry.target.id);
+        });
+      });
+    }, { rootMargin: '-15% 0px -75% 0px' });
+    document.querySelectorAll('main section').forEach(function (s) { observer.observe(s); });
+  })();
+</script>
+</body>
+</html>
