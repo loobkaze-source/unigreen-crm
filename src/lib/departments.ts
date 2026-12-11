@@ -12,14 +12,14 @@ export const departmentLabel = (v: string | null | undefined) =>
 
 /**
  * The Service Boards — the three departments that run the field work, named by
- * the letters that begin their case codes (MRD-0826-00001).
+ * the letters that begin their case codes (SER-0826-00001).
  *
  * Deliberately not the list above: that one is the sales side, and the two have
  * never been the same set of teams. A board_assignments row belongs to one list
  * or the other according to its board_type.
  */
 export const SERVICE_BOARDS = [
-  { value: "MRD", label: "MRD" },
+  { value: "SER", label: "SER" },
   { value: "UNG", label: "UNG" },
   { value: "ETD", label: "ETD" },
 ] as const;

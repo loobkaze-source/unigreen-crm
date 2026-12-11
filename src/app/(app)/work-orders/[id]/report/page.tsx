@@ -13,7 +13,7 @@ const loadWorkOrder = async (id: string) => (await loadVisibleWorkOrder(id)).wor
 
 /**
  * The tab title IS the default filename the browser offers for "Save as PDF" —
- * so it carries the service report code (MRD-0826-00001-01), not the app name.
+ * so it carries the service report code (SER-0826-00001-01), not the app name.
  */
 export async function generateMetadata({
   params,

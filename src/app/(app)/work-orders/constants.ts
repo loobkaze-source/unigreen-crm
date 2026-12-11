@@ -108,7 +108,7 @@ export const priorityMeta = (v: WorkOrderPriority) =>
  * What a job is called.
  *
  * One raised against a case takes the case's number and which visit it is —
- * MRD-0826-00001-01 — because that is the number on the report the customer
+ * SER-0826-00001-01 — because that is the number on the report the customer
  * signs, and the number they quote back when they ring. WO-0001 is what is
  * left for a job with no case to derive one from.
  */

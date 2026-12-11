@@ -15,11 +15,11 @@ export const caseStatusMeta = (s: CaseStatus) =>
   CASE_STATUS.find((x) => x.value === s) ?? CASE_STATUS[0];
 
 /**
- * The department that owns a case and begins its code: MRD-0826-00001.
+ * The department that owns a case and begins its code: SER-0826-00001.
  *
- * Deliberately the same list as the Service Boards — a case opened by MRD is
- * worked on MRD's board, and two lists that have to agree are one list.
+ * Deliberately the same list as the Service Boards — a case opened by SER is
+ * worked on SER's board, and two lists that have to agree are one list.
  */
 export const CASE_DEPTS = SERVICE_BOARDS.map((b) => b.value);
 export type CaseDept = ServiceBoardValue;
-export const DEFAULT_CASE_DEPT: CaseDept = "MRD";
+export const DEFAULT_CASE_DEPT: CaseDept = "SER";

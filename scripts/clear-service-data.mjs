@@ -9,7 +9,7 @@
  * clearing out what has been keyed in while the system was being tried out,
  * not for emptying the CRM.
  *
- * The counters go too. Both codes are built from one (MRD-0826-00001 and its
+ * The counters go too. Both codes are built from one (SER-0826-00001 and its
  * work orders' -01, -02), and leaving them behind would start the first case
  * after a clear-out at 00003.
  */
