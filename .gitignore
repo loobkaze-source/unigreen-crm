@@ -49,6 +49,8 @@ deno.lock
 /supabase/import_*.sql
 # filled-in copies of the templates in /import-templates
 /import-data/
+# raw dump pulled from the old Factorium/OILNET portal (employee + customer data)
+/data-export/
 
 # typescript
 *.tsbuildinfo
@@ -56,3 +58,6 @@ next-env.d.ts
 
 # Local data backups (JSON) — never commit real data
 backups/
+
+# OILNET (Factorium) migration data: employee + customer data, do NOT commit
+/Oilnet/
