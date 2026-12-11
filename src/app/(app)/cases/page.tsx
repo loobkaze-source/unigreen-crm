@@ -1,9 +1,10 @@
-import { rows, fetchAllRes } from "@/lib/data";
+import { rows, fetchAll, fetchAllRes } from "@/lib/data";
 import { SUPABASE_URL } from "@/lib/supabase/env";
 import { CASE_ROLES, hasRole } from "@/lib/roles";
 import { CasesView } from "./cases-view";
 import { searchedRecordNumber } from "@/lib/search";
 import { requireFullAccess } from "@/lib/page-access";
+import { CASE_DEPTS } from "./constants";
 
 const CASES_PAGE_LIMIT = 200;
 
@@ -18,15 +19,19 @@ export default async function CasesPage({
 
   // Attachments and linked assets ride along embedded — they used to be a
   // second wave of .in(...200 ids) queries serialized behind this one.
-  let casesQuery = supabase
-    .from("cases")
-    .select(
-      "*, case_attachments(id, path, name, mime, created_at), case_assets(equipment_id, condition, equipment(name, serial_number))"
-    )
-    .eq("org_id", org.id)
-    .order("case_date", { ascending: false, nullsFirst: false })
-    .order("created_at", { ascending: false })
-    .limit(CASES_PAGE_LIMIT);
+  const caseBase = () =>
+    supabase
+      .from("cases")
+      .select(
+        "*, case_attachments(id, path, name, mime, created_at), case_assets(equipment_id, condition, equipment(name, serial_number))"
+      )
+      .eq("org_id", org.id);
+  const newest = <Q extends { order: (c: string, o: object) => Q }>(q: Q) =>
+    q
+      .order("case_date", { ascending: false, nullsFirst: false })
+      .order("created_at", { ascending: false });
+
+  let searchOr: string | null = null;
   if (search) {
     const term = search.replace(/[%_]/g, "\\$&").replace(/[,()]/g, " ").trim();
     const ors = [
@@ -39,12 +44,30 @@ export default async function CasesPage({
     ];
     const n = searchedRecordNumber(search);
     if (n !== null) ors.push(`number.eq.${n}`);
-    casesQuery = casesQuery.or(ors.join(","));
+    searchOr = ors.join(",");
   }
 
-  const [casesRes, companiesRes, contactsRes, sitesRes, membersRes] =
+  // The newest of each board, plus every unfinished case however old. One
+  // newest-200 across all boards let a busy board push a quiet one's open
+  // cases off the page. A search already narrows the list, so it is one query.
+  const casesQuery = async () => {
+    if (searchOr) return rows(await newest(caseBase().or(searchOr)).limit(CASES_PAGE_LIMIT));
+    const [open, ...boards] = await Promise.all([
+      fetchAll(() => newest(caseBase().neq("status", "closed")).order("id")),
+      ...CASE_DEPTS.map(async (d) =>
+        rows(await newest(caseBase().eq("dept_code", d)).limit(CASES_PAGE_LIMIT))
+      ),
+    ]);
+    const byId = new Map([...open, ...boards.flat()].map((c) => [c.id as string, c]));
+    const at = (v: unknown) => (v ? Date.parse(v as string) : -Infinity);
+    return [...byId.values()].sort(
+      (a, b) => at(b.case_date) - at(a.case_date) || at(b.created_at) - at(a.created_at)
+    );
+  };
+
+  const [cases, companiesRes, contactsRes, sitesRes, membersRes] =
     await Promise.all([
-      casesQuery,
+      casesQuery(),
       fetchAllRes(() =>
         supabase
           .from("companies")
@@ -75,7 +98,6 @@ export default async function CasesPage({
         .eq("org_id", org.id),
     ]);
 
-  const cases = rows(casesRes);
   const companies = rows(companiesRes);
   const contacts = rows(contactsRes);
   const sites = rows(sitesRes);
@@ -155,7 +177,7 @@ export default async function CasesPage({
     <CasesView
       cases={cases}
       initialQuery={search}
-      limitHit={(cases ?? []).length === CASES_PAGE_LIMIT}
+      limitHit={cases.length >= CASES_PAGE_LIMIT}
       companies={companies ?? []}
       contacts={(contacts ?? []).map((c) => ({
         id: c.id,
