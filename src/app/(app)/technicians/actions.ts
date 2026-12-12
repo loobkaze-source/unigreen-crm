@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { getSessionContext } from "@/lib/data";
 import { type ActionResult, ok, fail } from "@/lib/action-result";
+import { isTechColor } from "@/lib/technician-colors";
 
 export type TechnicianInput = {
   id?: string;
@@ -15,6 +16,8 @@ export type TechnicianInput = {
   active?: boolean;
   /** Left out = unchanged; null = no team. */
   team_id?: string | null;
+  /** One of TECH_COLORS. Left out = unchanged. */
+  color?: string;
 };
 
 type Supabase = Awaited<ReturnType<typeof getSessionContext>>["supabase"];
@@ -44,6 +47,30 @@ export async function saveTechnician(
   }
   const name = input.name?.trim();
   if (!name) return fail("กรุณากรอกชื่อช่าง");
+  if (input.color !== undefined && !isTechColor(input.color)) {
+    return fail("เลือกสีจากชุดสีที่มีให้");
+  }
+  if (input.active !== false) {
+    const { data: row } = await supabase
+      .from("technicians")
+      .select("user_id")
+      .eq("id", input.id)
+      .eq("org_id", org.id)
+      .maybeSingle();
+    if (row?.user_id) {
+      const { data: member } = await supabase
+        .from("organization_members")
+        .select("app_roles")
+        .eq("org_id", org.id)
+        .eq("user_id", row.user_id)
+        .maybeSingle();
+      if (!((member?.app_roles as string[] | null) ?? []).includes("Technician")) {
+        return fail(
+          "ผู้ใช้นี้ไม่มีบทบาท Technician แล้ว จึงตั้งเป็น \"ใช้งาน\" ไม่ได้ — ให้บทบาท Technician ที่หน้าผู้ใช้ก่อน (ระบบจะเปิดใช้งานให้เอง)"
+        );
+      }
+    }
+  }
   if (input.team_id && !(await teamInOrg(supabase, org.id, input.team_id))) {
     return fail("ไม่พบทีมนี้ — อาจถูกลบไปแล้ว ลองโหลดหน้าใหม่");
   }
@@ -58,6 +85,7 @@ export async function saveTechnician(
     certifications: input.certifications ?? [],
     active: input.active ?? true,
     ...(input.team_id !== undefined ? { team_id: input.team_id || null } : {}),
+    ...(input.color !== undefined ? { color: input.color } : {}),
   };
 
   const { data: updated, error } = await supabase

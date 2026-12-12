@@ -9,6 +9,7 @@ import {
   Phone,
   Plus,
   Search,
+  Shuffle,
   ShieldCheck,
   Trash2,
   UsersRound,
@@ -16,7 +17,6 @@ import {
 } from "lucide-react";
 import type { Technician, TechnicianTeam } from "@/lib/database.types";
 import { PageHeader } from "@/components/app/page-header";
-import { Avatar } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -33,7 +33,8 @@ import {
   DataTableFilterToggle,
   type ColumnDef,
 } from "@/components/ui/data-table";
-import { cn } from "@/lib/utils";
+import { cn, initials } from "@/lib/utils";
+import { TECH_COLORS, randomTechColor, techColor, textOn } from "@/lib/technician-colors";
 import {
   saveTechnician,
   deleteTechnician,
@@ -77,11 +78,43 @@ const EMPTY = {
   certifications: [] as string[],
   active: "true",
   team_id: "",
+  color: "",
 };
 
 const NO_TEAM = "ยังไม่มีทีม";
 /** "สมชาย (ต้อง)" — the nickname is what the crew actually calls each other. */
-const techLabel = (t: Technician) => (t.nickname ? `${t.name} (${t.nickname})` : t.name);
+const techLabel = (t: Pick<Technician, "name" | "nickname">) =>
+  t.nickname ? `${t.name} (${t.nickname})` : t.name;
+
+/**
+ * The technician's badge: their whole nickname (or initials, without one) on
+ * their own colour. A circle for a short name, stretching into a pill for a
+ * long one, so "หนุ่ม" is never cut to "หนุ่".
+ */
+function TechBadge({
+  t,
+  color,
+  small = false,
+}: {
+  t: Pick<Technician, "id" | "name" | "nickname" | "color">;
+  /** Overrides the stored colour, for the edit form's preview. */
+  color?: string;
+  small?: boolean;
+}) {
+  const bg = color || techColor(t);
+  return (
+    <span
+      className={cn(
+        "inline-flex shrink-0 items-center justify-center whitespace-nowrap rounded-full font-semibold",
+        small ? "h-7 min-w-7 px-1.5 text-[11px]" : "h-9 min-w-9 px-2.5 text-xs"
+      )}
+      style={{ backgroundColor: bg, color: textOn(bg) }}
+      title={techLabel(t)}
+    >
+      {t.nickname?.trim() || initials(t.name)}
+    </span>
+  );
+}
 
 export function TechniciansView({
   technicians,
@@ -243,6 +276,7 @@ export function TechniciansView({
       certifications: t.certifications || [],
       active: t.active ? "true" : "false",
       team_id: teamName(t.team_id) ? (t.team_id as string) : "",
+      color: techColor(t),
     });
     setCustomCert("");
     setError(null);
@@ -262,6 +296,7 @@ export function TechniciansView({
         certifications: form.certifications,
         active: form.active === "true",
         team_id: form.team_id || null,
+        color: form.color || undefined,
       });
       if (!res.ok) return setError(res.error);
       setOpen(false);
@@ -380,11 +415,7 @@ export function TechniciansView({
                     <ul className="mb-3 space-y-1.5">
                       {members.map((t) => (
                         <li key={t.id} className="flex items-center gap-2 text-sm">
-                          <Avatar
-                            name={t.nickname || t.name}
-                            text={t.nickname || undefined}
-                            className="h-7 w-7 text-[10px]"
-                          />
+                          <TechBadge t={t} small />
                           <span
                             className={cn(
                               "min-w-0 flex-1 truncate",
@@ -470,7 +501,7 @@ export function TechniciansView({
                 >
                   <td className="px-4 py-3">
                     <div className="flex items-center gap-3">
-                      <Avatar name={t.nickname || t.name} text={t.nickname || undefined} />
+                      <TechBadge t={t} />
                       <div className="whitespace-nowrap">
                         <span className="font-medium">{t.name}</span>
                         {t.nickname ? (
@@ -584,6 +615,69 @@ export function TechniciansView({
                 placeholder="ต้อง"
               />
             </div>
+          </div>
+          <div>
+            <div className="mb-1.5 flex items-center justify-between gap-2">
+              <Label className="mb-0">สีประจำตัว</Label>
+              <div className="flex items-center gap-2">
+                {editing ? (
+                  <TechBadge
+                    t={{ ...editing, nickname: form.nickname || null, name: form.name }}
+                    color={form.color}
+                    small
+                  />
+                ) : null}
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() =>
+                    setForm({
+                      ...form,
+                      color: randomTechColor(
+                        technicians.filter((x) => x.id !== editing?.id).map((x) => x.color)
+                      ),
+                    })
+                  }
+                >
+                  <Shuffle className="h-3.5 w-3.5" /> สุ่ม
+                </Button>
+              </div>
+            </div>
+            <div className="grid grid-cols-10 gap-1" role="radiogroup" aria-label="สีประจำตัว">
+              {TECH_COLORS.map((c) => {
+                const on = form.color === c;
+                const owner = technicians.find((x) => x.id !== editing?.id && x.color === c);
+                return (
+                  <button
+                    type="button"
+                    key={c}
+                    role="radio"
+                    aria-checked={on}
+                    aria-label={c}
+                    title={owner ? `${c} — ${owner.nickname || owner.name} ใช้อยู่` : c}
+                    onClick={() => setForm({ ...form, color: c })}
+                    className={cn(
+                      "relative aspect-square rounded-md transition-transform hover:scale-110",
+                      on && "ring-2 ring-foreground ring-offset-2 ring-offset-card"
+                    )}
+                    style={{ backgroundColor: c }}
+                  >
+                    {/* A colour someone else already has gets a dot, so two
+                        people are not handed the same one by accident. */}
+                    {owner && !on ? (
+                      <span
+                        className="absolute inset-0 m-auto h-1.5 w-1.5 rounded-full"
+                        style={{ backgroundColor: textOn(c) }}
+                      />
+                    ) : null}
+                  </button>
+                );
+              })}
+            </div>
+            <p className="mt-1.5 text-xs text-muted-foreground">
+              จุดบนสี = มีช่างคนอื่นใช้อยู่แล้ว
+            </p>
           </div>
           <div className="grid grid-cols-2 gap-3">
             <div>

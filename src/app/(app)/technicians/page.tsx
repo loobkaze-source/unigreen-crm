@@ -1,7 +1,7 @@
 import { rows } from "@/lib/data";
 import { TechniciansView } from "./technicians-view";
 import { requireFullAccess } from "@/lib/page-access";
-import { syncTechnicianUsers } from "@/lib/technician-sync";
+import { syncTechnicianUsers, colorUncoloredTechnicians } from "@/lib/technician-sync";
 
 export default async function TechniciansPage() {
   const { supabase, org } = await requireFullAccess();
@@ -12,6 +12,9 @@ export default async function TechniciansPage() {
   // and the next visit tries again.
   const sync = await syncTechnicianUsers(supabase, org.id);
   if (sync.error) console.error("[technicians] sync from users failed:", sync.error);
+  // Then everyone without a colour — the ones just added included — gets one.
+  const colored = await colorUncoloredTechnicians(supabase, org.id);
+  if (colored.error) console.error("[technicians] giving colours failed:", colored.error);
 
   const [techRes, teamsRes] = await Promise.all([
     supabase

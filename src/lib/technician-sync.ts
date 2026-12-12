@@ -1,5 +1,6 @@
 import type { getSessionContext } from "@/lib/data";
 import { displayUsername, USERNAME_DOMAIN } from "@/lib/username";
+import { randomTechColors } from "@/lib/technician-colors";
 
 type Supabase = Awaited<ReturnType<typeof getSessionContext>>["supabase"];
 
@@ -18,9 +19,11 @@ const realEmail = (email: string | null | undefined) =>
  * the account on signup, and roles have been set by script — and this catches
  * all of them.
  *
- * It only adds. Someone whose Technician role is taken away keeps their row,
- * because the row is what their past jobs point at; switching them off is the
- * roster's own "พักงาน".
+ * Someone whose Technician role is taken away keeps their row, because the
+ * row is what their past jobs point at, but is put on พักงาน. The users page
+ * does that when it removes the role; this catches every other way a role
+ * goes (a script, a removed member). Rows with no account (user_id null) are
+ * left alone.
  *
  * Returns how many were added, or the error that stopped it.
  */
@@ -34,15 +37,32 @@ export async function syncTechnicianUsers(
       .select("user_id")
       .eq("org_id", orgId)
       .contains("app_roles", ["Technician"]),
-    supabase.from("technicians").select("user_id").eq("org_id", orgId).not("user_id", "is", null),
+    supabase
+      .from("technicians")
+      .select("id, user_id, active")
+      .eq("org_id", orgId)
+      .not("user_id", "is", null),
   ]);
   if (membersRes.error) return { added: 0, error: membersRes.error.message };
   if (existingRes.error) return { added: 0, error: existingRes.error.message };
 
+  const holders = new Set(
+    (membersRes.data ?? []).map((m) => m.user_id as string).filter(Boolean)
+  );
+  const lapsed = (existingRes.data ?? [])
+    .filter((t) => t.active && !holders.has(t.user_id as string))
+    .map((t) => t.id as string);
+  if (lapsed.length) {
+    const { error } = await supabase
+      .from("technicians")
+      .update({ active: false })
+      .eq("org_id", orgId)
+      .in("id", lapsed);
+    if (error) return { added: 0, error: error.message };
+  }
+
   const linked = new Set((existingRes.data ?? []).map((t) => t.user_id as string));
-  const toAdd = [
-    ...new Set((membersRes.data ?? []).map((m) => m.user_id as string).filter(Boolean)),
-  ].filter((id) => !linked.has(id));
+  const toAdd = [...holders].filter((id) => !linked.has(id));
   if (!toAdd.length) return { added: 0, error: null };
 
   const { data: profiles, error: pErr } = await supabase
@@ -69,4 +89,46 @@ export async function syncTechnicianUsers(
   );
   if (error) return { added: 0, error: error.message };
   return { added: toAdd.length, error: null };
+}
+
+/**
+ * Gives every technician who has no colour yet a random one, kept apart from
+ * the colours already in use (randomTechColors). Run by the กองช่าง page after
+ * syncTechnicianUsers, so someone new arrives with a colour of their own.
+ *
+ * Only fills blanks: each write is guarded by `color is null`, so a colour
+ * someone picked by hand — even in the moment between this read and write —
+ * is never replaced.
+ */
+export async function colorUncoloredTechnicians(
+  supabase: Supabase,
+  orgId: string
+): Promise<{ colored: number; error: string | null }> {
+  const { data, error } = await supabase
+    .from("technicians")
+    .select("id, color")
+    .eq("org_id", orgId)
+    .order("created_at", { ascending: true });
+  if (error) return { colored: 0, error: error.message };
+  const all = data ?? [];
+  const blank = all.filter((t) => !t.color);
+  if (!blank.length) return { colored: 0, error: null };
+
+  const colors = randomTechColors(
+    blank.length,
+    all.map((t) => t.color as string | null)
+  );
+  const results = await Promise.all(
+    blank.map((t, i) =>
+      supabase
+        .from("technicians")
+        .update({ color: colors[i] })
+        .eq("id", t.id)
+        .eq("org_id", orgId)
+        .is("color", null)
+    )
+  );
+  const failed = results.find((r) => r.error);
+  if (failed?.error) return { colored: 0, error: failed.error.message };
+  return { colored: blank.length, error: null };
 }

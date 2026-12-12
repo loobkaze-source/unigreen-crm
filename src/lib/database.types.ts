@@ -161,6 +161,8 @@ export interface Technician extends Mutable {
   active: boolean;
   /** The crew this technician works in (ทีม A …), if any. */
   team_id: string | null;
+  /** "#rrggbb" from TECH_COLORS (lib/technician-colors), or null until given one. */
+  color: string | null;
 }
 
 export interface TechnicianTeam {

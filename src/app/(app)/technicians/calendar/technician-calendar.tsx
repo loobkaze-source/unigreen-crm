@@ -1,6 +1,8 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import Link from "next/link";
+import { format } from "date-fns";
 import {
   CalendarDays,
   Check,
@@ -21,6 +23,7 @@ import { MonthCalendar, type CalendarItem } from "@/components/app/month-calenda
 import { SERVICE_BOARDS } from "@/lib/departments";
 import { useStoredChoice, useStoredList } from "@/lib/use-stored-choice";
 import { cn } from "@/lib/utils";
+import { techColor, textOn } from "@/lib/technician-colors";
 
 /** One job or course, with everyone on it. Built by the page. */
 export type CalEntry = {
@@ -29,6 +32,9 @@ export type CalEntry = {
   /** First and last day, YYYY-MM-DD in Bangkok time. */
   start: string;
   end: string;
+  /** "HH:MM" Bangkok on the first day / last day; null when not set. */
+  startTime: string | null;
+  endTime: string | null;
   href: string;
   label: string;
   statusLabel: string;
@@ -46,6 +52,8 @@ type Tech = {
   nickname: string | null;
   team_id: string | null;
   active: boolean;
+  /** Picked on the กองช่าง page; techColor fills in while it is null. */
+  color: string | null;
 };
 type Team = { id: string; name: string };
 
@@ -70,7 +78,6 @@ function spanDays(start: string, end: string): string[] {
   return days;
 }
 const shortName = (t: Tech) => t.nickname || t.name;
-const fullName = (t: Tech) => (t.nickname ? `${t.name} (${t.nickname})` : t.name);
 
 export function TechnicianCalendar({
   technicians,
@@ -125,21 +132,38 @@ export function TechnicianCalendar({
   const toggle = (id: string) =>
     setPicked(ticked.includes(id) ? ticked.filter((x) => x !== id) : [...ticked, id]);
 
-  const items = useMemo<CalendarItem[]>(() => {
-    const out: CalendarItem[] = [];
+  /** The entries the filters let through, each with only the shown people on it. */
+  const visible = useMemo(() => {
+    const out: (CalEntry & { on: Tech[] })[] = [];
     for (const e of entries) {
       if (e.kind === "wo" && !showJobs) continue;
       if (e.kind === "training" && !showTraining) continue;
       if (e.closed && !showClosed) continue;
       // Board is a property of jobs; courses are org-wide.
       if (board !== ALL && e.kind === "wo" && e.board !== board) continue;
-      const on = e.people.filter((p) => shown.has(p));
-      if (!on.length) continue;
-      const names = on
+      const on = e.people
+        .filter((p) => shown.has(p))
         .map((p) => techById.get(p))
-        .filter((t): t is Tech => !!t)
-        .map(shortName)
-        .join(", ");
+        .filter((t): t is Tech => !!t);
+      if (on.length) out.push({ ...e, on });
+    }
+    return out;
+  }, [entries, showJobs, showTraining, showClosed, board, shown, techById]);
+
+  /** Everyone the filters show, in team order then by name — the day view's rows. */
+  const rowsPeople = useMemo(() => {
+    const teamOrder = new Map(teams.map((t, i) => [t.id, i]));
+    const rank = (t: Tech) => (t.team_id && teamOrder.has(t.team_id) ? teamOrder.get(t.team_id)! : teams.length);
+    return technicians
+      .filter((t) => shown.has(t.id))
+      .sort((a, b) => rank(a) - rank(b) || shortName(a).localeCompare(shortName(b), "th"));
+  }, [technicians, teams, shown]);
+
+  const items = useMemo<CalendarItem[]>(() => {
+    const out: CalendarItem[] = [];
+    for (const e of visible) {
+      const people = e.on;
+      const names = people.map(shortName).join(", ");
       const sub = [e.statusLabel, names, e.site].filter(Boolean).join(" · ");
       const days = spanDays(e.start, e.end);
       days.forEach((date, i) =>
@@ -151,14 +175,16 @@ export function TechnicianCalendar({
           // The day cell answers "who is out that day": the people on it,
           // narrowed to the ones the filter shows. The job number stays in the
           // label, which the tooltip and the day's list underneath both show.
-          chip: e.kind === "training" ? `อบรม: ${names}` : names,
+          // Each name is a tag in that person's own colour (กองช่าง page).
+          people: people.map((t) => ({ id: t.id, name: shortName(t), color: techColor(t) })),
+          chip: e.kind === "training" ? "อบรม:" : undefined,
           sub,
           tone: e.tone,
         })
       );
     }
     return out.sort((a, b) => a.date.localeCompare(b.date));
-  }, [entries, showJobs, showTraining, showClosed, board, shown, techById]);
+  }, [visible]);
 
   const pickerSummary = ticked.length
     ? ticked
@@ -251,14 +277,15 @@ export function TechnicianCalendar({
               return (
                 <span
                   key={id}
-                  className="inline-flex items-center gap-1 rounded-full border border-primary bg-primary/10 py-0.5 pl-3 pr-1 text-xs font-medium text-primary"
+                  className="inline-flex items-center gap-1 rounded-full py-0.5 pl-3 pr-1 text-xs font-medium"
+                  style={{ backgroundColor: techColor(t), color: textOn(techColor(t)) }}
                 >
                   {shortName(t)}
                   <button
                     type="button"
                     onClick={() => toggle(id)}
                     aria-label={`เอา ${t.name} ออกจากตัวกรอง`}
-                    className="rounded-full p-0.5 hover:bg-primary/20"
+                    className="rounded-full p-0.5 hover:bg-black/15"
                   >
                     <X className="h-3 w-3" />
                   </button>
@@ -282,7 +309,14 @@ export function TechnicianCalendar({
           ไม่มีช่างตามตัวกรองนี้
         </div>
       ) : (
-        <MonthCalendar items={items} tall />
+        <MonthCalendar
+          items={items}
+          tall
+          weekViewKey="tech-cal.view"
+          dayView={(date) => (
+            <DayView date={date} people={rowsPeople} entries={visible} teamName={teamName} />
+          )}
+        />
       )}
 
       <TechnicianPicker
@@ -390,9 +424,19 @@ function TechnicianPicker({
                       onChange={() => toggle(t.id)}
                       className="h-4 w-4 accent-primary"
                     />
+                    {/* The nickname is what the crew go by; the full name sits
+                        beside it so two people with one nickname can be told apart. */}
+                    <span
+                      className="h-3 w-3 shrink-0 rounded-full"
+                      style={{ backgroundColor: techColor(t) }}
+                      aria-hidden
+                    />
                     <span className={cn("min-w-0 flex-1 truncate text-sm", !t.active && "text-muted-foreground")}>
-                      {fullName(t)}
-                      {!t.active ? " · พักงาน" : ""}
+                      <span className="font-medium">{shortName(t)}</span>
+                      {t.nickname ? (
+                        <span className="ml-1.5 text-xs text-muted-foreground">{t.name}</span>
+                      ) : null}
+                      {!t.active ? <span className="text-xs text-muted-foreground"> · พักงาน</span> : null}
                     </span>
                     <span className="shrink-0 text-xs text-muted-foreground">
                       {t.team_id && teamName.has(t.team_id) ? teamName.get(t.team_id) : "ยังไม่มีทีม"}
@@ -410,6 +454,213 @@ function TechnicianPicker({
         </div>
       </div>
     </Modal>
+  );
+}
+
+const toMin = (hhmm: string) => {
+  const [h, m] = hhmm.split(":").map(Number);
+  return h * 60 + m;
+};
+const hhmm = (min: number) =>
+  `${String(Math.floor(min / 60)).padStart(2, "0")}:${String(min % 60).padStart(2, "0")}`;
+
+/** One booking drawn on one person's row of one day. */
+type Bar = {
+  key: string;
+  href: string;
+  label: string;
+  status: string;
+  closed: boolean;
+  /** Minutes from midnight; continuing bookings run to the day's edges. */
+  from: number;
+  to: number;
+  /** Whether from/to are real times (they decide how wide the day is drawn). */
+  timedFrom: boolean;
+  timedTo: boolean;
+  time: string;
+  lane: number;
+};
+
+/** Where a booking sits on `date`, and the time to print on it. */
+function barFor(e: CalEntry, date: string): Omit<Bar, "lane"> {
+  const days = spanDays(e.start, e.end);
+  const first = date === e.start;
+  const last = date === days[days.length - 1];
+  const nth = days.length > 1 ? ` (วันที่ ${days.indexOf(date) + 1}/${days.length})` : "";
+  const base = {
+    key: e.id,
+    href: e.href,
+    label: e.label + nth,
+    status: e.statusLabel,
+    closed: e.closed,
+  };
+  const s = first && e.startTime ? toMin(e.startTime) : null;
+  const t = last && e.endTime ? toMin(e.endTime) : null;
+  // Nothing timed on this day: a whole-day booking.
+  if (s === null && t === null && first && last) {
+    return { ...base, from: 0, to: 24 * 60, timedFrom: false, timedTo: false, time: "ทั้งวัน" };
+  }
+  const from = s ?? 0;
+  // No end time: a one-hour block, labelled with the start only.
+  let to = t ?? (last ? from + 60 : 24 * 60);
+  if (to <= from) to = Math.min(from + 30, 24 * 60);
+  const left = s !== null ? e.startTime! : "…";
+  const right = t !== null ? e.endTime! : last ? "" : "…";
+  const time = left === "…" && right === "…" ? "ทั้งวัน" : right ? `${left}–${right}` : left;
+  return { ...base, from, to, timedFrom: s !== null, timedTo: t !== null || (last && s !== null), time };
+}
+
+/**
+ * One day, one row per technician — everyone the filters show, booked or not,
+ * so the free ones are as plain to see as the busy ones. Each booking is a bar
+ * in that person's colour, placed by its time; two at once stack.
+ */
+function DayView({
+  date,
+  people,
+  entries,
+  teamName,
+}: {
+  date: string;
+  people: Tech[];
+  entries: (CalEntry & { on: Tech[] })[];
+  teamName: Map<string, string>;
+}) {
+  const rows = useMemo(() => {
+    const today = entries.filter((e) => spanDays(e.start, e.end).includes(date));
+    return people.map((p) => {
+      const bars = today
+        .filter((e) => e.on.some((t) => t.id === p.id))
+        .map((e) => barFor(e, date))
+        .sort((a, b) => a.from - b.from || b.to - a.to);
+      // Lanes: each bar takes the first lane free by its start.
+      const ends: number[] = [];
+      const laid: Bar[] = bars.map((b) => {
+        let lane = ends.findIndex((end) => end <= b.from);
+        if (lane === -1) lane = ends.length;
+        ends[lane] = b.to;
+        return { ...b, lane };
+      });
+      return { person: p, bars: laid, lanes: Math.max(1, ends.length) };
+    });
+  }, [entries, people, date]);
+
+  // The hours drawn: 07–19, widened to take in every real time on the day.
+  const all = rows.flatMap((r) => r.bars);
+  const lo = Math.min(7 * 60, ...all.filter((b) => b.timedFrom).map((b) => b.from));
+  const hi = Math.max(19 * 60, ...all.filter((b) => b.timedTo).map((b) => b.to));
+  const startH = Math.max(0, Math.floor(lo / 60));
+  const endH = Math.min(24, Math.ceil(hi / 60));
+  const span = (endH - startH) * 60;
+  const pct = (min: number) =>
+    (Math.min(Math.max(min - startH * 60, 0), span) / span) * 100;
+  const hours = Array.from({ length: endH - startH + 1 }, (_, i) => startH + i);
+
+  const busy = rows.filter((r) => r.bars.length).length;
+  const now = new Date();
+  const isToday = date === format(now, "yyyy-MM-dd");
+  const nowMin = now.getHours() * 60 + now.getMinutes();
+
+  const LANE = 36;
+  return (
+    <div>
+      <div className="mb-2 text-xs text-muted-foreground">
+        มีงาน {busy} คน · ว่าง {rows.length - busy} คน
+      </div>
+      <div className="overflow-x-auto">
+        <div className="min-w-[900px]">
+          <div className="grid grid-cols-[210px_1fr] border-b border-border">
+            <div className="py-1 text-[11px] text-muted-foreground">ช่าง ({rows.length})</div>
+            <div className="relative h-6">
+              {hours.map((h) => (
+                <span
+                  key={h}
+                  className="absolute top-1 -translate-x-1/2 text-[10px] text-muted-foreground first:translate-x-0 last:-translate-x-full"
+                  style={{ left: `${pct(h * 60)}%` }}
+                >
+                  {String(h).padStart(2, "0")}:00
+                </span>
+              ))}
+            </div>
+          </div>
+          {rows.map(({ person: p, bars, lanes }) => {
+            const color = techColor(p);
+            return (
+              <div key={p.id} className="grid grid-cols-[210px_1fr] border-b border-border last:border-b-0">
+                <div className="flex min-w-0 items-center gap-2 py-1.5 pr-2">
+                  <span
+                    className="shrink-0 whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-semibold"
+                    style={{ backgroundColor: color, color: textOn(color) }}
+                  >
+                    {shortName(p)}
+                  </span>
+                  {/* Free that day: said right by the name, where the eye lands
+                      when looking for someone to send. */}
+                  {bars.length === 0 ? (
+                    <span className="shrink-0 rounded-full border border-green-600/30 bg-green-100 px-1.5 py-px text-[10px] font-medium text-green-700 dark:bg-green-950/60 dark:text-green-400">
+                      ว่าง
+                    </span>
+                  ) : null}
+                  <div className="min-w-0 text-[11px] leading-tight text-muted-foreground">
+                    {p.nickname ? <div className="truncate">{p.name}</div> : null}
+                    {/* The team, when there is one; no line for "no team". */}
+                    {(() => {
+                      const line = [
+                        p.team_id ? teamName.get(p.team_id) : undefined,
+                        p.active ? undefined : "พักงาน",
+                      ]
+                        .filter(Boolean)
+                        .join(" · ");
+                      return line ? <div className="truncate">{line}</div> : null;
+                    })()}
+                  </div>
+                </div>
+                <div className="relative" style={{ height: lanes * LANE + 8 }}>
+                  {hours.map((h) => (
+                    <span
+                      key={h}
+                      className="absolute inset-y-0 border-l border-border/60"
+                      style={{ left: `${pct(h * 60)}%` }}
+                    />
+                  ))}
+                  {isToday && nowMin >= startH * 60 && nowMin <= endH * 60 ? (
+                    <span
+                      className="absolute inset-y-0 z-10 border-l-2 border-red-500"
+                      style={{ left: `${pct(nowMin)}%` }}
+                      title={`ตอนนี้ ${hhmm(nowMin)}`}
+                    />
+                  ) : null}
+                  {bars.map((b) => (
+                    <Link
+                      key={b.key}
+                      href={b.href}
+                      title={`${b.time} · ${b.label} — ${b.status}`}
+                      className={cn(
+                        "absolute overflow-hidden rounded px-1.5 py-0.5 text-[11px] leading-tight shadow-sm hover:ring-2 hover:ring-foreground/40",
+                        b.closed && "opacity-60"
+                      )}
+                      style={{
+                        top: 4 + b.lane * LANE,
+                        height: LANE - 4,
+                        left: `${pct(b.from)}%`,
+                        width: `max(${pct(b.to) - pct(b.from)}%, 72px)`,
+                        backgroundColor: color,
+                        color: textOn(color),
+                      }}
+                    >
+                      <div className="truncate font-semibold">
+                        {b.time} · {b.status}
+                      </div>
+                      <div className="truncate">{b.label}</div>
+                    </Link>
+                  ))}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+    </div>
   );
 }
 

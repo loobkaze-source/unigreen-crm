@@ -1,5 +1,5 @@
 import { rows } from "@/lib/data";
-import { bangkokDay } from "@/lib/format";
+import { bangkokDay, fmtTime } from "@/lib/format";
 import { requireFullAccess } from "@/lib/page-access";
 import { statusMeta, woCode } from "../../work-orders/constants";
 import { TechnicianCalendar, type CalEntry } from "./technician-calendar";
@@ -26,7 +26,7 @@ export default async function TechnicianCalendarPage() {
   const [techRes, teamsRes, woRes, crewRes, trainingRes, traineesRes] = await Promise.all([
     supabase
       .from("technicians")
-      .select("id, name, nickname, team_id, active")
+      .select("id, name, nickname, team_id, active, color")
       .eq("org_id", org.id)
       .order("name", { ascending: true }),
     supabase
@@ -79,6 +79,8 @@ export default async function TechnicianCalendarPage() {
       kind: "wo",
       start,
       end: w.scheduled_end ? bangkokDay(w.scheduled_end as string) || start : start,
+      startTime: fmtTime(w.scheduled_start as string) || null,
+      endTime: w.scheduled_end ? fmtTime(w.scheduled_end as string) || null : null,
       href: `/work-orders/${w.id}`,
       label: `${code} · ${w.title}`,
       statusLabel: s.label,
@@ -93,11 +95,15 @@ export default async function TechnicianCalendarPage() {
     const people = traineesOf.get(a.id as string) ?? [];
     if (!people.length) continue;
     const day = bangkokDay(a.due_date as string);
+    // A course saved with no time of day sits at midnight: that is all day.
+    const at = fmtTime(a.due_date as string);
     entries.push({
       id: `t-${a.id}`,
       kind: "training",
       start: day,
       end: day,
+      startTime: at && at !== "00:00" ? at : null,
+      endTime: null,
       href: "/activities",
       label: `อบรม · ${a.subject}`,
       statusLabel: a.done ? "อบรมแล้ว" : "อบรม",
@@ -117,6 +123,7 @@ export default async function TechnicianCalendarPage() {
         nickname: (t.nickname as string) ?? null,
         team_id: (t.team_id as string) ?? null,
         active: !!t.active,
+        color: (t.color as string) ?? null,
       }))}
       teams={rows(teamsRes).map((t) => ({ id: t.id as string, name: t.name as string }))}
       entries={entries}

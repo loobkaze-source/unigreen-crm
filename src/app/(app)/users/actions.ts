@@ -67,6 +67,15 @@ export async function updateMember(
   if (roles.length === 0) return fail("กรุณาเลือกบทบาทอย่างน้อย 1 อย่าง");
   const primary = primaryRole(roles);
   const membershipRole = primary === "admin" ? "admin" : "member";
+  // The roles before this change, to tell a Technician role newly given from
+  // one they already had (see the roster step below).
+  const { data: before } = await ctx.supabase
+    .from("organization_members")
+    .select("app_roles")
+    .eq("id", memberId)
+    .eq("org_id", ctx.org.id)
+    .maybeSingle();
+  const wasTechnician = ((before?.app_roles as string[] | null) ?? []).includes("Technician");
   // .select() returns the touched rows, so an update that matched nothing
   // (wrong id, or the owner shielded by .neq) is reported instead of being
   // silently claimed as success. It also hands back user_id for the
@@ -94,6 +103,26 @@ export async function updateMember(
     const techErr = await ensureTechnician(ctx.supabase, ctx.org.id, memberUserId);
     if (techErr)
       return fail("บันทึกบทบาทแล้ว แต่เพิ่มเข้าทะเบียนช่างไม่สำเร็จ: " + techErr);
+    // Given the role back: back to work. Someone who already held it keeps
+    // whatever the roster says — พักงาน can also mean on leave.
+    if (!wasTechnician) {
+      const { error: aErr } = await ctx.supabase
+        .from("technicians")
+        .update({ active: true })
+        .eq("org_id", ctx.org.id)
+        .eq("user_id", memberUserId);
+      if (aErr) return fail("บันทึกบทบาทแล้ว แต่เปิดใช้งานในทะเบียนช่างไม่สำเร็จ: " + aErr.message);
+    }
+  } else if (memberUserId) {
+    // Not a technician any more: their row stays (past jobs point at it) but
+    // goes to พักงาน, so they drop out of assigning and the calendar.
+    const { error: sErr } = await ctx.supabase
+      .from("technicians")
+      .update({ active: false })
+      .eq("org_id", ctx.org.id)
+      .eq("user_id", memberUserId)
+      .eq("active", true);
+    if (sErr) return fail("บันทึกบทบาทแล้ว แต่ตั้งช่างเป็นพักงานไม่สำเร็จ: " + sErr.message);
   }
 
   revalidatePath("/users");

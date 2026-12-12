@@ -1,9 +1,11 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import {
+  addDays,
   addMonths,
+  addWeeks,
   eachDayOfInterval,
   endOfMonth,
   endOfWeek,
@@ -14,10 +16,12 @@ import {
   startOfWeek,
 } from "date-fns";
 import { th } from "date-fns/locale";
-import { ChevronLeft, ChevronRight } from "lucide-react";
+import { CalendarDays, ChevronDown, ChevronLeft, ChevronRight } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 import { fmtDate } from "@/lib/format";
+import { textOn } from "@/lib/technician-colors";
+import { useStoredChoice } from "@/lib/use-stored-choice";
 
 /** One thing that happens on one day, whatever kind of thing it is. */
 export type CalendarItem = {
@@ -29,9 +33,345 @@ export type CalendarItem = {
   /** Shorter text for the day cell (e.g. just the job number); the label
    *  still shows in the tooltip and in the day's list underneath. */
   chip?: string;
+  /** People to show in the day cell as name tags, each on their own colour.
+   *  With these the cell shows the tags (after `chip`, if any, as a prefix)
+   *  and the tone moves to a stripe down the left edge. */
+  people?: { id: string; name: string; color: string }[];
   sub?: string;
   tone: "danger" | "info" | "warning" | "success" | "primary" | "muted" | "default";
 };
+
+/** The left-edge stripe that carries an item's tone when its body is name tags. */
+const TONE_STRIPE: Partial<Record<CalendarItem["tone"], string>> = {
+  danger: "border-red-500",
+  warning: "border-amber-500",
+  success: "border-green-500",
+  info: "border-sky-500",
+  primary: "border-primary",
+  muted: "border-muted-foreground/40",
+  default: "border-border",
+};
+
+/** One person's name on their own colour. */
+function PersonTag({ name, color }: { name: string; color: string }) {
+  return (
+    <span
+      className="max-w-full truncate rounded-full px-1.5 py-px font-medium"
+      style={{ backgroundColor: color, color: textOn(color) }}
+    >
+      {name}
+    </span>
+  );
+}
+
+const MONTHS_SHORT = Array.from({ length: 12 }, (_, i) =>
+  format(new Date(2026, i, 1), "MMM", { locale: th })
+);
+
+/**
+ * The heading over the calendar, which opens a picker suited to the view:
+ * a day grid for the day view, whole-week rows for the week view (one tap
+ * takes the row), and the twelve months of a year for the month view. What is
+ * on screen now is highlighted; a dot marks what has something on it.
+ *
+ * Its heading climbs: tap "พฤศจิกายน 2026" for the twelve months, tap "2026"
+ * for twelve years. Choosing a year or month comes back down a step, so a date
+ * far away is three taps, not twenty presses of an arrow.
+ */
+function DateJump({
+  label,
+  mode,
+  selected,
+  itemDays,
+  onPick,
+}: {
+  label: string;
+  mode: "day" | "week" | "month";
+  /** The day, the week's first day, or the month's first day now shown. */
+  selected: Date;
+  /** YYYY-MM-DD of every day that has something on it. */
+  itemDays: Set<string>;
+  onPick: (d: Date) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  // The month (day/week modes) or year (month mode) the picker is showing.
+  const [shown, setShown] = useState(() => startOfMonth(selected));
+  const base: "days" | "months" = mode === "month" ? "months" : "days";
+  const [level, setLevel] = useState<"days" | "months" | "years">(base);
+  const ref = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const onDoc = (ev: MouseEvent) => {
+      if (ref.current && !ref.current.contains(ev.target as Node)) setOpen(false);
+    };
+    const onKey = (ev: KeyboardEvent) => {
+      if (ev.key === "Escape") setOpen(false);
+    };
+    document.addEventListener("mousedown", onDoc);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("mousedown", onDoc);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [open]);
+
+  const itemMonths = useMemo(
+    () => new Set([...itemDays].map((d) => d.slice(0, 7))),
+    [itemDays]
+  );
+  const today = new Date();
+  const pick = (d: Date) => {
+    onPick(d);
+    setOpen(false);
+  };
+  const byYear = level === "months";
+  const byDecade = level === "years";
+  const move = (n: number) =>
+    setShown((m) => addMonths(m, byDecade ? 144 * n : byYear ? 12 * n : n));
+  /** Twelve years around the shown one, in a block that the arrows step through. */
+  const firstYear = Math.floor(shown.getFullYear() / 12) * 12;
+  const years = Array.from({ length: 12 }, (_, i) => firstYear + i);
+  const itemYears = useMemo(
+    () => new Set([...itemDays].map((d) => d.slice(0, 4))),
+    [itemDays]
+  );
+
+  const weeks: Date[][] = [];
+  if (level === "days") {
+    const days = eachDayOfInterval({
+      start: startOfWeek(startOfMonth(shown)),
+      end: endOfWeek(endOfMonth(shown)),
+    });
+    for (let i = 0; i < days.length; i += 7) weeks.push(days.slice(i, i + 7));
+  }
+
+  const dayCell = (d: Date, on: boolean) => (
+    <>
+      {d.getDate()}
+      {itemDays.has(ymd(d)) ? (
+        <span
+          className={cn(
+            "absolute bottom-1 left-1/2 h-1 w-1 -translate-x-1/2 rounded-full",
+            on ? "bg-white" : "bg-primary"
+          )}
+        />
+      ) : null}
+    </>
+  );
+
+  return (
+    <div className="relative" ref={ref}>
+      <button
+        type="button"
+        onClick={() => {
+          if (!open) {
+            setShown(startOfMonth(selected));
+            setLevel(base);
+          }
+          setOpen(!open);
+        }}
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        title={mode === "month" ? "เลือกเดือน" : mode === "week" ? "เลือกสัปดาห์" : "เลือกวันที่"}
+        className="inline-flex min-w-36 items-center justify-center gap-1.5 rounded-md px-2 py-1 text-sm font-medium hover:bg-muted"
+      >
+        <CalendarDays className="h-4 w-4 text-muted-foreground" />
+        {label}
+        <ChevronDown className={cn("h-3.5 w-3.5 text-muted-foreground transition-transform", open && "rotate-180")} />
+      </button>
+      {open ? (
+        <div
+          role="dialog"
+          aria-label={mode === "month" ? "เลือกเดือน" : mode === "week" ? "เลือกสัปดาห์" : "เลือกวันที่"}
+          className="absolute left-1/2 z-50 mt-1 w-[300px] max-w-[calc(100vw-2rem)] -translate-x-1/2 rounded-md border border-border bg-card p-3 shadow-lg"
+        >
+          <div className="mb-2 flex items-center justify-between">
+            <button
+              type="button"
+              onClick={() => move(-1)}
+              className="rounded p-1 hover:bg-muted"
+              aria-label={byDecade ? "ช่วงปีก่อนหน้า" : byYear ? "ปีก่อนหน้า" : "เดือนก่อนหน้า"}
+            >
+              <ChevronLeft className="h-4 w-4" />
+            </button>
+            {byDecade ? (
+              <div className="px-2 py-1 text-sm font-medium">
+                {years[0]} – {years[11]}
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setLevel(byYear ? "years" : "months")}
+                title={byYear ? "เลือกปี" : "เลือกเดือนและปี"}
+                className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-sm font-medium hover:bg-muted"
+              >
+                {byYear ? format(shown, "yyyy") : format(shown, "MMMM yyyy", { locale: th })}
+                <ChevronDown className="h-3.5 w-3.5 text-muted-foreground" />
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => move(1)}
+              className="rounded p-1 hover:bg-muted"
+              aria-label={byDecade ? "ช่วงปีถัดไป" : byYear ? "ปีถัดไป" : "เดือนถัดไป"}
+            >
+              <ChevronRight className="h-4 w-4" />
+            </button>
+          </div>
+
+          {byDecade ? (
+            <div className="grid grid-cols-3 gap-1.5">
+              {years.map((y) => {
+                const on = y === selected.getFullYear();
+                const now = y === today.getFullYear();
+                return (
+                  <button
+                    key={y}
+                    type="button"
+                    onClick={() => {
+                      setShown(new Date(y, shown.getMonth(), 1));
+                      setLevel("months");
+                    }}
+                    className={cn(
+                      "relative h-11 rounded-md text-sm transition-colors",
+                      on ? "bg-primary font-medium text-white" : "hover:bg-muted",
+                      !on && now && "font-semibold text-primary ring-1 ring-primary/40"
+                    )}
+                  >
+                    {y}
+                    {itemYears.has(String(y)) ? (
+                      <span
+                        className={cn(
+                          "absolute bottom-1.5 left-1/2 h-1 w-1 -translate-x-1/2 rounded-full",
+                          on ? "bg-white" : "bg-primary"
+                        )}
+                      />
+                    ) : null}
+                  </button>
+                );
+              })}
+            </div>
+          ) : byYear ? (
+            <div className="grid grid-cols-3 gap-1.5">
+              {MONTHS_SHORT.map((name, i) => {
+                const m = new Date(shown.getFullYear(), i, 1);
+                const on = isSameMonth(m, selected);
+                const now = isSameMonth(m, today);
+                return (
+                  <button
+                    key={i}
+                    type="button"
+                    onClick={() => {
+                      // In the month view a month is the answer; otherwise it
+                      // is a step back down to that month's days.
+                      if (mode === "month") pick(m);
+                      else {
+                        setShown(m);
+                        setLevel("days");
+                      }
+                    }}
+                    className={cn(
+                      "relative h-11 rounded-md text-sm transition-colors",
+                      on ? "bg-primary font-medium text-white" : "hover:bg-muted",
+                      !on && now && "font-semibold text-primary ring-1 ring-primary/40"
+                    )}
+                  >
+                    {name}
+                    {itemMonths.has(format(m, "yyyy-MM")) ? (
+                      <span
+                        className={cn(
+                          "absolute bottom-1.5 left-1/2 h-1 w-1 -translate-x-1/2 rounded-full",
+                          on ? "bg-white" : "bg-primary"
+                        )}
+                      />
+                    ) : null}
+                  </button>
+                );
+              })}
+            </div>
+          ) : (
+            <>
+              <div className="grid grid-cols-7 text-center text-[11px] text-muted-foreground">
+                {WEEKDAYS.map((w) => (
+                  <div key={w} className="py-1">
+                    {w}
+                  </div>
+                ))}
+              </div>
+              <div className="space-y-0.5">
+                {weeks.map((row) =>
+                  mode === "week" ? (
+                    // The whole row is one button: a week is picked, not a day.
+                    (() => {
+                      const on = isSameDay(row[0], startOfWeek(selected));
+                      return (
+                        <button
+                          key={ymd(row[0])}
+                          type="button"
+                          onClick={() => pick(row[0])}
+                          title={`${format(row[0], "d MMM", { locale: th })} – ${format(row[6], "d MMM", { locale: th })}`}
+                          className={cn(
+                            "grid w-full grid-cols-7 rounded-md transition-colors",
+                            on ? "bg-primary text-white" : "hover:bg-muted"
+                          )}
+                        >
+                          {row.map((d) => (
+                            <span
+                              key={ymd(d)}
+                              className={cn(
+                                "relative flex h-8 items-center justify-center text-sm",
+                                !on && !isSameMonth(d, shown) && "text-muted-foreground/40",
+                                !on && isSameDay(d, today) && "font-semibold text-primary"
+                              )}
+                            >
+                              {dayCell(d, on)}
+                            </span>
+                          ))}
+                        </button>
+                      );
+                    })()
+                  ) : (
+                    <div key={ymd(row[0])} className="grid grid-cols-7 gap-0.5">
+                      {row.map((d) => {
+                        const on = isSameDay(d, selected);
+                        return (
+                          <button
+                            key={ymd(d)}
+                            type="button"
+                            onClick={() => pick(d)}
+                            className={cn(
+                              "relative h-8 rounded text-sm transition-colors",
+                              !isSameMonth(d, shown) && "text-muted-foreground/40",
+                              on ? "bg-primary font-medium text-white" : "hover:bg-muted",
+                              !on && isSameDay(d, today) && "font-semibold text-primary ring-1 ring-primary/40"
+                            )}
+                          >
+                            {dayCell(d, on)}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )
+                )}
+              </div>
+            </>
+          )}
+
+          <div className="mt-2 flex justify-end">
+            <button
+              type="button"
+              onClick={() => pick(new Date())}
+              className="rounded-md border border-border px-2.5 py-1 text-xs font-medium hover:bg-muted"
+            >
+              {mode === "month" ? "เดือนนี้" : mode === "week" ? "สัปดาห์นี้" : "วันนี้"}
+            </button>
+          </div>
+        </div>
+      ) : null}
+    </div>
+  );
+}
 
 /** How many fit in a cell before it stops listing and starts counting. */
 const PER_CELL = 3;
@@ -51,18 +391,46 @@ const ymd = (d: Date) => format(d, "yyyy-MM-dd");
  * A cell shows three and counts the rest, because a day with eleven cleanings
  * on it should not be eleven rows tall and neither should the other thirty
  * days. Tapping a day opens the whole of it underneath.
+ *
+ * With `weekViewKey` it can also show one week: seven tall columns with
+ * everything on each day written out and nothing counted away. The month/week
+ * choice is remembered in this browser under that key. With `dayView` as
+ * well there is a third choice, one day, whose body the caller draws.
  */
+const VIEWS = ["day", "week", "month"] as const;
+type View = (typeof VIEWS)[number];
+const VIEW_LABEL: Record<View, string> = { month: "เดือน", week: "สัปดาห์", day: "วัน" };
+
 export function MonthCalendar({
   items,
   tall = false,
+  weekViewKey,
+  dayView,
 }: {
   items: CalendarItem[];
   /** Taller day cells that list more before counting the rest. */
   tall?: boolean;
+  /** Offer a week view too, remembering the choice under this storage key. */
+  weekViewKey?: string;
+  /** Offer a day view (needs weekViewKey): draws the body for one YYYY-MM-DD. */
+  dayView?: (date: string) => ReactNode;
 }) {
   const perCell = tall ? PER_CELL_TALL : PER_CELL;
   const [month, setMonth] = useState(() => startOfMonth(new Date()));
+  const [week, setWeek] = useState(() => startOfWeek(new Date()));
+  const [day, setDay] = useState(() => new Date());
   const [picked, setPicked] = useState<string | null>(null);
+  const views: readonly View[] = !weekViewKey
+    ? ["month"]
+    : dayView
+      ? VIEWS
+      : ["week", "month"];
+  const [storedView, setView] = useStoredChoice<View>(
+    weekViewKey ?? "month-calendar.view",
+    views,
+    "month"
+  );
+  const view: View = weekViewKey ? storedView : "month";
 
   const byDay = useMemo(() => {
     const m = new Map<string, CalendarItem[]>();
@@ -73,6 +441,8 @@ export function MonthCalendar({
     return m;
   }, [items]);
 
+  const itemDays = useMemo(() => new Set(byDay.keys()), [byDay]);
+
   const days = useMemo(
     () =>
       eachDayOfInterval({
@@ -82,9 +452,57 @@ export function MonthCalendar({
     [month]
   );
 
+  const weekDays = useMemo(
+    () => eachDayOfInterval({ start: week, end: endOfWeek(week) }),
+    [week]
+  );
+
   const today = new Date();
   const inMonth = items.filter((i) => i.date.startsWith(format(month, "yyyy-MM"))).length;
+  const weekFrom = ymd(week);
+  const weekTo = ymd(endOfWeek(week));
+  const inWeek = items.filter((i) => i.date >= weekFrom && i.date <= weekTo).length;
   const pickedItems = picked ? byDay.get(picked) ?? [] : [];
+
+  const dayKey = ymd(day);
+  const onDay = byDay.get(dayKey)?.length ?? 0;
+
+  const step = (n: number) =>
+    view === "day"
+      ? setDay((d) => addDays(d, n))
+      : view === "week"
+        ? setWeek((w) => addWeeks(w, n))
+        : setMonth((m) => addMonths(m, n));
+  /** Switching keeps your place: a shorter view opens inside the one you were
+   *  on (on today, if today is in it), a longer one around where you were. */
+  function switchTo(next: View) {
+    if (next === view) return;
+    // The date you are "at" in the current view.
+    const at =
+      view === "day"
+        ? day
+        : view === "week"
+          ? isSameDay(startOfWeek(today), week)
+            ? today
+            : week
+          : isSameMonth(today, month)
+            ? today
+            : month;
+    if (next === "day") setDay(at);
+    if (next === "week") setWeek(startOfWeek(at));
+    if (next === "month") setMonth(startOfMonth(at));
+    setPicked(null);
+    setView(next);
+  }
+  /** Open one day in the day view (from a week column's date). */
+  function openDay(d: Date) {
+    setDay(d);
+    setPicked(null);
+    setView("day");
+  }
+  const weekTitle = isSameMonth(week, endOfWeek(week))
+    ? `${format(week, "d")} – ${format(endOfWeek(week), "d MMMM yyyy", { locale: th })}`
+    : `${format(week, "d MMM", { locale: th })} – ${format(endOfWeek(week), "d MMM yyyy", { locale: th })}`;
 
   return (
     <div className="rounded-lg border border-border bg-card p-4 shadow-sm">
@@ -92,30 +510,73 @@ export function MonthCalendar({
         <div className="flex items-center gap-1">
           <button
             type="button"
-            onClick={() => setMonth((m) => addMonths(m, -1))}
-            aria-label="เดือนก่อนหน้า"
+            onClick={() => step(-1)}
+            aria-label={
+              view === "day" ? "วันก่อนหน้า" : view === "week" ? "สัปดาห์ก่อนหน้า" : "เดือนก่อนหน้า"
+            }
             className="rounded-md p-1.5 hover:bg-muted"
           >
             <ChevronLeft className="h-4 w-4" />
           </button>
-          <div className="min-w-36 text-center text-sm font-medium">
-            {format(month, "MMMM yyyy", { locale: th })}
-          </div>
+          <DateJump
+            label={
+              view === "day"
+                ? format(day, "EEEEที่ d MMMM yyyy", { locale: th })
+                : view === "week"
+                  ? weekTitle
+                  : format(month, "MMMM yyyy", { locale: th })
+            }
+            mode={view}
+            selected={view === "day" ? day : view === "week" ? week : month}
+            itemDays={itemDays}
+            onPick={(d) => {
+              if (view === "day") setDay(d);
+              else if (view === "week") setWeek(startOfWeek(d));
+              else setMonth(startOfMonth(d));
+              setPicked(null);
+            }}
+          />
           <button
             type="button"
-            onClick={() => setMonth((m) => addMonths(m, 1))}
-            aria-label="เดือนถัดไป"
+            onClick={() => step(1)}
+            aria-label={view === "day" ? "วันถัดไป" : view === "week" ? "สัปดาห์ถัดไป" : "เดือนถัดไป"}
             className="rounded-md p-1.5 hover:bg-muted"
           >
             <ChevronRight className="h-4 w-4" />
           </button>
         </div>
         <div className="flex items-center gap-3 text-xs text-muted-foreground">
-          <span>{inMonth} รายการในเดือนนี้</span>
+          <span>
+            {view === "day"
+              ? `${onDay} รายการในวันนี้`
+              : view === "week"
+                ? `${inWeek} รายการในสัปดาห์นี้`
+                : `${inMonth} รายการในเดือนนี้`}
+          </span>
+          {weekViewKey ? (
+            <div className="inline-flex overflow-hidden rounded-md border border-border" role="group">
+              {views.map((v) => (
+                <button
+                  key={v}
+                  type="button"
+                  aria-pressed={view === v}
+                  onClick={() => switchTo(v)}
+                  className={cn(
+                    "px-2.5 py-1 font-medium",
+                    view === v ? "bg-primary text-white" : "text-foreground hover:bg-muted"
+                  )}
+                >
+                  {VIEW_LABEL[v]}
+                </button>
+              ))}
+            </div>
+          ) : null}
           <button
             type="button"
             onClick={() => {
               setMonth(startOfMonth(new Date()));
+              setWeek(startOfWeek(new Date()));
+              setDay(new Date());
               setPicked(null);
             }}
             className="rounded-md border border-border px-2.5 py-1 font-medium text-foreground hover:bg-muted"
@@ -125,8 +586,88 @@ export function MonthCalendar({
         </div>
       </div>
 
-      {/* A month needs its width; on a phone it scrolls rather than squeezing
-          seven columns into a screen that cannot hold them. */}
+      {view === "day" && dayView ? (
+        dayView(dayKey)
+      ) : view === "week" ? (
+        // A week writes everything out: each day is a tall column, each job a
+        // link straight to it, with its people as tags underneath.
+        <div className="overflow-x-auto">
+          <div className="grid min-w-[760px] grid-cols-7 border-t border-border">
+            {weekDays.map((d) => {
+              const key = ymd(d);
+              const list = byDay.get(key) ?? [];
+              return (
+                <div
+                  key={key}
+                  className="min-h-80 border-r border-border p-1.5 last:border-r-0"
+                >
+                  <div className="mb-1.5 flex items-center gap-1.5 border-b border-border pb-1.5">
+                    <span className="text-[11px] text-muted-foreground">
+                      {WEEKDAYS[d.getDay()]}
+                    </span>
+                    {dayView ? (
+                      <button
+                        type="button"
+                        onClick={() => openDay(d)}
+                        title="ดูรายวัน"
+                        className={cn(
+                          "inline-flex h-6 min-w-6 items-center justify-center rounded-full px-1 text-sm font-medium hover:ring-2 hover:ring-primary/40",
+                          isSameDay(d, today) && "bg-primary text-white"
+                        )}
+                      >
+                        {d.getDate()}
+                      </button>
+                    ) : (
+                      <span
+                        className={cn(
+                          "inline-flex h-6 min-w-6 items-center justify-center rounded-full px-1 text-sm font-medium",
+                          isSameDay(d, today) && "bg-primary text-white"
+                        )}
+                      >
+                        {d.getDate()}
+                      </span>
+                    )}
+                    {list.length ? (
+                      <span className="ml-auto text-[11px] text-muted-foreground">
+                        {list.length}
+                      </span>
+                    ) : null}
+                  </div>
+                  <div className="space-y-1">
+                    {list.map((it) => (
+                      <Link
+                        key={it.id}
+                        href={it.href}
+                        title={[it.label, it.sub].filter(Boolean).join(" — ")}
+                        className={cn(
+                          "block rounded border-l-[3px] bg-muted/50 px-1.5 py-1 text-[11px] leading-tight hover:bg-muted",
+                          TONE_STRIPE[it.tone] ?? TONE_STRIPE.info
+                        )}
+                      >
+                        <div className="truncate font-medium">{it.label}</div>
+                        {it.people?.length ? (
+                          <div className="mt-1 flex flex-wrap items-center gap-0.5">
+                            {it.chip ? (
+                              <span className="mr-0.5 text-muted-foreground">{it.chip}</span>
+                            ) : null}
+                            {it.people.map((p) => (
+                              <PersonTag key={p.id} {...p} />
+                            ))}
+                          </div>
+                        ) : it.sub ? (
+                          <div className="mt-0.5 truncate text-muted-foreground">{it.sub}</div>
+                        ) : null}
+                      </Link>
+                    ))}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      ) : (
+      /* A month needs its width; on a phone it scrolls rather than squeezing
+         seven columns into a screen that cannot hold them. */
       <div className="overflow-x-auto">
         <div className="min-w-[640px]">
           <div className="grid grid-cols-7 border-b border-border text-center text-[11px] text-muted-foreground">
@@ -166,7 +707,24 @@ export function MonthCalendar({
                     {day.getDate()}
                   </div>
                   <div className="space-y-0.5">
-                    {list.slice(0, perCell).map((it) => (
+                    {list.slice(0, perCell).map((it) =>
+                      it.people?.length ? (
+                        <div
+                          key={it.id}
+                          title={[it.label, it.sub].filter(Boolean).join(" — ")}
+                          className={cn(
+                            "flex flex-wrap items-center gap-0.5 rounded border-l-[3px] bg-muted/50 py-0.5 pl-1 pr-0.5 text-[11px] leading-tight",
+                            TONE_STRIPE[it.tone] ?? TONE_STRIPE.info
+                          )}
+                        >
+                          {it.chip ? (
+                            <span className="mr-0.5 text-muted-foreground">{it.chip}</span>
+                          ) : null}
+                          {it.people.map((p) => (
+                            <PersonTag key={p.id} {...p} />
+                          ))}
+                        </div>
+                      ) : (
                       <div
                         key={it.id}
                         title={[it.label, it.sub].filter(Boolean).join(" — ")}
@@ -183,7 +741,8 @@ export function MonthCalendar({
                       >
                         {it.chip ?? it.label}
                       </div>
-                    ))}
+                      )
+                    )}
                     {list.length > perCell ? (
                       <div className="px-1 text-[11px] text-muted-foreground">
                         +{list.length - perCell} รายการ
@@ -196,8 +755,9 @@ export function MonthCalendar({
           </div>
         </div>
       </div>
+      )}
 
-      {picked ? (
+      {view === "month" && picked ? (
         <div className="mt-4 border-t border-border pt-3">
           <div className="mb-2 text-sm font-medium">
             {fmtDate(picked)}
@@ -219,6 +779,13 @@ export function MonthCalendar({
                       <div className="truncate text-sm font-medium">{it.label}</div>
                       {it.sub ? (
                         <div className="truncate text-xs text-muted-foreground">{it.sub}</div>
+                      ) : null}
+                      {it.people?.length ? (
+                        <div className="mt-1 flex flex-wrap gap-1">
+                          {it.people.map((p) => (
+                            <PersonTag key={p.id} {...p} />
+                          ))}
+                        </div>
                       ) : null}
                     </div>
                     <Badge className="shrink-0" tone={it.tone}>
