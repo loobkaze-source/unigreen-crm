@@ -31,8 +31,6 @@ export type CalEntry = {
   end: string;
   href: string;
   label: string;
-  /** What the day cell shows — the job number, or "อบรม". */
-  chip: string;
   statusLabel: string;
   tone: CalendarItem["tone"];
   /** Finished or cancelled job; course already held. */
@@ -150,7 +148,10 @@ export function TechnicianCalendar({
           date,
           href: e.href,
           label: days.length > 1 ? `${e.label} (วันที่ ${i + 1}/${days.length})` : e.label,
-          chip: e.chip,
+          // The day cell answers "who is out that day": the people on it,
+          // narrowed to the ones the filter shows. The job number stays in the
+          // label, which the tooltip and the day's list underneath both show.
+          chip: e.kind === "training" ? `อบรม: ${names}` : names,
           sub,
           tone: e.tone,
         })
