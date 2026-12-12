@@ -178,8 +178,9 @@ export async function createUser(input: {
         "สร้างผู้ใช้สำเร็จ แต่ตั้งค่าบังคับเปลี่ยนรหัสผ่านไม่สำเร็จ: " + flagErr.message
       );
     }
-    // A Technician user also joins the technician roster.
-    if (role === "Technician") {
+    // A Technician user also joins the technician roster — whichever of their
+    // roles it is, as updateMember already does.
+    if (roles.includes("Technician")) {
       const techErr = await ensureTechnician(ctx.supabase, ctx.org.id, data.user.id);
       if (techErr) {
         revalidatePath("/users");

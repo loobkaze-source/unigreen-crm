@@ -3,10 +3,6 @@
 import { revalidatePath } from "next/cache";
 import { getSessionContext } from "@/lib/data";
 import { type ActionResult, ok, fail } from "@/lib/action-result";
-import { displayUsername, USERNAME_DOMAIN } from "@/lib/username";
-
-const realEmail = (email: string | null | undefined) =>
-  email && !email.toLowerCase().endsWith(`@${USERNAME_DOMAIN}`) ? email : null;
 
 export type TechnicianInput = {
   id?: string;
@@ -72,65 +68,6 @@ export async function saveTechnician(
     .select("id");
   if (error) return fail(error.message);
   if (!updated?.length) return fail("ไม่พบช่างคนนี้ในองค์กรของคุณ");
-
-  revalidatePath("/technicians");
-  revalidatePath("/work-orders");
-  return ok();
-}
-
-/**
- * Create technician records for every user holding the 'Technician' role that
- * isn't already linked to one. Idempotent.
- */
-export async function importTechniciansFromUsers(): Promise<ActionResult> {
-  const { supabase, org } = await getSessionContext();
-
-  // The two scans are independent — run them together. A failed read must
-  // fail the import, not report "success" having imported nobody.
-  const [membersRes, existingRes] = await Promise.all([
-    supabase
-      .from("organization_members")
-      .select("user_id")
-      .eq("org_id", org.id)
-      .contains("app_roles", ["Technician"]),
-    supabase
-      .from("technicians")
-      .select("user_id")
-      .eq("org_id", org.id)
-      .not("user_id", "is", null),
-  ]);
-  if (membersRes.error) return fail(membersRes.error.message);
-  if (existingRes.error) return fail(existingRes.error.message);
-  const userIds = [...new Set((membersRes.data ?? []).map((m) => m.user_id as string))];
-  if (!userIds.length) return ok();
-  const linked = new Set((existingRes.data ?? []).map((t) => t.user_id as string));
-
-  const toAdd = userIds.filter((id) => !linked.has(id));
-  if (!toAdd.length) return ok();
-
-  const { data: profiles, error: pErr } = await supabase
-    .from("profiles")
-    .select("id, full_name, email")
-    .in("id", toAdd);
-  if (pErr) return fail(pErr.message);
-  const pmap = new Map((profiles ?? []).map((p) => [p.id, p]));
-
-  const rows = toAdd.map((uid) => {
-    const p = pmap.get(uid);
-    return {
-      org_id: org.id,
-      user_id: uid,
-      name: p?.full_name || displayUsername(p?.email) || "ช่าง",
-      email: realEmail(p?.email),
-      skills: [] as string[],
-      certifications: [] as string[],
-      active: true,
-    };
-  });
-  const { error } = await supabase
-    .from("technicians")
-    .upsert(rows, { onConflict: "org_id,user_id", ignoreDuplicates: true });
-  if (error) return fail(error.message);
 
   revalidatePath("/technicians");
   revalidatePath("/work-orders");

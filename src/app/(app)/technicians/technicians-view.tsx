@@ -11,8 +11,6 @@ import {
   Search,
   ShieldCheck,
   Trash2,
-  UserCog,
-  Users,
   UsersRound,
   X,
 } from "lucide-react";
@@ -39,7 +37,6 @@ import { cn } from "@/lib/utils";
 import {
   saveTechnician,
   deleteTechnician,
-  importTechniciansFromUsers,
   saveTeam,
   deleteTeam,
   setTechnicianTeam,
@@ -180,6 +177,8 @@ export function TechniciansView({
       {
         key: "team",
         header: "ทีม",
+        // Wide enough for its filter box to read "ทั้งหมด" and for a team badge.
+        className: "w-36",
         sortAccessor: (t) => teamName(t.team_id) ?? null,
         filter: { kind: "select", accessor: (t) => teamName(t.team_id) ?? NO_TEAM },
       },
@@ -195,6 +194,7 @@ export function TechniciansView({
       {
         key: "certifications",
         header: "ใบเซอร์",
+        className: "w-64",
         filter: {
           kind: "select",
           accessor: (t) => t.certifications ?? [],
@@ -210,6 +210,7 @@ export function TechniciansView({
       {
         key: "active",
         header: "สถานะ",
+        className: "w-32",
         sortAccessor: (t) => (t.active ? "1" : "0"),
         filter: {
           kind: "select",
@@ -228,8 +229,9 @@ export function TechniciansView({
     initialSort: { key: "name", dir: "asc" },
   });
 
-  // No openCreate: a technician record only comes from an admin-created user
-  // holding the Technician role (createUser / "ดึงช่างจากผู้ใช้ Technician").
+  // No openCreate: a technician record only comes from a user holding the
+  // Technician role, and the page adds those itself each time it opens
+  // (syncTechnicianUsers in page.tsx).
   function openEdit(t: Technician) {
     setEditing(t);
     setForm({
@@ -304,20 +306,10 @@ export function TechniciansView({
   function removeCert(c: string) {
     setForm((f) => ({ ...f, certifications: f.certifications.filter((x) => x !== c) }));
   }
-  function importUsers() {
-    startTransition(async () => {
-      const res = await importTechniciansFromUsers();
-      if (!res.ok) alert(res.error);
-      else router.refresh();
-    });
-  }
 
   return (
     <div>
       <PageHeader title="กองช่าง" subtitle="ทีมช่างเทคนิคสำหรับงานบริการภาคสนาม — จัดช่างเข้าทีม">
-        <Button variant="secondary" onClick={importUsers} disabled={pending}>
-          <Users className="h-4 w-4" /> ดึงช่างจากผู้ใช้ Technician
-        </Button>
         <Button
           onClick={() => {
             setTeamError(null);
@@ -458,20 +450,17 @@ export function TechniciansView({
         <EmptyState
           icon={HardHat}
           title="ยังไม่มีช่าง"
-          description="สร้างผู้ใช้ role Technician ที่หน้าผู้ใช้ (แอดมิน) แล้วกดดึงช่างจากผู้ใช้ — ทะเบียนช่างผูกกับบัญชีผู้ใช้เสมอ"
-          action={
-            <Button onClick={importUsers} disabled={pending}>
-              <Users className="h-4 w-4" /> ดึงช่างจากผู้ใช้ Technician
-            </Button>
-          }
+          description="สร้างผู้ใช้ที่มีบทบาท Technician ที่หน้าผู้ใช้ (แอดมิน) — ช่างจะขึ้นที่หน้านี้เองเมื่อเปิดหน้าครั้งถัดไป"
         />
       ) : (
-        <div className="overflow-hidden rounded-lg border border-border bg-card shadow-sm">
+        // Names and numbers stay on one line, so on a narrow screen the table
+        // scrolls sideways rather than cutting a column off.
+        <div className="overflow-x-auto rounded-lg border border-border bg-card shadow-sm">
           <table className="w-full text-sm">
             <DataTableHead
               table={table}
               sourceRows={technicians}
-              headClassName="uppercase tracking-wide"
+              headClassName="whitespace-nowrap uppercase tracking-wide"
             />
             <tbody>
               {table.rows.map((t) => (
@@ -482,20 +471,15 @@ export function TechniciansView({
                   <td className="px-4 py-3">
                     <div className="flex items-center gap-3">
                       <Avatar name={t.nickname || t.name} text={t.nickname || undefined} />
-                      <div>
+                      <div className="whitespace-nowrap">
                         <span className="font-medium">{t.name}</span>
-                        {t.user_id ? (
-                          <span className="ml-2 inline-flex items-center gap-1 rounded bg-accent px-1.5 py-0.5 text-[10px] font-medium text-accent-foreground">
-                            <UserCog className="h-3 w-3" /> บัญชีผู้ใช้
-                          </span>
-                        ) : null}
                         {t.nickname ? (
                           <div className="text-xs text-muted-foreground">({t.nickname})</div>
                         ) : null}
                       </div>
                     </div>
                   </td>
-                  <td className="px-4 py-3">
+                  <td className="whitespace-nowrap px-4 py-3">
                     {teamName(t.team_id) ? (
                       <Badge tone="info">{teamName(t.team_id)}</Badge>
                     ) : (
@@ -528,7 +512,7 @@ export function TechniciansView({
                       <span className="text-muted-foreground">—</span>
                     )}
                   </td>
-                  <td className="px-4 py-3 text-muted-foreground">
+                  <td className="whitespace-nowrap px-4 py-3 text-muted-foreground">
                     <div className="flex flex-col gap-0.5 text-xs">
                       {t.phone ? (
                         <span className="inline-flex items-center gap-1">
@@ -543,7 +527,7 @@ export function TechniciansView({
                       {!t.phone && !t.email ? "—" : null}
                     </div>
                   </td>
-                  <td className="px-4 py-3">
+                  <td className="whitespace-nowrap px-4 py-3">
                     {t.active ? (
                       <Badge tone="success">ใช้งาน</Badge>
                     ) : (
