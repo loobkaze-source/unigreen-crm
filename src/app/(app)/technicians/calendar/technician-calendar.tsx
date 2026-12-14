@@ -47,7 +47,8 @@ export type CalEntry = {
   /** "HH:MM" Bangkok on the first day / last day; null when not set. */
   startTime: string | null;
   endTime: string | null;
-  href: string;
+  /** Null when there is no page to open (a course, on ปฏิทินของฉัน). */
+  href: string | null;
   label: string;
   statusLabel: string;
   tone: CalendarItem["tone"];
@@ -67,6 +68,8 @@ export type DayOff = {
   end: string;
   title: string;
 };
+export type CalTech = Tech;
+export type CalTeam = Team;
 type Tech = {
   id: string;
   name: string;
@@ -105,12 +108,19 @@ export function TechnicianCalendar({
   teams,
   entries,
   daysOff,
+  selfId = null,
 }: {
   technicians: Tech[];
   teams: Team[];
   entries: CalEntry[];
   daysOff: DayOff[];
+  /**
+   * ปฏิทินของฉัน: the one technician whose calendar this is. The team and
+   * people pickers and the days-off editor go; the rest works as before.
+   */
+  selfId?: string | null;
 }) {
+  const self = selfId !== null;
   // Team, people and board are what people come back to — remembered here.
   const [team, setTeam] = useStoredChoice<string>(
     "tech-cal.team",
@@ -119,7 +129,7 @@ export function TechnicianCalendar({
   );
   const [picked, setPicked] = useStoredList("tech-cal.techs");
   const [board, setBoard] = useStoredChoice<string>(
-    "tech-cal.board",
+    self ? "my-cal.board" : "tech-cal.board",
     [ALL, ...SERVICE_BOARDS.map((b) => b.value)],
     ALL
   );
@@ -151,8 +161,11 @@ export function TechnicianCalendar({
     return picked.filter((id) => inTeam.has(id));
   }, [picked, teamPeople]);
   const shown = useMemo(
-    () => new Set(ticked.length ? ticked : teamPeople.map((t) => t.id)),
-    [ticked, teamPeople]
+    () =>
+      selfId !== null
+        ? new Set([selfId])
+        : new Set(ticked.length ? ticked : teamPeople.map((t) => t.id)),
+    [ticked, teamPeople, selfId]
   );
   const toggle = (id: string) =>
     setPicked(ticked.includes(id) ? ticked.filter((x) => x !== id) : [...ticked, id]);
@@ -195,7 +208,7 @@ export function TechnicianCalendar({
         out.push({
           id: `${e.id}-${date}`,
           date,
-          href: e.href,
+          href: e.href ?? undefined,
           label: days.length > 1 ? `${e.label} (วันที่ ${i + 1}/${days.length})` : e.label,
           // The day cell answers "who is out that day": the people on it,
           // narrowed to the ones the filter shows. The job number stays in the
@@ -267,20 +280,29 @@ export function TechnicianCalendar({
 
   return (
     <div>
-      <PageHeader
-        title="ปฏิทินช่าง"
-        subtitle="ดูงานและการอบรมของช่างแต่ละคน หรือทั้งทีม ตามวันที่นัดหมาย"
-      >
-        <Button variant="outline" onClick={() => setDaysOffOpen(true)}>
-          <CalendarOff className="h-4 w-4" /> วันหยุด/วันลา
-        </Button>
-      </PageHeader>
+      {self ? (
+        <PageHeader
+          title="ปฏิทินของฉัน"
+          subtitle="งาน การอบรม วันลาของฉัน และวันหยุดบริษัท ตามวันที่นัดหมาย"
+        />
+      ) : (
+        <PageHeader
+          title="ปฏิทินช่าง"
+          subtitle="ดูงานและการอบรมของช่างแต่ละคน หรือทั้งทีม ตามวันที่นัดหมาย"
+        >
+          <Button variant="outline" onClick={() => setDaysOffOpen(true)}>
+            <CalendarOff className="h-4 w-4" /> วันหยุด/วันลา
+          </Button>
+        </PageHeader>
+      )}
 
       <div className="mb-4 rounded-lg border border-border bg-card p-4 shadow-sm">
         <div className="mb-3 flex items-center gap-2 text-sm font-medium">
           <Filter className="h-4 w-4 text-primary" /> ตัวกรอง
         </div>
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          {self ? null : (
+          <>
           <label className="text-xs text-muted-foreground">
             ทีม
             <Select className="mt-1" value={team} onChange={(e) => setTeam(e.target.value)}>
@@ -310,6 +332,8 @@ export function TechnicianCalendar({
               <ChevronDown className="h-4 w-4 shrink-0 text-muted-foreground" />
             </button>
           </div>
+          </>
+          )}
           <label className="text-xs text-muted-foreground">
             Service Board (ใบงาน)
             <Select className="mt-1" value={board} onChange={(e) => setBoard(e.target.value)}>
@@ -333,9 +357,11 @@ export function TechnicianCalendar({
               <Toggle on={showClosed} onClick={() => setShowClosed((v) => !v)}>
                 งานที่ปิดแล้ว
               </Toggle>
-              <Toggle on={showInactive} onClick={() => setShowInactive((v) => !v)}>
-                ช่างพักงาน
-              </Toggle>
+              {self ? null : (
+                <Toggle on={showInactive} onClick={() => setShowInactive((v) => !v)}>
+                  ช่างพักงาน
+                </Toggle>
+              )}
               <Toggle on={showDaysOff} onClick={() => setShowDaysOff((v) => !v)}>
                 <CalendarOff className="h-3 w-3" /> วันหยุด/ลา
               </Toggle>
@@ -344,7 +370,7 @@ export function TechnicianCalendar({
         </div>
 
         {/* Who is on the calendar right now, each one a tap away from removal. */}
-        {ticked.length ? (
+        {ticked.length && !self ? (
           <div className="mt-3 flex flex-wrap items-center gap-1 border-t border-border pt-3">
             {ticked.map((id) => {
               const t = techById.get(id);
@@ -556,7 +582,7 @@ const hhmm = (min: number) =>
 /** One booking drawn on one person's row of one day. */
 type Bar = {
   key: string;
-  href: string;
+  href: string | null;
   label: string;
   status: string;
   closed: boolean;
@@ -604,6 +630,20 @@ function barFor(e: CalEntry, date: string): Omit<Bar, "lane"> {
  * so the free ones are as plain to see as the busy ones. Each booking is a bar
  * in that person's colour, placed by its time; two at once stack.
  */
+/** A day-view bar: a link to its job, or the same box when it has no page. */
+function BarBox({
+  href,
+  ...props
+}: {
+  href: string | null;
+  title: string;
+  className: string;
+  style: React.CSSProperties;
+  children: React.ReactNode;
+}) {
+  return href ? <Link href={href} {...props} /> : <div {...props} />;
+}
+
 function DayView({
   date,
   people,
@@ -755,7 +795,7 @@ function DayView({
                     />
                   ) : null}
                   {bars.map((b) => (
-                    <Link
+                    <BarBox
                       key={b.key}
                       href={b.href}
                       title={`${b.time} · ${b.label} — ${b.status}`}
@@ -776,7 +816,7 @@ function DayView({
                         {b.time} · {b.status}
                       </div>
                       <div className="truncate">{b.label}</div>
-                    </Link>
+                    </BarBox>
                   ))}
                 </div>
               </div>

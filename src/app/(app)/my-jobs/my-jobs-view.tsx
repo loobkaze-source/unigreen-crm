@@ -31,6 +31,8 @@ import { statusMeta, priorityMeta, typeLabel, woCode, jobClassLabel } from "../w
 import { createClient } from "@/lib/supabase/client";
 import { SignaturePad } from "@/components/app/signature-pad";
 import { DeclineDialog } from "@/components/app/decline-dialog";
+import { SERVICE_BOARDS } from "@/lib/departments";
+import { useStoredChoice } from "@/lib/use-stored-choice";
 import {
   acceptWorkOrder,
   saveWorkOrderSignature,
@@ -47,6 +49,8 @@ export type Job = {
   type: WorkOrderType;
   priority: WorkOrderPriority;
   job_class: string | null;
+  /** สังกัดงาน — the service board the job is filed under (SER, UNG…). */
+  board: string | null;
   scheduled_start: string | null;
   scheduled_end: string | null;
   accepted_at: string | null;
@@ -64,6 +68,11 @@ export type Job = {
 };
 
 const DONE: WorkOrderStatus[] = ["completed", "cancelled"];
+
+/** Filter value for jobs with no board — not a real board key. */
+const NO_BOARD = "__none__";
+const BOARD_CHOICES: readonly string[] = ["all", ...SERVICE_BOARDS.map((b) => b.value), NO_BOARD];
+const boardOf = (j: Job) => j.board ?? NO_BOARD;
 
 /** The three buckets a technician filters by. */
 type Cat = "new" | "accepted" | "done";
@@ -143,15 +152,40 @@ export function MyJobsView({
   const toggleCat = (c: Cat) =>
     setShown((prev) => (prev.includes(c) ? prev.filter((x) => x !== c) : [...prev, c]));
 
+  // สังกัดงาน — remembered, like the office's lists: a technician mostly
+  // works one board.
+  const [boardFilter, setBoardFilter] = useStoredChoice<string>(
+    "my-jobs.board",
+    BOARD_CHOICES,
+    "all"
+  );
+  const boardCounts = useMemo(() => {
+    const m = new Map<string, number>();
+    for (const j of jobs) m.set(boardOf(j), (m.get(boardOf(j)) ?? 0) + 1);
+    return m;
+  }, [jobs]);
+  // A remembered "ไม่ระบุ" once no such job is left would show an empty
+  // page with its chip gone — fall back to everything then.
+  const board =
+    boardFilter === NO_BOARD && !boardCounts.get(NO_BOARD) ? "all" : boardFilter;
+  const onBoard = useMemo(
+    () => (board === "all" ? jobs : jobs.filter((j) => boardOf(j) === board)),
+    [jobs, board]
+  );
+
   const counts = useMemo(() => {
     const m: Record<Cat, number> = { new: 0, accepted: 0, done: 0 };
-    for (const j of jobs) m[catOf(j)]++;
-    // Only the latest finished jobs are loaded; the chip counts them all.
-    m.done = Math.max(m.done, doneTotal);
+    for (const j of onBoard) m[catOf(j)]++;
+    // Only the latest finished jobs are loaded; the chip counts them all —
+    // when every board is shown, since the total is not split by board.
+    if (board === "all") m.done = Math.max(m.done, doneTotal);
     return m;
-  }, [jobs, doneTotal]);
+  }, [onBoard, doneTotal, board]);
 
-  const visible = useMemo(() => jobs.filter((j) => shown.includes(catOf(j))), [jobs, shown]);
+  const visible = useMemo(
+    () => onBoard.filter((j) => shown.includes(catOf(j))),
+    [onBoard, shown]
+  );
 
   // The phone this page lives on stays open overnight: watch for the date
   // flipping so "วันนี้" stops meaning yesterday. Checked once a minute.
@@ -263,6 +297,43 @@ export function MyJobsView({
 
       {/* Until this phone takes notifications; gone once it does. */}
       <PushToggle compact />
+
+      {/* สังกัดงาน — same thumb-sized chips as the buckets below. */}
+      <div className="mb-3 flex flex-wrap items-center gap-2">
+        <span className="text-xs font-medium text-muted-foreground">สังกัดงาน</span>
+        {[
+          { key: "all", label: "ทั้งหมด", n: jobs.length },
+          ...SERVICE_BOARDS.map((b) => ({
+            key: b.value as string,
+            label: b.label as string,
+            n: boardCounts.get(b.value) ?? 0,
+          })),
+          ...(boardCounts.get(NO_BOARD)
+            ? [{ key: NO_BOARD, label: "ไม่ระบุ", n: boardCounts.get(NO_BOARD)! }]
+            : []),
+        ].map((b) => {
+          const on = board === b.key;
+          return (
+            <button
+              key={b.key}
+              type="button"
+              onClick={() => setBoardFilter(b.key)}
+              aria-pressed={on}
+              className={cn(
+                "rounded-full border px-3.5 py-1.5 text-sm font-medium transition-colors",
+                on
+                  ? "border-primary bg-primary text-white"
+                  : "border-border bg-card text-muted-foreground"
+              )}
+            >
+              {b.label}
+              <span className={cn("ml-1.5", on ? "text-white/80" : "text-muted-foreground")}>
+                {b.n}
+              </span>
+            </button>
+          );
+        })}
+      </div>
 
       {/* Filter chips — big enough to hit with a thumb. */}
       <div className="mb-4 flex flex-wrap gap-2">

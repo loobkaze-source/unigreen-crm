@@ -36,12 +36,19 @@ import { ThemeToggle } from "@/components/app/theme-toggle";
 import { LinkPending } from "@/components/ui/link-pending";
 import { OpenRecordsInTabs } from "@/components/app/open-records-in-tabs";
 import { LoadingScreen } from "@/components/ui/spinner";
-import { TECH_ROUTES, TECH_HOME, isTechnicianAllowed, routeMatches } from "@/lib/nav-access";
+import {
+  TECH_ROUTES,
+  TECH_HOME,
+  TECH_CALENDAR,
+  isTechnicianAllowed,
+  routeMatches,
+} from "@/lib/nav-access";
 import { canUseDeals, isTechnicianOnly } from "@/lib/roles";
 import { saveSidebarCollapsed } from "@/lib/sidebar-state";
 
 const NAV = [
   { href: "/my-jobs", label: "งานของฉัน", icon: ClipboardCheck },
+  { href: "/my-jobs/calendar", label: "ปฏิทินของฉัน", icon: CalendarDays },
   // แดชบอร์ด is hidden for now; /dashboard sends people to the Service Board.
   { href: "/companies", label: "ลูกค้า", icon: Building2 },
   { href: "/contacts", label: "ผู้ติดต่อ", icon: Users },
@@ -57,6 +64,16 @@ const NAV = [
   { href: "/products", label: "สินค้า", icon: Package },
   { href: "/activities", label: "กิจกรรม", icon: ListChecks },
 ] as const;
+
+/**
+ * Whether a top-level item is the current page. The most specific item wins:
+ * on /my-jobs/calendar only ปฏิทินของฉัน lights up, not งานของฉัน as well.
+ */
+const navActive = (pathname: string, href: string) =>
+  routeMatches(pathname, href) &&
+  !NAV.some(
+    (o) => o.href !== href && o.href.startsWith(href + "/") && routeMatches(pathname, o.href)
+  );
 
 // กองช่าง opens into its own pages. `exact`: the roster lives at the group's
 // own path, so it must not also light up while the calendar is open.
@@ -105,10 +122,10 @@ export function AppShell({
 
   const visibleNav = NAV.filter((item) => {
     // "งานของฉัน" only means something for someone on the technician roster.
-    if (item.href === TECH_HOME && !isFieldTech) return false;
+    if ((item.href === TECH_HOME || item.href === TECH_CALENDAR) && !isFieldTech) return false;
     // Deals / the sales pipeline are for Sales only.
     if (item.href === "/deals" && !dealsAllowed) return false;
-    return !isTechnician || TECH_ROUTES.some((r) => r === item.href);
+    return !isTechnician || TECH_ROUTES.some((r) => routeMatches(item.href, r));
   });
 
   // Phone/tablet shortcut bar for field technicians: the handful of screens
@@ -117,7 +134,7 @@ export function AppShell({
   // the screen space, hence the length check.
   const tabCandidates = isFieldTech
     ? visibleNav.filter((i) =>
-        [TECH_HOME, "/work-orders", "/assets", "/cases"].includes(i.href)
+        [TECH_HOME, TECH_CALENDAR, "/work-orders", "/assets", "/cases"].includes(i.href)
       )
     : [];
   const tabBar = tabCandidates.length > 1 ? tabCandidates : [];
@@ -302,7 +319,7 @@ export function AppShell({
                 </div>
               );
             }
-            const active = routeMatches(pathname, item.href);
+            const active = navActive(pathname, item.href);
             return (
               <Link
                 key={item.href}
@@ -489,7 +506,7 @@ export function AppShell({
           style={{ gridTemplateColumns: `repeat(${tabBar.length}, minmax(0, 1fr))` }}
         >
           {tabBar.map((item) => {
-            const active = routeMatches(pathname, item.href);
+            const active = navActive(pathname, item.href);
             return (
               <Link
                 key={item.href}

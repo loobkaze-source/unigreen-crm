@@ -11,6 +11,9 @@ export const TECH_HOME = "/my-jobs";
  */
 export const TECH_ROUTES = [TECH_HOME] as const;
 
+/** ปฏิทินของฉัน — inside TECH_HOME, so already open to a technician. */
+export const TECH_CALENDAR = "/my-jobs/calendar";
+
 export const routeMatches = (path: string, href: string) =>
   path === href || path.startsWith(href + "/");
 
