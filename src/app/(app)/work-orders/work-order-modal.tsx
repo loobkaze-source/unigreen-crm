@@ -11,7 +11,7 @@ import { Select } from "@/components/ui/select";
 import { Combobox } from "@/components/ui/combobox";
 import { Textarea } from "@/components/ui/textarea";
 import { Modal } from "@/components/ui/modal";
-import { DateRangePicker } from "@/components/ui/date-range-picker";
+import { DatePicker } from "@/components/ui/date-picker";
 import { SERVICE_BOARDS } from "@/lib/departments";
 import { cn } from "@/lib/utils";
 import { isoToBangkokInput } from "@/lib/format";
@@ -763,15 +763,33 @@ export function WorkOrderModal({
           </p>
         </div>
 
-        <div>
-          <Label>นัดหมาย (ไป–กลับ)</Label>
-          <DateRangePicker
-            start={form.scheduled_start}
-            end={form.scheduled_end}
-            onChange={(s, e) =>
-              setForm((f) => ({ ...f, scheduled_start: s, scheduled_end: e }))
-            }
-          />
+        {/* Two fields rather than one range: the time to be on site is what a
+            technician is held to, and the return is often set later or not at
+            all. Moving the start past the return clears the return. */}
+        <div className="grid gap-4 sm:grid-cols-2">
+          <div>
+            <Label>เวลาไป</Label>
+            <DatePicker
+              value={form.scheduled_start}
+              placeholder="เลือกวันเวลาไป"
+              onChange={(v) =>
+                setForm((f) => ({
+                  ...f,
+                  scheduled_start: v,
+                  scheduled_end: v && f.scheduled_end && f.scheduled_end < v ? "" : f.scheduled_end,
+                }))
+              }
+            />
+          </div>
+          <div>
+            <Label>เวลากลับ</Label>
+            <DatePicker
+              value={form.scheduled_end}
+              placeholder="เลือกวันเวลากลับ"
+              defaultTime="17:00"
+              onChange={(v) => set("scheduled_end", v)}
+            />
+          </div>
         </div>
 
         <div>

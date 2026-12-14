@@ -38,11 +38,14 @@ export function DatePicker({
   onChange,
   withTime = true,
   placeholder = "เลือกวันที่",
+  defaultTime = "09:00",
 }: {
   value: string;
   onChange: (value: string) => void;
   withTime?: boolean;
   placeholder?: string;
+  /** The time a day gets when picked with no value yet, "HH:mm". */
+  defaultTime?: string;
 }) {
   const d = parse(value);
   const [open, setOpen] = useState(false);
@@ -64,7 +67,7 @@ export function DatePicker({
     setOpen(!open);
   }
 
-  const time = d ? `${pad(d.getHours())}:${pad(d.getMinutes())}` : "09:00";
+  const time = d ? `${pad(d.getHours())}:${pad(d.getMinutes())}` : defaultTime;
 
   function clickDay(day: Date) {
     const [h, m] = time.split(":").map(Number);
