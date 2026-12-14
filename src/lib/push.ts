@@ -100,22 +100,23 @@ export async function pushToUsers(userIds: string[], msg: PushMessage): Promise<
   }
 }
 
-/** The login behind each technician; a roster row with no account is skipped. */
-async function usersOfTechnicians(orgId: string, technicianIds: string[]): Promise<string[]> {
+/** The login behind each technician; a roster row with no account is left out. */
+async function usersOfTechnicians(orgId: string, technicianIds: string[]): Promise<Map<string, string>> {
+  const out = new Map<string, string>();
   const ids = [...new Set(technicianIds.filter(Boolean))];
-  if (!ids.length) return [];
+  if (!ids.length) return out;
   try {
     const { data, error } = await createAdminClient()
       .from("technicians")
-      .select("user_id")
+      .select("id, user_id")
       .eq("org_id", orgId)
       .in("id", ids);
     if (error) throw error;
-    return (data ?? []).map((t) => t.user_id as string | null).filter((u): u is string => !!u);
+    for (const t of data ?? []) if (t.user_id) out.set(t.id as string, t.user_id as string);
   } catch (e) {
     console.error("push: could not look up technicians", e);
-    return [];
   }
+  return out;
 }
 
 /** What a job notice needs to say, read before the job changes or goes. */
@@ -126,27 +127,34 @@ export type JobSnapshot = {
   title: string;
   scheduled_start: string | null;
   site: string | null;
+  /** The lead technician, named in what a helper is told. */
+  lead: string | null;
 };
+
+type Named = { name: string | null; nickname: string | null };
+const one = <T,>(v: T | T[] | null | undefined): T | null => (Array.isArray(v) ? v[0] ?? null : v ?? null);
 
 export async function loadJobSnapshot(orgId: string, id: string): Promise<JobSnapshot | null> {
   if (!configure()) return null;
   try {
     const { data, error } = await createAdminClient()
       .from("work_orders")
-      .select("id, number, report_no, title, scheduled_start, sites(name)")
+      .select("id, number, report_no, title, scheduled_start, sites(name), technicians(name, nickname)")
       .eq("org_id", orgId)
       .eq("id", id)
       .maybeSingle();
     if (error) throw error;
     if (!data) return null;
-    const site = data.sites as unknown as { name: string | null } | { name: string | null }[] | null;
+    const site = one(data.sites as unknown as { name: string | null } | null);
+    const lead = one(data.technicians as unknown as Named | null);
     return {
       id: data.id as string,
       number: data.number as number | null,
       report_no: data.report_no as string | null,
       title: data.title as string,
       scheduled_start: data.scheduled_start as string | null,
-      site: (Array.isArray(site) ? site[0]?.name : site?.name) ?? null,
+      site: site?.name ?? null,
+      lead: lead ? lead.nickname || lead.name : null,
     };
   } catch (e) {
     console.error("push: could not read the job", e);
@@ -155,34 +163,55 @@ export async function loadJobSnapshot(orgId: string, id: string): Promise<JobSna
 }
 
 /**
- * assigned     the job is now theirs
- * rescheduled  their job's appointment moved
- * cancelled    their job was called off
- * removed      their job went to someone else
- * deleted      their job was deleted outright (it has no page to open)
+ * assigned      the job is now theirs (for a helper: they are on its crew)
+ * rescheduled   their job's appointment moved
+ * cancelled     their job was called off
+ * removed       their job went to someone else
+ * crew_removed  a helper was taken off the job's crew
+ * deleted       their job was deleted outright (it has no page to open)
  */
-export type JobNoticeKind = "assigned" | "rescheduled" | "cancelled" | "removed" | "deleted";
+export type JobNoticeKind =
+  | "assigned"
+  | "rescheduled"
+  | "cancelled"
+  | "removed"
+  | "crew_removed"
+  | "deleted";
+
+/**
+ * Who to tell what. `helper`: they are on the job's crew, not its lead. A
+ * field technician can only open jobs they lead, so a helper's notice points
+ * at งานของฉัน and carries everything they need in its text, the lead's name
+ * included, instead of linking to a page that would refuse them.
+ */
+export type JobNotice = { kind: JobNoticeKind; technicianId: string | null; helper?: boolean };
 
 const code = (j: JobSnapshot) =>
   j.report_no?.trim() || (j.number == null ? "ใบสั่งงาน" : `WO-${String(j.number).padStart(4, "0")}`);
 
-function jobMessage(kind: JobNoticeKind, j: JobSnapshot): PushMessage {
+function jobMessage(kind: JobNoticeKind, j: JobSnapshot, helper: boolean): PushMessage {
   const when = j.scheduled_start ? `นัด ${fmtDateTime(j.scheduled_start)}` : "ยังไม่กำหนดวันนัด";
   const what = [j.title, j.site].filter(Boolean).join(" · ");
-  const open = `/work-orders/${j.id}`;
+  const lead = helper && j.lead ? `\nหัวหน้างาน ${j.lead}` : "";
+  const url = helper ? "/my-jobs" : `/work-orders/${j.id}`;
   const tag = `wo-${j.id}`;
   switch (kind) {
     case "assigned":
-      return { title: `งานใหม่ ${code(j)}`, body: `${what}\n${when}`, url: open, tag };
+      return {
+        title: helper ? `งานใหม่ (ผู้ช่วย) ${code(j)}` : `งานใหม่ ${code(j)}`,
+        body: `${what}\n${when}${lead}`,
+        url,
+        tag,
+      };
     case "rescheduled":
       return {
         title: `เลื่อนนัด ${code(j)}`,
-        body: `${what}\n${j.scheduled_start ? `นัดใหม่ ${fmtDateTime(j.scheduled_start)}` : "ยกเลิกวันนัดเดิม ยังไม่กำหนดวันใหม่"}`,
-        url: open,
+        body: `${what}\n${j.scheduled_start ? `นัดใหม่ ${fmtDateTime(j.scheduled_start)}` : "ยกเลิกวันนัดเดิม ยังไม่กำหนดวันใหม่"}${lead}`,
+        url,
         tag,
       };
     case "cancelled":
-      return { title: `ยกเลิกงาน ${code(j)}`, body: `${what}\nงานนี้ถูกยกเลิกแล้ว`, url: open, tag };
+      return { title: `ยกเลิกงาน ${code(j)}`, body: `${what}\nงานนี้ถูกยกเลิกแล้ว${lead}`, url, tag };
     case "removed":
       return {
         title: `งานถูกย้าย ${code(j)}`,
@@ -190,30 +219,46 @@ function jobMessage(kind: JobNoticeKind, j: JobSnapshot): PushMessage {
         url: "/my-jobs",
         tag,
       };
+    case "crew_removed":
+      return {
+        title: `ถอดออกจากทีม ${code(j)}`,
+        body: `${what}\nคุณไม่ได้อยู่ในทีมของงานนี้แล้ว`,
+        url: "/my-jobs",
+        tag,
+      };
     case "deleted":
-      return { title: `ยกเลิกงาน ${code(j)}`, body: `${what}\nงานนี้ถูกลบออกแล้ว`, url: "/my-jobs", tag };
+      return { title: `ยกเลิกงาน ${code(j)}`, body: `${what}\nงานนี้ถูกลบออกแล้ว${lead}`, url: "/my-jobs", tag };
   }
 }
 
 /**
  * Tells the technicians named about a job. The acting user is left out: a
  * technician who cancels their own job does not need their phone to tell them.
+ * One lookup for everyone, then one send per distinct message, so a crew of
+ * five costs about what one technician does.
  */
 export async function notifyJob(
   orgId: string,
-  notices: { kind: JobNoticeKind; technicianId: string | null | undefined }[],
+  notices: JobNotice[],
   job: JobSnapshot | null,
   actorUserId: string
 ): Promise<void> {
-  if (!job || !notices.length || !configure()) return;
+  const wanted = notices.filter((n) => n.technicianId);
+  if (!job || !wanted.length || !configure()) return;
+  const users = await usersOfTechnicians(
+    orgId,
+    wanted.map((n) => n.technicianId as string)
+  );
+  const groups = new Map<string, { kind: JobNoticeKind; helper: boolean; users: string[] }>();
+  for (const n of wanted) {
+    const user = users.get(n.technicianId as string);
+    if (!user || user === actorUserId) continue;
+    const key = `${n.kind}:${n.helper ? 1 : 0}`;
+    const g = groups.get(key) ?? { kind: n.kind, helper: !!n.helper, users: [] };
+    g.users.push(user);
+    groups.set(key, g);
+  }
   await Promise.allSettled(
-    notices
-      .filter((n) => n.technicianId)
-      .map(async (n) => {
-        const users = (await usersOfTechnicians(orgId, [n.technicianId as string])).filter(
-          (u) => u !== actorUserId
-        );
-        if (users.length) await pushToUsers(users, jobMessage(n.kind, job));
-      })
+    [...groups.values()].map((g) => pushToUsers(g.users, jobMessage(g.kind, job, g.helper)))
   );
 }

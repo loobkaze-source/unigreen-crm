@@ -8,7 +8,7 @@ import { isOwnStoragePath } from "@/lib/storage-path";
 import { bangkokInputToIso } from "@/lib/format";
 import { SERVICE_BOARDS } from "@/lib/departments";
 import { DEFAULT_WO_TYPE } from "./constants";
-import { loadJobSnapshot, notifyJob, type JobNoticeKind } from "@/lib/push";
+import { loadJobSnapshot, notifyJob, type JobNotice } from "@/lib/push";
 import type {
   WorkOrderPriority,
   WorkOrderStatus,
@@ -156,11 +156,15 @@ export async function saveWorkOrder(input: WorkOrderInput): Promise<ActionResult
       const rErr = await restoreAssetsOnComplete(supabase, org.id, input.id);
       if (rErr) return fail("บันทึกงานแล้ว แต่ปรับสถานะเครื่องไม่สำเร็จ: " + rErr);
     }
-    const notices = editNotices(existing, {
-      status: payload.status as WorkOrderStatus,
-      technician_id: payload.technician_id as string | null,
-      scheduled_start: startIso,
-    });
+    const notices = editNotices(
+      existing,
+      {
+        status: payload.status as WorkOrderStatus,
+        technician_id: payload.technician_id as string | null,
+        scheduled_start: startIso,
+      },
+      await crewOf(supabase, org.id, input.id)
+    );
     if (notices.length) {
       await notifyJob(org.id, notices, await loadJobSnapshot(org.id, input.id), userId);
     }
@@ -223,33 +227,81 @@ type JobState = {
 const sameTime = (a: string | null, b: string | null) =>
   (a ? new Date(a).getTime() : null) === (b ? new Date(b).getTime() : null);
 
+type Supabase = Awaited<ReturnType<typeof getSessionContext>>["supabase"];
+
+/** The helpers on a job's crew (work_order_technicians), by technician id. */
+async function crewOf(supabase: Supabase, orgId: string, workOrderId: string): Promise<string[]> {
+  const { data } = await supabase
+    .from("work_order_technicians")
+    .select("technician_id")
+    .eq("org_id", orgId)
+    .eq("work_order_id", workOrderId);
+  return (data ?? []).map((r) => r.technician_id as string);
+}
+
+/** The crew minus the leads, each once: whoever is told as a helper. */
+const helpersOf = (crew: string[], leads: (string | null)[]) =>
+  [...new Set(crew)].filter((t) => t && !leads.includes(t));
+
+/**
+ * What helpers are told when a job's crew list changes. Only before the work
+ * starts (new or scheduled): the list is mostly filled in at the end, on the
+ * service report, as a record of who came, and by then being "added" is not
+ * news to anyone. The lead is never told as a helper.
+ */
+function crewNotices(
+  status: WorkOrderStatus,
+  lead: string | null,
+  before: string[],
+  after: string[]
+): JobNotice[] {
+  if (status !== "new" && status !== "scheduled") return [];
+  const was = new Set(helpersOf(before, [lead]));
+  const now = new Set(helpersOf(after, [lead]));
+  return [
+    ...[...now].filter((t) => !was.has(t)).map((t): JobNotice => ({ kind: "assigned", technicianId: t, helper: true })),
+    ...[...was].filter((t) => !now.has(t)).map((t): JobNotice => ({ kind: "crew_removed", technicianId: t, helper: true })),
+  ];
+}
+
 /**
  * What the technicians on a job are told when the job form saves it. One
  * notice each: given a job at a new time, the new technician hears only that
  * the job is theirs (with its time). Saving a job as completed tells nobody.
+ *
+ * The crew hears what concerns the whole job (moved, called off, brought
+ * back), not a change of lead. The form doesn't edit the crew, so `crew` is
+ * the same before and after.
  */
-function editNotices(
-  before: JobState,
-  after: JobState
-): { kind: JobNoticeKind; technicianId: string | null }[] {
+function editNotices(before: JobState, after: JobState, crew: string[] = []): JobNotice[] {
   const was = before.technician_id ?? null;
   const now = after.technician_id ?? null;
   const wasOpen = !CLOSED.includes(before.status as WorkOrderStatus);
+  const helpers = (kind: JobNotice["kind"]): JobNotice[] =>
+    helpersOf(crew, [was, now]).map((t) => ({ kind, technicianId: t, helper: true }));
   if (after.status === "completed") return [];
   if (after.status === "cancelled") {
     if (!wasOpen) return [];
-    return [...new Set([was, now])].filter(Boolean).map((t) => ({ kind: "cancelled", technicianId: t }));
+    return [
+      ...[...new Set([was, now])]
+        .filter(Boolean)
+        .map((t): JobNotice => ({ kind: "cancelled", technicianId: t })),
+      ...helpers("cancelled"),
+    ];
   }
-  const out: { kind: JobNoticeKind; technicianId: string | null }[] = [];
+  if (!wasOpen) {
+    // A cancelled job brought back is news to everyone on it.
+    return [...(now ? [{ kind: "assigned" as const, technicianId: now }] : []), ...helpers("assigned")];
+  }
+  const out: JobNotice[] = [];
+  const moved = !sameTime(before.scheduled_start, after.scheduled_start);
   if (was !== now) {
-    if (was && wasOpen) out.push({ kind: "removed", technicianId: was });
+    if (was) out.push({ kind: "removed", technicianId: was });
     if (now) out.push({ kind: "assigned", technicianId: now });
-  } else if (now && !wasOpen) {
-    // A cancelled job brought back is news to its technician.
-    out.push({ kind: "assigned", technicianId: now });
-  } else if (now && !sameTime(before.scheduled_start, after.scheduled_start)) {
+  } else if (now && moved) {
     out.push({ kind: "rescheduled", technicianId: now });
   }
+  if (moved) out.push(...helpers("rescheduled"));
   return out;
 }
 
@@ -420,17 +472,17 @@ export async function updateWorkOrderStatus(
     const rErr = await restoreAssetsOnComplete(supabase, org.id, id);
     if (rErr) return fail("ปิดงานแล้ว แต่ปรับสถานะเครื่องไม่สำเร็จ: " + rErr);
   }
-  if (
-    status === "cancelled" &&
-    before?.technician_id &&
-    !CLOSED.includes(before.status as WorkOrderStatus)
-  ) {
-    await notifyJob(
-      org.id,
-      [{ kind: "cancelled", technicianId: before.technician_id as string }],
-      await loadJobSnapshot(org.id, id),
-      ctx.userId
-    );
+  if (status === "cancelled" && before && !CLOSED.includes(before.status as WorkOrderStatus)) {
+    const lead = (before.technician_id as string | null) ?? null;
+    const notices: JobNotice[] = [
+      ...(lead ? [{ kind: "cancelled" as const, technicianId: lead }] : []),
+      ...helpersOf(await crewOf(supabase, org.id, id), [lead]).map(
+        (t): JobNotice => ({ kind: "cancelled", technicianId: t, helper: true })
+      ),
+    ];
+    if (notices.length) {
+      await notifyJob(org.id, notices, await loadJobSnapshot(org.id, id), ctx.userId);
+    }
   }
   // A contract's progress is read from its rounds' jobs, so a page showing it
   // has to be told when one of those jobs moves.
@@ -453,24 +505,23 @@ export async function deleteWorkOrder(id: string): Promise<ActionResult> {
     .eq("id", id)
     .eq("org_id", ctx.org.id)
     .maybeSingle();
-  const tell =
-    before?.technician_id && !CLOSED.includes(before.status as WorkOrderStatus)
-      ? await loadJobSnapshot(ctx.org.id, id)
-      : null;
+  // The crew goes with the job, so it is read now too.
+  const notices: JobNotice[] = [];
+  if (before && !CLOSED.includes(before.status as WorkOrderStatus)) {
+    const lead = (before.technician_id as string | null) ?? null;
+    if (lead) notices.push({ kind: "deleted", technicianId: lead });
+    for (const t of helpersOf(await crewOf(ctx.supabase, ctx.org.id, id), [lead])) {
+      notices.push({ kind: "deleted", technicianId: t, helper: true });
+    }
+  }
+  const tell = notices.length ? await loadJobSnapshot(ctx.org.id, id) : null;
   const { error } = await ctx.supabase
     .from("work_orders")
     .delete()
     .eq("id", id)
     .eq("org_id", ctx.org.id);
   if (error) return fail(error.message);
-  if (tell) {
-    await notifyJob(
-      ctx.org.id,
-      [{ kind: "deleted", technicianId: before?.technician_id as string }],
-      tell,
-      ctx.userId
-    );
-  }
+  if (tell) await notifyJob(ctx.org.id, notices, tell, ctx.userId);
   revalidatePath("/work-orders");
   revalidatePath("/my-jobs");
   revalidatePath("/service-board");
@@ -577,6 +628,17 @@ export async function saveWorkOrderDiagnosis(
 
   if (patch.technician_ids) {
     const keep = [...new Set(patch.technician_ids.filter(Boolean))];
+    // Who was on it, to tell only those added or taken off: the card sends
+    // the whole crew on every save.
+    const [crewBefore, { data: job }] = await Promise.all([
+      crewOf(ctx.supabase, ctx.org.id, workOrderId),
+      ctx.supabase
+        .from("work_orders")
+        .select("status, technician_id")
+        .eq("id", workOrderId)
+        .eq("org_id", ctx.org.id)
+        .maybeSingle(),
+    ]);
     // Replace the whole crew: drop whoever is no longer on it, then add the
     // rest. Doing it the other way round would briefly empty a job that failed.
     let del = ctx.supabase
@@ -598,6 +660,16 @@ export async function saveWorkOrderDiagnosis(
         { onConflict: "work_order_id,technician_id" }
       );
       if (iErr) return fail(iErr.message);
+    }
+
+    const notices = crewNotices(
+      (job?.status as WorkOrderStatus) ?? "completed",
+      (job?.technician_id as string | null) ?? null,
+      crewBefore,
+      keep
+    );
+    if (notices.length) {
+      await notifyJob(ctx.org.id, notices, await loadJobSnapshot(ctx.org.id, workOrderId), ctx.userId);
     }
   }
 
