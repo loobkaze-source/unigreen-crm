@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowLeft, ThumbsDown, ThumbsUp } from "lucide-react";
+import { ArrowLeft, FileBarChart, ThumbsDown, ThumbsUp } from "lucide-react";
 import { requireFullAccess } from "@/lib/page-access";
 import { row, rows } from "@/lib/data";
 import { fmtDateTime } from "@/lib/format";
@@ -22,7 +22,7 @@ export default async function TechnicianHistoryPage({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
-  const { supabase, org } = await requireFullAccess();
+  const { supabase, org, isAdmin } = await requireFullAccess();
 
   const [techRes, responsesRes] = await Promise.all([
     supabase.from("technicians").select("*").eq("org_id", org.id).eq("id", id).maybeSingle(),
@@ -53,7 +53,16 @@ export default async function TechnicianHistoryPage({
       <PageHeader
         title={tech.nickname ? `${tech.name} (${tech.nickname})` : tech.name}
         subtitle="ประวัติการรับงานและปฏิเสธงาน"
-      />
+      >
+        {isAdmin ? (
+          <Link
+            href={`/technicians/${tech.id}/report`}
+            className="inline-flex h-9 items-center gap-2 rounded-md border border-border bg-card px-3 text-sm font-medium shadow-sm hover:bg-muted"
+          >
+            <FileBarChart className="h-4 w-4 text-primary" /> รายงานการทำงาน
+          </Link>
+        ) : null}
+      </PageHeader>
 
       <div className="mb-6 grid grid-cols-3 gap-3">
         <Stat label="รับงาน" value={accepted} tone="text-success" />

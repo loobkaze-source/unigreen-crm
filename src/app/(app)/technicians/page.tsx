@@ -4,7 +4,7 @@ import { requireFullAccess } from "@/lib/page-access";
 import { syncTechnicianUsers, colorUncoloredTechnicians } from "@/lib/technician-sync";
 
 export default async function TechniciansPage() {
-  const { supabase, org } = await requireFullAccess();
+  const { supabase, org, isAdmin } = await requireFullAccess();
 
   // Technician users join the roster by opening this page — no button to
   // remember. Done before the read below so they are on it the first time.
@@ -31,5 +31,5 @@ export default async function TechniciansPage() {
       .order("name", { ascending: true }),
   ]);
 
-  return <TechniciansView technicians={rows(techRes)} teams={rows(teamsRes)} />;
+  return <TechniciansView technicians={rows(techRes)} teams={rows(teamsRes)} isAdmin={isAdmin} />;
 }

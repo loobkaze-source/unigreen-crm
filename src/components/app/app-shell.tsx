@@ -8,6 +8,7 @@ import {
   Box,
   Building2,
   CalendarDays,
+  FileBarChart,
   ChevronDown,
   ClipboardCheck,
   ClipboardList,
@@ -49,6 +50,8 @@ import { saveSidebarCollapsed } from "@/lib/sidebar-state";
 const NAV = [
   { href: "/my-jobs", label: "งานของฉัน", icon: ClipboardCheck },
   { href: "/my-jobs/calendar", label: "ปฏิทินของฉัน", icon: CalendarDays },
+  // The technician's own week or month, for เบี้ยเลี้ยง — work-report.ts.
+  { href: "/my-jobs/report", label: "รายงานการทำงานของฉัน", icon: FileBarChart },
   // แดชบอร์ด is hidden for now; /dashboard sends people to the Service Board.
   { href: "/companies", label: "ลูกค้า", icon: Building2 },
   { href: "/contacts", label: "ผู้ติดต่อ", icon: Users },
@@ -81,6 +84,8 @@ const TECHNICIANS_HREF = "/technicians";
 const TECHNICIANS_NAV = [
   { href: "/technicians", label: "รายชื่อช่าง & ทีม", icon: Users, exact: true },
   { href: "/technicians/calendar", label: "ปฏิทินช่าง", icon: CalendarDays, exact: false },
+  // Everyone's work report — what allowances are paid on; the page is admin-only.
+  { href: "/technicians/report", label: "รายงานการทำงาน", icon: FileBarChart, exact: false, adminOnly: true },
 ];
 
 // Admin-only settings submenu.
@@ -122,7 +127,11 @@ export function AppShell({
 
   const visibleNav = NAV.filter((item) => {
     // "งานของฉัน" only means something for someone on the technician roster.
-    if ((item.href === TECH_HOME || item.href === TECH_CALENDAR) && !isFieldTech) return false;
+    if (
+      (item.href === TECH_HOME || item.href === TECH_CALENDAR || item.href === "/my-jobs/report") &&
+      !isFieldTech
+    )
+      return false;
     // Deals / the sales pipeline are for Sales only.
     if (item.href === "/deals" && !dealsAllowed) return false;
     return !isTechnician || TECH_ROUTES.some((r) => routeMatches(item.href, r));
@@ -293,7 +302,7 @@ export function AppShell({
                         hideInRail
                       )}
                     >
-                      {TECHNICIANS_NAV.map((sub) => {
+                      {TECHNICIANS_NAV.filter((sub) => isAdmin || !("adminOnly" in sub)).map((sub) => {
                         const active = sub.exact
                           ? pathname === sub.href
                           : routeMatches(pathname, sub.href);

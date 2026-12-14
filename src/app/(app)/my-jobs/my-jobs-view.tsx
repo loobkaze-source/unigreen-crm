@@ -9,6 +9,7 @@ import {
   CheckCircle2,
   ChevronRight,
   ClipboardList,
+  FileBarChart,
   Loader2,
   MapPin,
   Navigation,
@@ -293,7 +294,16 @@ export function MyJobsView({
             ? `${technicianName} · ค้างอยู่ ${openCount} งาน`
             : `ค้างอยู่ ${openCount} งาน`
         }
-      />
+      >
+        {/* The week or month's work, to download or print for เบี้ยเลี้ยง. */}
+        <Link
+          href="/my-jobs/report"
+          className="inline-flex h-9 items-center gap-2 rounded-md border border-border bg-card px-3 text-sm font-medium shadow-sm hover:bg-muted"
+        >
+          <FileBarChart className="h-4 w-4 text-primary" />
+          รายงานการทำงาน
+        </Link>
+      </PageHeader>
 
       {/* Until this phone takes notifications; gone once it does. */}
       <PushToggle compact />

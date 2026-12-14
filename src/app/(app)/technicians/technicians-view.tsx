@@ -4,6 +4,7 @@ import { useMemo, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
+  FileBarChart,
   HardHat,
   Mail,
   Pencil,
@@ -120,9 +121,12 @@ function TechBadge({
 export function TechniciansView({
   technicians,
   teams,
+  isAdmin = false,
 }: {
   technicians: Technician[];
   teams: TechnicianTeam[];
+  /** Admins also get the work report (allowances, evaluation). */
+  isAdmin?: boolean;
 }) {
   const router = useRouter();
   const [query, setQuery] = useState("");
@@ -346,6 +350,14 @@ export function TechniciansView({
   return (
     <div>
       <PageHeader title="กองช่าง" subtitle="ทีมช่างเทคนิคสำหรับงานบริการภาคสนาม — จัดช่างเข้าทีม">
+        {isAdmin ? (
+          <Link
+            href="/technicians/report"
+            className="inline-flex h-9 items-center gap-2 rounded-md border border-border bg-card px-4 text-sm font-medium shadow-sm hover:bg-muted"
+          >
+            <FileBarChart className="h-4 w-4 text-primary" /> รายงานการทำงาน
+          </Link>
+        ) : null}
         <Button
           onClick={() => {
             setTeamError(null);
