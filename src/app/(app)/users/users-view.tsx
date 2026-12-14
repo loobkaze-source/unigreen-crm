@@ -8,7 +8,6 @@ import { Avatar } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Select } from "@/components/ui/select";
 import { EmptyState } from "@/components/ui/empty-state";
 import {
   useDataTable,
@@ -18,8 +17,7 @@ import {
   DataTableFilterToggle,
   type ColumnDef,
 } from "@/components/ui/data-table";
-import { DEPARTMENTS } from "@/lib/departments";
-import { USER_ROLES, isDeptScoped } from "@/lib/roles";
+import { USER_ROLES } from "@/lib/roles";
 import { RoleMultiSelect } from "./role-multi-select";
 import { displayUsername } from "@/lib/username";
 import { generateTempPassword, tempPasswordProblem } from "@/lib/temp-password";
@@ -30,7 +28,6 @@ type Member = {
   role: string;
   /** Every role this member holds. */
   app_roles: string[];
-  department: string;
   name: string;
   email: string;
   /** The face they picked for themselves, if any. */
@@ -58,7 +55,6 @@ export function UsersView({
   // and handed over — it isn't shown anywhere else afterwards.
   const [created, setCreated] = useState<{ username: string; password: string } | null>(null);
   const [cuRoles, setCuRoles] = useState<string[]>(["Sales"]);
-  const [cuDept, setCuDept] = useState<string>(DEPARTMENTS[0].value);
 
   const columns = useMemo<ColumnDef<Member>[]>(
     () => [
@@ -83,16 +79,6 @@ export function UsersView({
           kind: "select",
           accessor: (m) => m.app_roles,
           options: USER_ROLES.map((r) => ({ value: r, label: r })),
-        },
-      },
-      {
-        key: "department",
-        header: "แผนก",
-        sortAccessor: (m) => m.department,
-        filter: {
-          kind: "select",
-          accessor: (m) => m.department,
-          options: DEPARTMENTS.map((d) => ({ value: d.value, label: d.label })),
         },
       },
       ...(canManage
@@ -121,10 +107,8 @@ export function UsersView({
     });
   }
 
-  function saveMember(m: Member, next: Partial<Member>) {
-    run(m.id, () =>
-      updateMember(m.id, next.app_roles ?? m.app_roles, next.department ?? m.department)
-    );
+  function saveMember(m: Member, roles: string[]) {
+    run(m.id, () => updateMember(m.id, roles));
   }
 
   function submitCreate() {
@@ -141,7 +125,6 @@ export function UsersView({
         fullName: name,
         password: pw,
         appRoles: cuRoles,
-        department: isDeptScoped(cuRoles) ? cuDept : "",
       });
       if (res.ok) {
         setCreated({ username: login, password: pw });
@@ -179,7 +162,7 @@ export function UsersView({
     <div className="space-y-8">
       <PageHeader
         title="ผู้ใช้และบทบาท"
-        subtitle="แอดมินสร้างผู้ใช้ กำหนดบทบาท/แผนก เปลี่ยนชื่อผู้ใช้ และรีเซ็ตรหัสผ่านได้ที่นี่"
+        subtitle="แอดมินสร้างผู้ใช้ กำหนดบทบาท เปลี่ยนชื่อผู้ใช้ และรีเซ็ตรหัสผ่านได้ที่นี่"
       />
 
       {canManage && !keyReady ? (
@@ -238,14 +221,6 @@ export function UsersView({
               <label className="mb-1 block text-xs text-muted-foreground">บทบาท</label>
               <RoleMultiSelect value={cuRoles} onChange={setCuRoles} />
             </div>
-            <div>
-              <label className="mb-1 block text-xs text-muted-foreground">แผนก</label>
-              <Select value={cuDept} disabled={!isDeptScoped(cuRoles)} onChange={(e) => setCuDept(e.target.value)}>
-                {DEPARTMENTS.map((d) => (
-                  <option key={d.value} value={d.value}>{d.label}</option>
-                ))}
-              </Select>
-            </div>
             <div className="flex items-end">
               <Button className="w-full" onClick={submitCreate} disabled={!keyReady || (pending && savingId === "create")}>
                 {pending && savingId === "create" ? "กำลังสร้าง…" : "สร้างผู้ใช้"}
@@ -300,7 +275,6 @@ export function UsersView({
             />
             <tbody>
               {table.rows.map((m) => {
-                const deptRole = isDeptScoped(m.app_roles);
                 const busy = pending && savingId === m.id;
                 const isOwner = m.role === "owner";
                 return (
@@ -321,26 +295,9 @@ export function UsersView({
                       <RoleMultiSelect
                         value={m.app_roles}
                         disabled={!canManage || isOwner || busy}
-                        onChange={(roles) => saveMember(m, { app_roles: roles })}
+                        onChange={(roles) => saveMember(m, roles)}
                         className="max-w-[230px]"
                       />
-                    </td>
-                    <td className="px-4 py-3">
-                      {isOwner || m.app_roles.includes("admin") ? (
-                        <span className="text-xs text-muted-foreground">ทุกแผนก</span>
-                      ) : (
-                        <Select
-                          value={m.department}
-                          disabled={!canManage || !deptRole || busy}
-                          onChange={(e) => saveMember(m, { department: e.target.value })}
-                          className="max-w-[170px]"
-                        >
-                          <option value="">— ทุกแผนก —</option>
-                          {DEPARTMENTS.map((d) => (
-                            <option key={d.value} value={d.value}>{d.label}</option>
-                          ))}
-                        </Select>
-                      )}
                     </td>
                     {canManage ? (
                       <td className="px-4 py-3">

@@ -48,28 +48,19 @@ export function DealsBoard({
   deals: initialDeals,
   companies,
   contacts,
-  canSeeAll = true,
   canManageStages = false,
-  userDept = null,
 }: {
   stages: Stage[];
   deals: Deal[];
   companies: Option[];
   contacts: Option[];
-  /** Admins see every department's board; others are pinned to their own. */
-  canSeeAll?: boolean;
   /** Admins can add / rename / reorder / delete this board's stages. */
   canManageStages?: boolean;
-  userDept?: string | null;
 }) {
   const router = useRouter();
 
-  // Which department tabs this user may switch between.
-  const boards = useMemo(() => {
-    if (canSeeAll) return DEPARTMENTS;
-    const mine = DEPARTMENTS.filter((d) => d.value === userDept);
-    return mine.length ? mine : DEPARTMENTS;
-  }, [canSeeAll, userDept]);
+  // Everyone who can open the deals page sees every board.
+  const boards = DEPARTMENTS;
 
   // Optimistic board: a dragged card lands under the finger immediately and
   // React reverts to the server list by itself if the move fails — no
@@ -82,12 +73,6 @@ export function DealsBoard({
   const [activeId, setActiveId] = useState<string | null>(null);
   const [activeDept, setActiveDept] = useState<string>(boards[0].value);
   const [, startTransition] = useTransition();
-
-  // If the board list changes under us (role/department change), don't stay
-  // pointed at a board this user can no longer see.
-  if (!boards.some((b) => b.value === activeDept)) {
-    setActiveDept(boards[0].value);
-  }
 
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 6 } })
@@ -441,11 +426,10 @@ export function DealsBoard({
             </div>
           </div>
           <div>
-            <Label htmlFor="department">บอร์ด / แผนก</Label>
+            <Label htmlFor="department">บอร์ด</Label>
             <Select
               id="department"
               value={form.department}
-              disabled={!canSeeAll}
               onChange={(e) =>
                 setForm({
                   ...form,

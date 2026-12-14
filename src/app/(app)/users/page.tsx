@@ -14,7 +14,7 @@ export default async function UsersPage() {
   const members = unwrap(
     await supabase
       .from("organization_members")
-      .select("id, user_id, role, app_role, app_roles, department, created_at")
+      .select("id, user_id, role, app_role, app_roles, created_at")
       .eq("org_id", org.id)
       .order("created_at", { ascending: true })
   );
@@ -40,7 +40,6 @@ export default async function UsersPage() {
       : m.app_role
         ? [m.app_role as string]
         : [],
-    department: (m.department as string) || "",
     name: pmap.get(m.user_id)?.full_name || "",
     email: pmap.get(m.user_id)?.email || "",
     avatarUrl: (pmap.get(m.user_id)?.avatar_url as string | null) ?? null,

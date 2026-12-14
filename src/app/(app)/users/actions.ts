@@ -4,8 +4,7 @@ import { revalidatePath } from "next/cache";
 import { getSessionContext } from "@/lib/data";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { type ActionResult, ok, fail } from "@/lib/action-result";
-import { DEPARTMENTS } from "@/lib/departments";
-import { USER_ROLES, primaryRole, isDeptScoped } from "@/lib/roles";
+import { USER_ROLES, primaryRole } from "@/lib/roles";
 import { toAuthEmail, isValidLoginId, displayUsername, USERNAME_DOMAIN } from "@/lib/username";
 import { tempPasswordProblem } from "@/lib/temp-password";
 
@@ -16,8 +15,6 @@ const cleanRoles = (v: readonly string[] | undefined) => {
   const set = new Set((v ?? []).filter((r): r is string => Boolean(isRole(r))));
   return USER_ROLES.filter((r) => set.has(r)) as string[];
 };
-const isDept = (v: string) =>
-  DEPARTMENTS.some((d) => d.value === v) ? v : null;
 
 /** Only owners/admins may manage the team. */
 async function requireAdmin() {
@@ -58,8 +55,7 @@ async function ensureTechnician(
 
 export async function updateMember(
   memberId: string,
-  appRoles: string[],
-  department: string
+  appRoles: string[]
 ): Promise<ActionResult> {
   const { ctx, error } = await requireAdmin();
   if (error) return fail(error);
@@ -85,9 +81,6 @@ export async function updateMember(
     .update({
       app_roles: roles,
       app_role: primary,
-      // Admins see every department; otherwise a department only applies when
-      // one of the held roles is department-scoped.
-      department: primary === "admin" || !isDeptScoped(roles) ? null : isDept(department),
       role: membershipRole,
     })
     .eq("id", memberId)
@@ -136,7 +129,6 @@ export async function createUser(input: {
   fullName: string;
   password: string;
   appRoles: string[];
-  department: string;
 }): Promise<ActionResult> {
   const { ctx, error } = await requireAdmin();
   if (error) return fail(error);
@@ -157,22 +149,21 @@ export async function createUser(input: {
   const roles = cleanRoles(input.appRoles);
   if (roles.length === 0) return fail("กรุณาเลือกบทบาทอย่างน้อย 1 อย่าง");
   const role = primaryRole(roles);
-  const department =
-    role === "admin" || !isDeptScoped(roles) ? null : isDept(input.department);
 
   // Pre-create an invite so the signup trigger routes the new account into this
-  // org with the right roles/department (and satisfies invite-only signup).
+  // org with the right roles (and satisfies invite-only signup). Departments
+  // are gone — everyone sees every board — so the invite carries none.
   // Remember what was there so a failed create restores it instead of
   // destroying a pending invite someone else set up.
   const { data: prevInvite, error: prevErr } = await ctx.supabase
     .from("invites")
-    .select("app_role, app_roles, department")
+    .select("app_role, app_roles")
     .eq("org_id", ctx.org.id)
     .eq("email", email)
     .maybeSingle();
   if (prevErr) return fail(prevErr.message);
   const { error: invErr } = await ctx.supabase.from("invites").upsert(
-    { org_id: ctx.org.id, email, app_role: role, app_roles: roles, department },
+    { org_id: ctx.org.id, email, app_role: role, app_roles: roles, department: null },
     { onConflict: "org_id,email" }
   );
   if (invErr) return fail(invErr.message);

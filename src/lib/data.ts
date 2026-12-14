@@ -66,9 +66,7 @@ export type SessionContext = {
   appRoles: string[];
   /** Primary role — 'admin' when held, else the first. Prefer `appRoles`. */
   appRole: string | null;
-  /** Department the user is scoped to (null = all / admin). */
-  department: string | null;
-  /** true when the user may see every department's data. */
+  /** true for the org's owner/admins. */
   isAdmin: boolean;
   /** true when the user must set a new password before using the app. */
   mustChangePassword: boolean;
@@ -100,7 +98,7 @@ export const getSessionContext = cache(async (): Promise<SessionContext> => {
     supabase.from("profiles").select("*").eq("id", user.id).maybeSingle(),
     supabase
       .from("organization_members")
-      .select("role, app_role, app_roles, department, organizations(*)")
+      .select("role, app_role, app_roles, organizations(*)")
       .eq("user_id", user.id)
       .order("created_at", { ascending: true })
       .limit(1)
@@ -120,7 +118,6 @@ export const getSessionContext = cache(async (): Promise<SessionContext> => {
     role: string;
     app_role: string | null;
     app_roles: string[] | null;
-    department: string | null;
     organizations: Organization | null;
   } | null;
 
@@ -134,7 +131,6 @@ export const getSessionContext = cache(async (): Promise<SessionContext> => {
       ? [membership.app_role]
       : [];
   const appRole = primaryRole(appRoles);
-  const department = membership?.department ?? null;
 
   if (!org) {
     const workspaceName =
@@ -164,7 +160,6 @@ export const getSessionContext = cache(async (): Promise<SessionContext> => {
     role,
     appRoles,
     appRole,
-    department,
     isAdmin,
     mustChangePassword: Boolean(
       (profile as { must_change_password?: boolean } | null)?.must_change_password

@@ -5,7 +5,7 @@ import { DealsBoard } from "./deals-board";
 import { requireFullAccess } from "@/lib/page-access";
 
 export default async function DealsPage() {
-  const { supabase, org, isAdmin, appRoles, department } = await requireFullAccess();
+  const { supabase, org, isAdmin, appRoles } = await requireFullAccess();
   if (!canUseDeals(isAdmin, appRoles)) redirect("/dashboard");
 
   const [stagesRes, dealsRes, companiesRes, contactsRes] = await Promise.all([
@@ -54,9 +54,7 @@ export default async function DealsPage() {
         id: c.id,
         name: [c.first_name, c.last_name].filter(Boolean).join(" "),
       }))}
-      canSeeAll={isAdmin}
       canManageStages={isAdmin}
-      userDept={department}
     />
   );
 }

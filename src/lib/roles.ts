@@ -36,15 +36,6 @@ export const PIPELINE_ROLES = ["Sales", "Manager"] as const;
 /** Roles that participate in a service board. */
 export const SERVICE_ROLES = ["Dispatcher", "Technical Supporter", "Technician"] as const;
 
-/** Roles that are scoped to a single department. */
-export const DEPT_ROLES = new Set<string>([
-  "Manager",
-  "Sales",
-  "Dispatcher",
-  "Technical Supporter",
-  "Technician",
-]);
-
 // ---------------------------------------------------------------------------
 // Multi-role helpers. A member holds a SET of roles (organization_members
 // .app_roles); `app_role` is only the mirrored primary one. Always ask "does
@@ -61,11 +52,6 @@ export function hasRole(roles: readonly string[] | null | undefined, ...wanted: 
 export function primaryRole(roles: readonly string[] | null | undefined): string | null {
   if (!roles?.length) return null;
   return roles.includes("admin") ? "admin" : roles[0];
-}
-
-/** A department applies when at least one held role is department-scoped. */
-export function isDeptScoped(roles: readonly string[] | null | undefined) {
-  return (roles ?? []).some((r) => DEPT_ROLES.has(r));
 }
 
 /** Field technicians get a reduced nav — but only when that is ALL they are.

@@ -15,38 +15,11 @@ const embeddedName = (v: unknown): string | null => {
 };
 
 export default async function ServiceBoardPage() {
-  const { supabase, org, userId, isAdmin } = await requireFullAccess();
+  const { supabase, org } = await requireFullAccess();
   const uiCookie = (await cookies()).get(UI_COOKIE)?.value ?? "";
 
-  // Which service boards may this user see?
-  let boardKeys: string[];
-  if (isAdmin) {
-    boardKeys = SERVICE_BOARDS.map((d) => d.value);
-  } else {
-    const asg = rows(
-      await supabase
-        .from("board_assignments")
-        .select("board_key")
-        .eq("org_id", org.id)
-        .eq("board_type", "service")
-        .eq("user_id", userId)
-    );
-    boardKeys = [...new Set(asg.map((a) => a.board_key as string))];
-  }
-
-  if (boardKeys.length === 0) {
-    return (
-      <ServiceBoardView
-        uiCookie={uiCookie}
-        boards={[]}
-        cases={[]}
-        workOrders={[]}
-        contracts={[]}
-        visits={[]}
-        technicians={[]}
-      />
-    );
-  }
+  // Everyone who can open this page sees every service board.
+  const boardKeys: string[] = SERVICE_BOARDS.map((d) => d.value);
 
   // One parallel wave: the pending rounds are filtered through their
   // contract's board with an inner join instead of a dependent second query.

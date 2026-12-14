@@ -18,13 +18,11 @@ export function AccountView({
   name,
   email,
   appRole,
-  department,
   avatarUrl,
 }: {
   name: string;
   email: string;
   appRole: string;
-  department: string;
   avatarUrl: string | null;
 }) {
   const router = useRouter();
@@ -81,7 +79,6 @@ export function AccountView({
           <div className="truncate text-sm text-muted-foreground">{email}</div>
           <div className="mt-2 flex flex-wrap gap-2">
             <Badge tone="primary">{appRole}</Badge>
-            <Badge tone="muted">{department}</Badge>
           </div>
         </div>
       </div>
