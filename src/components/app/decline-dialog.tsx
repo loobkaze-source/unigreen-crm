@@ -42,8 +42,15 @@ export function DeclineDialog({
     if (!reason.trim()) return setError("กรุณาระบุเหตุผล");
     setError(null);
     startTransition(async () => {
-      const res = await declineWorkOrder(job.id, reason);
-      if (!res.ok) return setError(res.error);
+      try {
+        const res = await declineWorkOrder(job.id, reason);
+        if (!res.ok) return setError(res.error);
+      } catch {
+        // Thrown rather than returned: the server never ran it, most often
+        // because a new version went live while this page was open. Say so
+        // instead of dropping the technician onto the error screen.
+        return setError("ระบบเพิ่งอัปเดต — กรุณาโหลดหน้านี้ใหม่แล้วกดปฏิเสธอีกครั้ง");
+      }
       setReason("");
       onDeclined();
     });
