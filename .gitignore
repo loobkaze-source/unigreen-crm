@@ -61,3 +61,6 @@ backups/
 
 # OILNET (Factorium) migration data: employee + customer data, do NOT commit
 /Oilnet/
+
+# generated reports and exports (staff lists etc.), do NOT commit
+/reports/
