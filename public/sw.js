@@ -1,0 +1,49 @@
+/*
+ * Service worker: shows the push notifications the server sends to a
+ * technician's phone (src/lib/push.ts) and opens the job when one is tapped.
+ * It caches nothing — the app needs the network to be of any use.
+ */
+
+self.addEventListener("install", () => self.skipWaiting());
+self.addEventListener("activate", (event) => event.waitUntil(self.clients.claim()));
+
+self.addEventListener("push", (event) => {
+  let data = {};
+  try {
+    data = event.data ? event.data.json() : {};
+  } catch {
+    data = { title: "UniCloud CRM", body: event.data ? event.data.text() : "" };
+  }
+  const title = data.title || "UniCloud CRM";
+  event.waitUntil(
+    self.registration.showNotification(title, {
+      body: data.body || "",
+      icon: "/pwa-192.png",
+      badge: "/pwa-badge.png",
+      tag: data.tag,
+      // A second notice about the same job replaces the first, and still buzzes.
+      renotify: Boolean(data.tag),
+      vibrate: [200, 100, 200],
+      data: { url: data.url || "/my-jobs" },
+    })
+  );
+});
+
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  const url = new URL(event.notification.data?.url || "/my-jobs", self.location.origin).href;
+  event.waitUntil(
+    (async () => {
+      const wins = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+      // Reuse an open window of the app rather than stacking new ones.
+      for (const w of wins) {
+        if (new URL(w.url).origin === self.location.origin && "focus" in w) {
+          await w.focus();
+          if ("navigate" in w) await w.navigate(url);
+          return;
+        }
+      }
+      await self.clients.openWindow(url);
+    })()
+  );
+});

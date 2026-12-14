@@ -20,6 +20,7 @@ import {
 } from "lucide-react";
 import type { WorkOrderPriority, WorkOrderStatus, WorkOrderType } from "@/lib/database.types";
 import { PageHeader } from "@/components/app/page-header";
+import { PushToggle } from "@/components/app/push-toggle";
 import { Badge } from "@/components/ui/badge";
 import { EmptyState } from "@/components/ui/empty-state";
 import { LinkPending } from "@/components/ui/link-pending";
@@ -256,6 +257,9 @@ export function MyJobsView({
             : `ค้างอยู่ ${openCount} งาน`
         }
       />
+
+      {/* Until this phone takes notifications; gone once it does. */}
+      <PushToggle compact />
 
       {/* Filter chips — big enough to hit with a thumb. */}
       <div className="mb-4 flex flex-wrap gap-2">

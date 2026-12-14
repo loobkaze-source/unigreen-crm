@@ -5,6 +5,7 @@ import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { Check, KeyRound, ShieldCheck, Smile } from "lucide-react";
 import { PageHeader } from "@/components/app/page-header";
+import { PushToggle } from "@/components/app/push-toggle";
 import { Avatar } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -70,6 +71,8 @@ export function AccountView({
   return (
     <div className="max-w-2xl space-y-8">
       <PageHeader title="บัญชีของฉัน" subtitle="ข้อมูลผู้ใช้และรหัสผ่าน" />
+
+      <PushToggle />
 
       {/* Profile card */}
       <div className="flex items-center gap-4 rounded-lg border border-border bg-card p-5 shadow-sm">

@@ -8,6 +8,7 @@ import { isOwnStoragePath } from "@/lib/storage-path";
 import { bangkokInputToIso } from "@/lib/format";
 import { SERVICE_BOARDS } from "@/lib/departments";
 import { DEFAULT_WO_TYPE } from "./constants";
+import { loadJobSnapshot, notifyJob, type JobNoticeKind } from "@/lib/push";
 import type {
   WorkOrderPriority,
   WorkOrderStatus,
@@ -123,7 +124,7 @@ export async function saveWorkOrder(input: WorkOrderInput): Promise<ActionResult
     // must not restamp its history (or re-trigger the asset restore).
     const { data: existing, error: exErr } = await supabase
       .from("work_orders")
-      .select("status, technician_id")
+      .select("status, technician_id, scheduled_start")
       .eq("id", input.id)
       .eq("org_id", org.id)
       .maybeSingle();
@@ -155,6 +156,14 @@ export async function saveWorkOrder(input: WorkOrderInput): Promise<ActionResult
       const rErr = await restoreAssetsOnComplete(supabase, org.id, input.id);
       if (rErr) return fail("บันทึกงานแล้ว แต่ปรับสถานะเครื่องไม่สำเร็จ: " + rErr);
     }
+    const notices = editNotices(existing, {
+      status: payload.status as WorkOrderStatus,
+      technician_id: payload.technician_id as string | null,
+      scheduled_start: startIso,
+    });
+    if (notices.length) {
+      await notifyJob(org.id, notices, await loadJobSnapshot(org.id, input.id), userId);
+    }
     revalidatePath(`/work-orders/${input.id}`, "layout");
     revalidatePath("/my-jobs");
   } else {
@@ -169,6 +178,14 @@ export async function saveWorkOrder(input: WorkOrderInput): Promise<ActionResult
     if (error) return fail(error.message);
     const aErr = await syncAssets(supabase, org.id, data.id, assetIds);
     if (aErr) return fail(aErr);
+    if (payload.technician_id && !CLOSED.includes(payload.status as WorkOrderStatus)) {
+      await notifyJob(
+        org.id,
+        [{ kind: "assigned", technicianId: payload.technician_id as string }],
+        await loadJobSnapshot(org.id, data.id),
+        userId
+      );
+    }
     // A job raised for a round of a contract is that round's evidence, so the
     // round points at it from the moment it exists.
     if (input.visit_id) {
@@ -192,6 +209,48 @@ export async function saveWorkOrder(input: WorkOrderInput): Promise<ActionResult
   revalidatePath("/work-orders");
   revalidatePath("/service-board");
   return ok(input.id);
+}
+
+const CLOSED: WorkOrderStatus[] = ["completed", "cancelled"];
+
+type JobState = {
+  status: WorkOrderStatus | string;
+  technician_id: string | null;
+  scheduled_start: string | null;
+};
+
+/** Same instant, whatever the spelling ("+00:00" from Postgres, "Z" from us). */
+const sameTime = (a: string | null, b: string | null) =>
+  (a ? new Date(a).getTime() : null) === (b ? new Date(b).getTime() : null);
+
+/**
+ * What the technicians on a job are told when the job form saves it. One
+ * notice each: given a job at a new time, the new technician hears only that
+ * the job is theirs (with its time). Saving a job as completed tells nobody.
+ */
+function editNotices(
+  before: JobState,
+  after: JobState
+): { kind: JobNoticeKind; technicianId: string | null }[] {
+  const was = before.technician_id ?? null;
+  const now = after.technician_id ?? null;
+  const wasOpen = !CLOSED.includes(before.status as WorkOrderStatus);
+  if (after.status === "completed") return [];
+  if (after.status === "cancelled") {
+    if (!wasOpen) return [];
+    return [...new Set([was, now])].filter(Boolean).map((t) => ({ kind: "cancelled", technicianId: t }));
+  }
+  const out: { kind: JobNoticeKind; technicianId: string | null }[] = [];
+  if (was !== now) {
+    if (was && wasOpen) out.push({ kind: "removed", technicianId: was });
+    if (now) out.push({ kind: "assigned", technicianId: now });
+  } else if (now && !wasOpen) {
+    // A cancelled job brought back is news to its technician.
+    out.push({ kind: "assigned", technicianId: now });
+  } else if (now && !sameTime(before.scheduled_start, after.scheduled_start)) {
+    out.push({ kind: "rescheduled", technicianId: now });
+  }
+  return out;
 }
 
 /**
@@ -328,6 +387,14 @@ export async function updateWorkOrderStatus(
    * A job being back-entered as already finished goes in through the edit form,
    * which does not come through here.
    */
+  // Read before the change: only a job that was open can be called off.
+  const { data: before } = await supabase
+    .from("work_orders")
+    .select("status, technician_id")
+    .eq("id", id)
+    .eq("org_id", org.id)
+    .maybeSingle();
+
   if (status === "completed") {
     const { data: wo } = await supabase
       .from("work_orders")
@@ -353,6 +420,18 @@ export async function updateWorkOrderStatus(
     const rErr = await restoreAssetsOnComplete(supabase, org.id, id);
     if (rErr) return fail("ปิดงานแล้ว แต่ปรับสถานะเครื่องไม่สำเร็จ: " + rErr);
   }
+  if (
+    status === "cancelled" &&
+    before?.technician_id &&
+    !CLOSED.includes(before.status as WorkOrderStatus)
+  ) {
+    await notifyJob(
+      org.id,
+      [{ kind: "cancelled", technicianId: before.technician_id as string }],
+      await loadJobSnapshot(org.id, id),
+      ctx.userId
+    );
+  }
   // A contract's progress is read from its rounds' jobs, so a page showing it
   // has to be told when one of those jobs moves.
   revalidatePath("/service-contracts");
@@ -366,12 +445,32 @@ export async function updateWorkOrderStatus(
 export async function deleteWorkOrder(id: string): Promise<ActionResult> {
   const ctx = await getSessionContext();
   if (!ctx.isAdmin && isTechnicianOnly(ctx.appRoles)) return fail(NO_EDIT);
+  // Read what the technician will be told before the job is gone. A deleted
+  // job that was still open is, for them, a cancelled one.
+  const { data: before } = await ctx.supabase
+    .from("work_orders")
+    .select("status, technician_id")
+    .eq("id", id)
+    .eq("org_id", ctx.org.id)
+    .maybeSingle();
+  const tell =
+    before?.technician_id && !CLOSED.includes(before.status as WorkOrderStatus)
+      ? await loadJobSnapshot(ctx.org.id, id)
+      : null;
   const { error } = await ctx.supabase
     .from("work_orders")
     .delete()
     .eq("id", id)
     .eq("org_id", ctx.org.id);
   if (error) return fail(error.message);
+  if (tell) {
+    await notifyJob(
+      ctx.org.id,
+      [{ kind: "deleted", technicianId: before?.technician_id as string }],
+      tell,
+      ctx.userId
+    );
+  }
   revalidatePath("/work-orders");
   revalidatePath("/my-jobs");
   revalidatePath("/service-board");

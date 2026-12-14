@@ -1,0 +1,219 @@
+import webpush, { type PushSubscription as WebPushSubscription } from "web-push";
+import { createAdminClient } from "@/lib/supabase/admin";
+import { fmtDateTime } from "@/lib/format";
+
+/**
+ * Web Push to technicians' phones. Server-only: it signs with the VAPID
+ * private key and reads subscriptions with the service-role client, because a
+ * subscription row is visible to its own user only (migration 0066).
+ *
+ * Nothing here throws. A notification is a courtesy on top of a save that has
+ * already happened, so a push service being slow or a key being missing must
+ * never turn a saved job into an error on the dispatcher's screen. Failures
+ * are logged and dropped.
+ */
+
+export const VAPID_PUBLIC_KEY = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY ?? "";
+
+/** What the service worker shows. `url` is where a tap on it goes. */
+export type PushMessage = {
+  title: string;
+  body: string;
+  url: string;
+  /** Same tag replaces the earlier notification instead of stacking. */
+  tag?: string;
+};
+
+let configured: boolean | null = null;
+
+function configure(): boolean {
+  if (configured !== null) return configured;
+  const priv = process.env.VAPID_PRIVATE_KEY ?? "";
+  if (!VAPID_PUBLIC_KEY || !priv) {
+    console.warn("push: VAPID keys are not set; notifications are off");
+    return (configured = false);
+  }
+  // Apple and Google want a way to reach whoever sends; the site's own
+  // address does that without putting anyone's email in their logs.
+  const subject =
+    process.env.VAPID_SUBJECT || process.env.URL || "https://unicloudcrm.netlify.app";
+  try {
+    webpush.setVapidDetails(subject, VAPID_PUBLIC_KEY, priv);
+    return (configured = true);
+  } catch (e) {
+    console.error("push: bad VAPID details", e);
+    return (configured = false);
+  }
+}
+
+export function isPushConfigured(): boolean {
+  return configure();
+}
+
+type SubRow = { id: string; endpoint: string; p256dh: string; auth: string };
+
+/** Sends one message to every browser the given users have subscribed. */
+export async function pushToUsers(userIds: string[], msg: PushMessage): Promise<number> {
+  const ids = [...new Set(userIds.filter(Boolean))];
+  if (!ids.length || !configure()) return 0;
+  try {
+    const admin = createAdminClient();
+    const { data, error } = await admin
+      .from("push_subscriptions")
+      .select("id, endpoint, p256dh, auth")
+      .in("user_id", ids);
+    if (error) throw error;
+    const subs = (data ?? []) as SubRow[];
+    if (!subs.length) return 0;
+
+    const payload = JSON.stringify(msg);
+    const results = await Promise.allSettled(
+      subs.map((s) =>
+        webpush.sendNotification(
+          { endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } } as WebPushSubscription,
+          payload,
+          // Kept for a day if the phone is off; a job notice older than that
+          // is stale. The timeout keeps a dead push service from holding up
+          // the save that triggered it.
+          { TTL: 60 * 60 * 24, urgency: "high", timeout: 5000 }
+        )
+      )
+    );
+
+    // 404/410: the browser dropped the subscription (app removed, permission
+    // revoked). Forget it so it isn't tried again on every save.
+    const gone: string[] = [];
+    let sent = 0;
+    results.forEach((r, i) => {
+      if (r.status === "fulfilled") sent++;
+      else {
+        const code = (r.reason as { statusCode?: number })?.statusCode;
+        if (code === 404 || code === 410) gone.push(subs[i].id);
+        else console.error("push: send failed", code ?? r.reason);
+      }
+    });
+    if (gone.length) await admin.from("push_subscriptions").delete().in("id", gone);
+    return sent;
+  } catch (e) {
+    console.error("push: could not send", e);
+    return 0;
+  }
+}
+
+/** The login behind each technician; a roster row with no account is skipped. */
+async function usersOfTechnicians(orgId: string, technicianIds: string[]): Promise<string[]> {
+  const ids = [...new Set(technicianIds.filter(Boolean))];
+  if (!ids.length) return [];
+  try {
+    const { data, error } = await createAdminClient()
+      .from("technicians")
+      .select("user_id")
+      .eq("org_id", orgId)
+      .in("id", ids);
+    if (error) throw error;
+    return (data ?? []).map((t) => t.user_id as string | null).filter((u): u is string => !!u);
+  } catch (e) {
+    console.error("push: could not look up technicians", e);
+    return [];
+  }
+}
+
+/** What a job notice needs to say, read before the job changes or goes. */
+export type JobSnapshot = {
+  id: string;
+  number: number | null;
+  report_no: string | null;
+  title: string;
+  scheduled_start: string | null;
+  site: string | null;
+};
+
+export async function loadJobSnapshot(orgId: string, id: string): Promise<JobSnapshot | null> {
+  if (!configure()) return null;
+  try {
+    const { data, error } = await createAdminClient()
+      .from("work_orders")
+      .select("id, number, report_no, title, scheduled_start, sites(name)")
+      .eq("org_id", orgId)
+      .eq("id", id)
+      .maybeSingle();
+    if (error) throw error;
+    if (!data) return null;
+    const site = data.sites as unknown as { name: string | null } | { name: string | null }[] | null;
+    return {
+      id: data.id as string,
+      number: data.number as number | null,
+      report_no: data.report_no as string | null,
+      title: data.title as string,
+      scheduled_start: data.scheduled_start as string | null,
+      site: (Array.isArray(site) ? site[0]?.name : site?.name) ?? null,
+    };
+  } catch (e) {
+    console.error("push: could not read the job", e);
+    return null;
+  }
+}
+
+/**
+ * assigned     the job is now theirs
+ * rescheduled  their job's appointment moved
+ * cancelled    their job was called off
+ * removed      their job went to someone else
+ * deleted      their job was deleted outright (it has no page to open)
+ */
+export type JobNoticeKind = "assigned" | "rescheduled" | "cancelled" | "removed" | "deleted";
+
+const code = (j: JobSnapshot) =>
+  j.report_no?.trim() || (j.number == null ? "ใบสั่งงาน" : `WO-${String(j.number).padStart(4, "0")}`);
+
+function jobMessage(kind: JobNoticeKind, j: JobSnapshot): PushMessage {
+  const when = j.scheduled_start ? `นัด ${fmtDateTime(j.scheduled_start)}` : "ยังไม่กำหนดวันนัด";
+  const what = [j.title, j.site].filter(Boolean).join(" · ");
+  const open = `/work-orders/${j.id}`;
+  const tag = `wo-${j.id}`;
+  switch (kind) {
+    case "assigned":
+      return { title: `งานใหม่ ${code(j)}`, body: `${what}\n${when}`, url: open, tag };
+    case "rescheduled":
+      return {
+        title: `เลื่อนนัด ${code(j)}`,
+        body: `${what}\n${j.scheduled_start ? `นัดใหม่ ${fmtDateTime(j.scheduled_start)}` : "ยกเลิกวันนัดเดิม ยังไม่กำหนดวันใหม่"}`,
+        url: open,
+        tag,
+      };
+    case "cancelled":
+      return { title: `ยกเลิกงาน ${code(j)}`, body: `${what}\nงานนี้ถูกยกเลิกแล้ว`, url: open, tag };
+    case "removed":
+      return {
+        title: `งานถูกย้าย ${code(j)}`,
+        body: `${what}\nงานนี้ย้ายไปให้ช่างคนอื่นแล้ว`,
+        url: "/my-jobs",
+        tag,
+      };
+    case "deleted":
+      return { title: `ยกเลิกงาน ${code(j)}`, body: `${what}\nงานนี้ถูกลบออกแล้ว`, url: "/my-jobs", tag };
+  }
+}
+
+/**
+ * Tells the technicians named about a job. The acting user is left out: a
+ * technician who cancels their own job does not need their phone to tell them.
+ */
+export async function notifyJob(
+  orgId: string,
+  notices: { kind: JobNoticeKind; technicianId: string | null | undefined }[],
+  job: JobSnapshot | null,
+  actorUserId: string
+): Promise<void> {
+  if (!job || !notices.length || !configure()) return;
+  await Promise.allSettled(
+    notices
+      .filter((n) => n.technicianId)
+      .map(async (n) => {
+        const users = (await usersOfTechnicians(orgId, [n.technicianId as string])).filter(
+          (u) => u !== actorUserId
+        );
+        if (users.length) await pushToUsers(users, jobMessage(n.kind, job));
+      })
+  );
+}

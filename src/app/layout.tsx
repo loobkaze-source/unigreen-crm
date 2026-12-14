@@ -23,6 +23,10 @@ export const viewport: Viewport = {
 export const metadata: Metadata = {
   title: "Unicloud CRM",
   description: "ระบบ CRM สำหรับทีมขายและบริการ Unicloud",
+  // Added to an iPhone's home screen it opens full-screen, which is also what
+  // lets iOS deliver push notifications to it (see app/manifest.ts).
+  appleWebApp: { capable: true, title: "Unicloud", statusBarStyle: "default" },
+  icons: { apple: "/apple-touch-icon.png" },
 };
 
 export default function RootLayout({
