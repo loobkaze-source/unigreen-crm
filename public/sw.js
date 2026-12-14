@@ -23,7 +23,9 @@ self.addEventListener("push", (event) => {
       tag: data.tag,
       // A second notice about the same job replaces the first, and still buzzes.
       renotify: Boolean(data.tag),
-      vibrate: [200, 100, 200],
+      // ด่วน: stays until the technician deals with it, and buzzes longer.
+      requireInteraction: Boolean(data.urgent),
+      vibrate: data.urgent ? [400, 150, 400, 150, 400] : [200, 100, 200],
       data: { url: data.url || "/my-jobs" },
     })
   );

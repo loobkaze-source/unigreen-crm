@@ -22,6 +22,8 @@ export type PushMessage = {
   url: string;
   /** Same tag replaces the earlier notification instead of stacking. */
   tag?: string;
+  /** Stays on screen until dismissed, with a longer buzz (public/sw.js). */
+  urgent?: boolean;
 };
 
 let configured: boolean | null = null;
@@ -129,6 +131,8 @@ export type JobSnapshot = {
   site: string | null;
   /** The lead technician, named in what a helper is told. */
   lead: string | null;
+  /** The job is marked ด่วน, and its notices say so. */
+  urgent: boolean;
 };
 
 type Named = { name: string | null; nickname: string | null };
@@ -139,7 +143,7 @@ export async function loadJobSnapshot(orgId: string, id: string): Promise<JobSna
   try {
     const { data, error } = await createAdminClient()
       .from("work_orders")
-      .select("id, number, report_no, title, scheduled_start, sites(name), technicians(name, nickname)")
+      .select("id, number, report_no, title, priority, scheduled_start, sites(name), technicians(name, nickname)")
       .eq("org_id", orgId)
       .eq("id", id)
       .maybeSingle();
@@ -155,6 +159,7 @@ export async function loadJobSnapshot(orgId: string, id: string): Promise<JobSna
       scheduled_start: data.scheduled_start as string | null,
       site: site?.name ?? null,
       lead: lead ? lead.nickname || lead.name : null,
+      urgent: data.priority === "urgent",
     };
   } catch (e) {
     console.error("push: could not read the job", e);
@@ -190,25 +195,33 @@ const code = (j: JobSnapshot) =>
   j.report_no?.trim() || (j.number == null ? "ใบสั่งงาน" : `WO-${String(j.number).padStart(4, "0")}`);
 
 function jobMessage(kind: JobNoticeKind, j: JobSnapshot, helper: boolean): PushMessage {
-  const when = j.scheduled_start ? `นัด ${fmtDateTime(j.scheduled_start)}` : "ยังไม่กำหนดวันนัด";
+  const when = j.scheduled_start
+    ? `เข้าเวลา ${fmtDateTime(j.scheduled_start)}`
+    : "ยังไม่กำหนดเวลาเข้า";
   const what = [j.title, j.site].filter(Boolean).join(" · ");
   const lead = helper && j.lead ? `\nหัวหน้างาน ${j.lead}` : "";
   const url = helper ? "/my-jobs" : `/work-orders/${j.id}`;
   const tag = `wo-${j.id}`;
+  // A job marked ด่วน says so up front when it lands or moves. That it is off
+  // or gone is not urgent news, so those notices stay as they are.
+  const hot = j.urgent ? "ด่วน! " : "";
+  const urgent = j.urgent || undefined;
   switch (kind) {
     case "assigned":
       return {
-        title: helper ? `งานใหม่ (ผู้ช่วย) ${code(j)}` : `งานใหม่ ${code(j)}`,
+        title: `${hot}ใหม่${helper ? " (ผู้ช่วย)" : ""} ${code(j)}`,
         body: `${what}\n${when}${lead}`,
         url,
         tag,
+        urgent,
       };
     case "rescheduled":
       return {
-        title: `เลื่อนนัด ${code(j)}`,
+        title: `${hot}เลื่อนนัด ${code(j)}`,
         body: `${what}\n${j.scheduled_start ? `นัดใหม่ ${fmtDateTime(j.scheduled_start)}` : "ยกเลิกวันนัดเดิม ยังไม่กำหนดวันใหม่"}${lead}`,
         url,
         tag,
+        urgent,
       };
     case "cancelled":
       return { title: `ยกเลิกงาน ${code(j)}`, body: `${what}\nงานนี้ถูกยกเลิกแล้ว${lead}`, url, tag };
