@@ -1,7 +1,9 @@
 "use client";
 
 import { useEffect, useMemo, useState, useTransition } from "react";
-import type { WorkOrder } from "@/lib/database.types";
+import type { SlaPriority, WorkOrder } from "@/lib/database.types";
+import { woPriorityForSla } from "@/lib/sla";
+import { useNow } from "@/lib/use-now";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -75,6 +77,11 @@ export type CaseOption = {
   asset_ids: string[];
   /** The case's job type, when it is one of WO_TYPES. */
   type: string | null;
+  /** The case's SLA, which sets where a new job's priority starts. */
+  sla_priority: SlaPriority | null;
+  sla_due_at: string | null;
+  /** When its SLA clock stopped (slaStop), or null while it runs. */
+  sla_stopped_at: string | null;
 };
 export type SiteOption = {
   id: string;
@@ -148,6 +155,9 @@ function withCase(
     // The case was opened knowing which system it is about; the job is on
     // the same one.
     type: c.type || f.type,
+    // How urgent the job is follows from the case's SLA and the time left on
+    // it; a case with none leaves the priority as it was.
+    priority: woPriorityForSla(c, c.sla_stopped_at, Date.now())?.priority ?? f.priority,
   };
 }
 
@@ -239,6 +249,12 @@ export function WorkOrderModal({
     open && (editing?.contract_id || initialVisit) ? "contract" : "case";
 
   const [form, setForm] = useState(() => (open ? buildForm() : blank));
+  const now = useNow();
+  // What the chosen case's SLA suggests for the priority, shown under it.
+  const slaHint = useMemo(() => {
+    const c = form.case_id ? cases.find((x) => x.id === form.case_id) : null;
+    return c && now !== null ? woPriorityForSla(c, c.sla_stopped_at, now) : null;
+  }, [cases, form.case_id, now]);
   const [source, setSource] = useState<"case" | "contract">(sourceFor);
   const [error, setError] = useState<string | null>(null);
   const [assetQuery, setAssetQuery] = useState("");
@@ -584,6 +600,12 @@ export function WorkOrderModal({
                 </option>
               ))}
             </Select>
+            {slaHint ? (
+              <p className="mt-1 text-xs text-muted-foreground">
+                {slaHint.reason} · แนะนำ “
+                {WO_PRIORITIES.find((p) => p.value === slaHint.priority)?.label}”
+              </p>
+            ) : null}
           </div>
         </div>
 

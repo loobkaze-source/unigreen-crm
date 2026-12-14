@@ -1,4 +1,4 @@
-import type { SlaPriority } from "@/lib/database.types";
+import type { SlaPriority, WorkOrderPriority } from "@/lib/database.types";
 import { bangkokDay } from "@/lib/format";
 
 type Tone = "default" | "primary" | "success" | "warning" | "danger" | "info" | "muted";
@@ -243,4 +243,48 @@ export function slaStop(
   jobs: SlaJob[] | null | undefined
 ): string | null {
   return slaCountsToFix(priority) ? lastFix(jobs) : firstStart(jobs);
+}
+
+/**
+ * The priority a work order raised on an SLA case starts at, and why.
+ *
+ * While the case's clock runs, time left decides first: with a quarter of the
+ * level's time or under 4 hours to go (or past due), the job is ด่วน whatever
+ * the level, because that is when a dispatcher has to drop something else for
+ * it. Otherwise the level does: the levels the documents mark most severe are
+ * ด่วน, the next สูง, and so on down. A stopped clock (the SLA is met or
+ * missed already) leaves only the level.
+ *
+ * A starting value only: the dispatcher can change it, and editing an existing
+ * job never applies it.
+ */
+export function woPriorityForSla(
+  c: { sla_priority: SlaPriority | null; sla_due_at: string | null },
+  stoppedAt: string | null,
+  now: number
+): { priority: WorkOrderPriority; reason: string } | null {
+  const meta = slaMeta(c.sla_priority);
+  if (!meta) return null;
+  const due = c.sla_due_at ? Date.parse(c.sla_due_at) : NaN;
+  if (!stoppedAt && !Number.isNaN(due)) {
+    const left = due - now;
+    const window =
+      meta.due === "sbd" ? 8 : typeof meta.due === "number" ? meta.due : meta.due.metro;
+    if (left <= Math.max(4, window / 4) * HOUR) {
+      return {
+        priority: "urgent",
+        reason:
+          left < 0
+            ? `SLA ${meta.short} เลยกำหนด ${fmtSpan(-left)}`
+            : `SLA ${meta.short} เหลือ ${fmtSpan(left)}`,
+      };
+    }
+  }
+  const byTone: Record<string, WorkOrderPriority> = {
+    danger: "urgent",
+    warning: "high",
+    info: "normal",
+    muted: "low",
+  };
+  return { priority: byTone[meta.tone] ?? "normal", reason: `SLA ${meta.short}` };
 }
