@@ -1,5 +1,7 @@
+import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { AppShell } from "@/components/app/app-shell";
+import { SIDEBAR_COOKIE } from "@/lib/sidebar-state";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
 import { getSessionContext } from "@/lib/data";
 import { displayUsername } from "@/lib/username";
@@ -17,6 +19,8 @@ export default async function AppLayout({
   // Force a password change before any app page is reachable.
   if (mustChangePassword) redirect("/set-password");
 
+  const sidebarCollapsed = (await cookies()).get(SIDEBAR_COOKIE)?.value === "1";
+
   return (
     <AppShell
       user={{
@@ -27,6 +31,7 @@ export default async function AppLayout({
       orgName={org.name}
       appRoles={appRoles}
       isAdmin={isAdmin}
+      initialCollapsed={sidebarCollapsed}
     >
       {children}
     </AppShell>

@@ -21,6 +21,8 @@ import {
   MapPin,
   Menu,
   Package,
+  PanelLeftClose,
+  PanelLeftOpen,
   Repeat,
   Settings,
   ShieldCheck,
@@ -37,6 +39,7 @@ import { OpenRecordsInTabs } from "@/components/app/open-records-in-tabs";
 import { LoadingScreen } from "@/components/ui/spinner";
 import { TECH_ROUTES, TECH_HOME, isTechnicianAllowed, routeMatches } from "@/lib/nav-access";
 import { canUseDeals, isTechnicianOnly } from "@/lib/roles";
+import { saveSidebarCollapsed } from "@/lib/sidebar-state";
 
 const NAV = [
   { href: "/my-jobs", label: "งานของฉัน", icon: ClipboardCheck },
@@ -77,15 +80,20 @@ export function AppShell({
   orgName,
   appRoles = [],
   isAdmin = false,
+  initialCollapsed = false,
   children,
 }: {
   user: { name: string; email: string; avatarUrl: string | null };
   orgName: string;
   appRoles?: string[];
   isAdmin?: boolean;
+  initialCollapsed?: boolean;
   children: React.ReactNode;
 }) {
   const [open, setOpen] = useState(false);
+  // Desktop only: fold the sidebar to an icon rail. Every class it drives is
+  // lg:-prefixed, so the phone/tablet drawer always shows full labels.
+  const [collapsed, setCollapsed] = useState(initialCollapsed);
   const pathname = usePathname();
   const router = useRouter();
 
@@ -116,6 +124,8 @@ export function AppShell({
   const tabBar = tabCandidates.length > 1 ? tabCandidates : [];
 
   const inSettings = pathname.startsWith("/users") || pathname.startsWith("/settings");
+  // Any settings page, audit log included — lights the folded settings icon.
+  const inSettingsGroup = SETTINGS_NAV.some((i) => routeMatches(pathname, i.href));
   const [settingsOpen, setSettingsOpen] = useState(inSettings);
   const inTechnicians = routeMatches(pathname, TECHNICIANS_HREF);
   const [techniciansOpen, setTechniciansOpen] = useState(inTechnicians);
@@ -134,12 +144,39 @@ export function AppShell({
 
   const blocked = isTechnician && !isTechnicianAllowed(pathname);
 
+  function toggleCollapsed() {
+    const next = !collapsed;
+    setCollapsed(next);
+    saveSidebarCollapsed(next);
+  }
+
+  // A group (กองช่าง, ตั้งค่า) can't unfold inside the rail, so a click there
+  // widens the sidebar and opens the group. On a phone the cookie may still say
+  // "collapsed" from the desktop, hence the width check.
+  function openGroup(toggle: () => void, setGroupOpen: (v: boolean) => void) {
+    if (collapsed && window.matchMedia("(min-width: 1024px)").matches) {
+      toggleCollapsed();
+      setGroupOpen(true);
+    } else {
+      toggle();
+    }
+  }
+
+  // Shared bits for every row in the rail: centre the icon, hide the text.
+  const rowRail = collapsed && "lg:justify-center lg:px-0";
+  const hideInRail = collapsed && "lg:hidden";
+
   useEffect(() => {
     if (blocked) router.replace(TECH_HOME);
   }, [blocked, router]);
 
   return (
-    <div className="min-h-screen lg:grid lg:grid-cols-[256px_1fr] print:block">
+    <div
+      className={cn(
+        "min-h-screen lg:grid lg:transition-[grid-template-columns] print:block",
+        collapsed ? "lg:grid-cols-[64px_1fr]" : "lg:grid-cols-[256px_1fr]"
+      )}
+    >
       {/* Mobile backdrop */}
       {open ? (
         <div
@@ -151,13 +188,19 @@ export function AppShell({
       {/* Sidebar */}
       <aside
         className={cn(
-          "fixed inset-y-0 left-0 z-40 flex w-64 flex-col bg-sidebar text-sidebar-foreground transition-transform print:hidden",
+          "fixed inset-y-0 left-0 z-40 flex w-64 flex-col bg-sidebar text-sidebar-foreground transition-[transform,width] print:hidden",
           "lg:sticky lg:top-0 lg:h-screen lg:translate-x-0",
+          collapsed && "lg:w-16",
           open ? "translate-x-0" : "-translate-x-full"
         )}
       >
-        <div className="flex h-16 items-center justify-between px-5">
-          <Link href="/dashboard" className="flex items-center">
+        <div
+          className={cn(
+            "flex h-16 items-center justify-between px-5",
+            collapsed && "lg:justify-center lg:px-0"
+          )}
+        >
+          <Link href="/dashboard" className={cn("flex items-center", hideInRail)}>
             <Image
               src="/brand/logo-dark.png"
               alt="Unicloud"
@@ -173,39 +216,67 @@ export function AppShell({
           >
             <X className="h-5 w-5" />
           </button>
+          <button
+            className="hidden rounded-md p-1.5 text-slate-400 hover:bg-sidebar-accent hover:text-white lg:inline-flex"
+            onClick={toggleCollapsed}
+            aria-label={collapsed ? "ขยายเมนู" : "ย่อเมนู"}
+            title={collapsed ? "ขยายเมนู" : "ย่อเมนู"}
+          >
+            {collapsed ? (
+              <PanelLeftOpen className="h-5 w-5" />
+            ) : (
+              <PanelLeftClose className="h-5 w-5" />
+            )}
+          </button>
         </div>
 
-        <div className="px-3 pb-2">
+        <div className={cn("px-3 pb-2", hideInRail)}>
           <div className="rounded-lg bg-sidebar-accent px-3 py-2 text-xs text-slate-400">
             พื้นที่ทำงาน
             <div className="truncate text-sm font-medium text-white">{orgName}</div>
           </div>
         </div>
 
-        <nav className="min-h-0 flex-1 space-y-1 overflow-y-auto px-3 py-2">
+        <nav
+          className={cn(
+            "min-h-0 flex-1 space-y-1 overflow-y-auto px-3 py-2",
+            collapsed && "lg:px-2"
+          )}
+        >
           {visibleNav.map((item) => {
             if (item.href === TECHNICIANS_HREF) {
               return (
                 <div key={item.href}>
                   <button
-                    onClick={() => setTechniciansOpen((o) => !o)}
+                    onClick={() =>
+                      openGroup(() => setTechniciansOpen((o) => !o), setTechniciansOpen)
+                    }
                     aria-expanded={techniciansOpen}
+                    title={collapsed ? item.label : undefined}
                     className={cn(
                       "flex w-full items-center gap-3 rounded-md px-3 py-2 text-sm font-medium transition-colors hover:bg-sidebar-accent hover:text-white",
-                      inTechnicians ? "text-white" : "text-slate-300"
+                      inTechnicians ? "text-white" : "text-slate-300",
+                      rowRail,
+                      collapsed && inTechnicians && "lg:bg-primary"
                     )}
                   >
-                    <item.icon className="h-4.5 w-4.5" />
-                    {item.label}
+                    <item.icon className="h-4.5 w-4.5 shrink-0" />
+                    <span className={cn("truncate", hideInRail)}>{item.label}</span>
                     <ChevronDown
                       className={cn(
                         "ml-auto h-4 w-4 transition-transform",
-                        techniciansOpen && "rotate-180"
+                        techniciansOpen && "rotate-180",
+                        hideInRail
                       )}
                     />
                   </button>
                   {techniciansOpen ? (
-                    <div className="mt-1 space-y-1 border-l border-white/10 pl-3">
+                    <div
+                      className={cn(
+                        "mt-1 space-y-1 border-l border-white/10 pl-3",
+                        hideInRail
+                      )}
+                    >
                       {TECHNICIANS_NAV.map((sub) => {
                         const active = sub.exact
                           ? pathname === sub.href
@@ -238,15 +309,17 @@ export function AppShell({
                 key={item.href}
                 href={item.href}
                 onClick={() => setOpen(false)}
+                title={collapsed ? item.label : undefined}
                 className={cn(
                   "flex items-center gap-3 rounded-md px-3 py-2 text-sm font-medium transition-colors",
                   active
                     ? "bg-primary text-white"
-                    : "text-slate-300 hover:bg-sidebar-accent hover:text-white"
+                    : "text-slate-300 hover:bg-sidebar-accent hover:text-white",
+                  rowRail
                 )}
               >
-                <item.icon className="h-4.5 w-4.5" />
-                {item.label}
+                <item.icon className="h-4.5 w-4.5 shrink-0" />
+                <span className={cn("truncate", hideInRail)}>{item.label}</span>
               </Link>
             );
           })}
@@ -254,20 +327,29 @@ export function AppShell({
           {isAdmin ? (
             <div className="pt-1">
               <button
-                onClick={() => setSettingsOpen((o) => !o)}
-                className="flex w-full items-center gap-3 rounded-md px-3 py-2 text-sm font-medium text-slate-300 transition-colors hover:bg-sidebar-accent hover:text-white"
+                onClick={() => openGroup(() => setSettingsOpen((o) => !o), setSettingsOpen)}
+                aria-expanded={settingsOpen}
+                title={collapsed ? "ตั้งค่า" : undefined}
+                className={cn(
+                  "flex w-full items-center gap-3 rounded-md px-3 py-2 text-sm font-medium text-slate-300 transition-colors hover:bg-sidebar-accent hover:text-white",
+                  rowRail,
+                  collapsed && inSettingsGroup && "lg:bg-primary lg:text-white"
+                )}
               >
-                <Settings className="h-4.5 w-4.5" />
-                ตั้งค่า
+                <Settings className="h-4.5 w-4.5 shrink-0" />
+                <span className={cn("truncate", hideInRail)}>ตั้งค่า</span>
                 <ChevronDown
                   className={cn(
                     "ml-auto h-4 w-4 transition-transform",
-                    settingsOpen && "rotate-180"
+                    settingsOpen && "rotate-180",
+                    hideInRail
                   )}
                 />
               </button>
               {settingsOpen ? (
-                <div className="mt-1 space-y-1 border-l border-white/10 pl-3">
+                <div
+                  className={cn("mt-1 space-y-1 border-l border-white/10 pl-3", hideInRail)}
+                >
                   {SETTINGS_NAV.map((item) => {
                     const active = routeMatches(pathname, item.href);
                     return (
@@ -293,12 +375,20 @@ export function AppShell({
           ) : null}
         </nav>
 
-        <div className="border-t border-white/10 p-3">
-          <div className="flex items-center gap-2 px-2 py-1.5">
+        <div className={cn("border-t border-white/10 p-3", collapsed && "lg:px-2")}>
+          <div
+            className={cn(
+              "flex items-center gap-2 px-2 py-1.5",
+              collapsed && "lg:flex-col lg:px-0"
+            )}
+          >
             <Link
               href="/account"
               onClick={() => setOpen(false)}
-              className="flex min-w-0 flex-1 items-center gap-3 rounded-md p-1 hover:bg-sidebar-accent"
+              className={cn(
+                "flex min-w-0 flex-1 items-center gap-3 rounded-md p-1 hover:bg-sidebar-accent",
+                collapsed && "lg:flex-none"
+              )}
               title="บัญชีของฉัน"
             >
               {user.avatarUrl ? (
@@ -314,7 +404,7 @@ export function AppShell({
                   {initials(user.name)}
                 </span>
               )}
-              <div className="min-w-0 flex-1">
+              <div className={cn("min-w-0 flex-1", hideInRail)}>
                 <div className="truncate text-sm font-medium text-white">
                   {user.name}
                 </div>
@@ -325,7 +415,10 @@ export function AppShell({
             <Link
               href="/account"
               onClick={() => setOpen(false)}
-              className="rounded-md p-1.5 text-slate-400 hover:bg-sidebar-accent hover:text-white"
+              className={cn(
+                "rounded-md p-1.5 text-slate-400 hover:bg-sidebar-accent hover:text-white",
+                hideInRail
+              )}
               title="ตั้งค่าบัญชี"
               aria-label="ตั้งค่าบัญชี"
             >
