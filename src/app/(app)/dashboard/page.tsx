@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { isPast } from "date-fns";
 import {
   ArrowUpRight,
@@ -17,7 +18,15 @@ import { departmentLabel } from "@/lib/departments";
 import { canUseDeals } from "@/lib/roles";
 import { requireFullAccess } from "@/lib/page-access";
 
+/**
+ * Hidden for now: the menu no longer lists it, and anyone sent here (after
+ * signing in, from "/", from a page they may not open) lands on the Service
+ * Board instead. Set it to false to bring the dashboard back.
+ */
+const DASHBOARD_HIDDEN = true;
+
 export default async function DashboardPage() {
+  if (DASHBOARD_HIDDEN) redirect("/service-board");
   const { supabase, org, profile, email, isAdmin, appRoles } = await requireFullAccess();
   // Pipeline figures and links to the deals board are for Sales only.
   const showPipeline = canUseDeals(isAdmin, appRoles);

@@ -14,7 +14,6 @@ import {
   HardHat,
   Handshake,
   History,
-  LayoutDashboard,
   LifeBuoy,
   ListChecks,
   LogOut,
@@ -43,7 +42,7 @@ import { saveSidebarCollapsed } from "@/lib/sidebar-state";
 
 const NAV = [
   { href: "/my-jobs", label: "งานของฉัน", icon: ClipboardCheck },
-  { href: "/dashboard", label: "แดชบอร์ด", icon: LayoutDashboard },
+  // แดชบอร์ด is hidden for now; /dashboard sends people to the Service Board.
   { href: "/companies", label: "ลูกค้า", icon: Building2 },
   { href: "/contacts", label: "ผู้ติดต่อ", icon: Users },
   { href: "/deals", label: "ดีล", icon: Handshake },
@@ -200,7 +199,7 @@ export function AppShell({
             collapsed && "lg:justify-center lg:px-0"
           )}
         >
-          <Link href="/dashboard" className={cn("flex items-center", hideInRail)}>
+          <Link href="/" className={cn("flex items-center", hideInRail)}>
             <Image
               src="/brand/logo-dark.png"
               alt="Unicloud"
