@@ -44,9 +44,11 @@ import dynamic from "next/dynamic";
 import type { Option } from "./work-order-modal";
 import { deleteWorkOrder } from "./actions";
 import { SERVICE_BOARDS } from "@/lib/departments";
+import { useStoredChoice } from "@/lib/use-stored-choice";
 
 /** Filter value for jobs with no board — not a real board key. */
 const NO_BOARD = "__none__";
+const BOARD_CHOICES: readonly string[] = ["all", ...SERVICE_BOARDS.map((b) => b.value), NO_BOARD];
 
 // Loaded on demand — the 500-line modal stays out of the list page's chunk,
 // and its pickers' options are fetched when it opens (form-options.ts).
@@ -100,8 +102,13 @@ export function WorkOrdersView({
   }, [query, router, lastPushedQ]);
   const [statusFilter, setStatusFilter] = useState<WorkOrderStatus | "all">("all");
   // สังกัดงาน — the service board a job belongs to. NO_BOARD catches the few
-  // jobs filed before boards existed, so they can still be found.
-  const [boardFilter, setBoardFilter] = useState<string>("all");
+  // jobs filed before boards existed, so they can still be found. Remembered,
+  // like the cases page: each person mostly works one board.
+  const [boardFilter, setBoardFilter] = useStoredChoice<string>(
+    "work-orders.board",
+    BOARD_CHOICES,
+    "all"
+  );
   const [tab, setTab] = useState<"list" | "schedule">("list");
   // Opening straight into the form is the whole point of arriving with a case.
   const [open, setOpen] = useState(!!initialCaseId || !!initialVisit);
@@ -141,20 +148,6 @@ export function WorkOrdersView({
     [companyNames]
   );
 
-  const filtered = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    return workOrders.filter((w) => {
-      if (boardFilter !== "all" && (w.board_key ?? NO_BOARD) !== boardFilter) return false;
-      if (statusFilter !== "all" && w.status !== statusFilter) return false;
-      if (!q) return true;
-      return (
-        w.title.toLowerCase().includes(q) ||
-        woCode(w).toLowerCase().includes(q) ||
-        (w.site_address || "").toLowerCase().includes(q)
-      );
-    });
-  }, [workOrders, query, statusFilter, boardFilter]);
-
   // Counted over the loaded jobs before any other filter, so each chip says
   // how much work that board holds. "ไม่ระบุ" shows only when such jobs exist.
   const boardCounts = useMemo(() => {
@@ -165,6 +158,24 @@ export function WorkOrdersView({
     }
     return m;
   }, [workOrders]);
+  // A remembered "ไม่ระบุ" once no such job is left would filter to an empty
+  // list with its chip gone — fall back to everything then.
+  const board =
+    boardFilter === NO_BOARD && !boardCounts.get(NO_BOARD) ? "all" : boardFilter;
+
+  const filtered = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return workOrders.filter((w) => {
+      if (board !== "all" && (w.board_key ?? NO_BOARD) !== board) return false;
+      if (statusFilter !== "all" && w.status !== statusFilter) return false;
+      if (!q) return true;
+      return (
+        w.title.toLowerCase().includes(q) ||
+        woCode(w).toLowerCase().includes(q) ||
+        (w.site_address || "").toLowerCase().includes(q)
+      );
+    });
+  }, [workOrders, query, statusFilter, board]);
 
   const columns = useMemo<ColumnDef<WorkOrder>[]>(
     () => [
@@ -288,20 +299,20 @@ export function WorkOrdersView({
 
       <div className="mb-3 flex flex-wrap items-center gap-1">
         <span className="mr-1 text-xs font-medium text-muted-foreground">สังกัดงาน</span>
-        <Chip active={boardFilter === "all"} onClick={() => setBoardFilter("all")}>
+        <Chip active={board === "all"} onClick={() => setBoardFilter("all")}>
           ทั้งหมด ({workOrders.length})
         </Chip>
         {SERVICE_BOARDS.map((b) => (
           <Chip
             key={b.value}
-            active={boardFilter === b.value}
+            active={board === b.value}
             onClick={() => setBoardFilter(b.value)}
           >
             {b.label} ({boardCounts.get(b.value) ?? 0})
           </Chip>
         ))}
         {boardCounts.get(NO_BOARD) ? (
-          <Chip active={boardFilter === NO_BOARD} onClick={() => setBoardFilter(NO_BOARD)}>
+          <Chip active={board === NO_BOARD} onClick={() => setBoardFilter(NO_BOARD)}>
             ไม่ระบุ ({boardCounts.get(NO_BOARD)})
           </Chip>
         ) : null}

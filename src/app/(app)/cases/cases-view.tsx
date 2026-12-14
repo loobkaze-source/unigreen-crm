@@ -594,6 +594,15 @@ export function CasesView({
         ) : null}
       </PageHeader>
 
+      <div className="mb-3 flex flex-wrap items-center gap-1" title="จำค่าที่เลือกล่าสุด">
+        <span className="mr-1 text-xs font-medium text-muted-foreground">สังกัดงาน</span>
+        {BOARD_CHOICES.map((b) => (
+          <Chip key={b} active={boardFilter === b} onClick={() => setBoardFilter(b)}>
+            {b === "all" ? "ทั้งหมด" : b} ({boardCounts[b]})
+          </Chip>
+        ))}
+      </div>
+
       <div className="mb-4 flex flex-wrap items-center gap-2">
         <div className="relative max-w-xs flex-1">
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
@@ -605,14 +614,6 @@ export function CasesView({
           />
         </div>
         <DataTableFilterToggle table={table} />
-        <div className="flex flex-wrap items-center gap-1" title="Service Board (จำค่าที่เลือกล่าสุด)">
-          <span className="mr-1 text-xs text-muted-foreground">Service Board</span>
-          {BOARD_CHOICES.map((b) => (
-            <Chip key={b} active={boardFilter === b} onClick={() => setBoardFilter(b)}>
-              {b === "all" ? "ทุกบอร์ด" : b} ({boardCounts[b]})
-            </Chip>
-          ))}
-        </div>
         <div className="flex flex-wrap gap-1">
           <Chip active={statusFilter === "all"} onClick={() => setStatusFilter("all")}>
             ทั้งหมด ({counts.all})
