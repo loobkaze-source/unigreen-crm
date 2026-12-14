@@ -5,6 +5,7 @@ import { CasesView } from "./cases-view";
 import { searchedRecordNumber } from "@/lib/search";
 import { requireFullAccess } from "@/lib/page-access";
 import { CASE_DEPTS } from "./constants";
+import { firstStart } from "@/lib/sla";
 
 const CASES_PAGE_LIMIT = 200;
 
@@ -23,7 +24,9 @@ export default async function CasesPage({
     supabase
       .from("cases")
       .select(
-        "*, case_attachments(id, path, name, mime, created_at), case_assets(equipment_id, condition, equipment(name, serial_number))"
+        // work_orders: when each job started on site, which is when the
+        // case's SLA clock stops.
+        "*, case_attachments(id, path, name, mime, created_at), case_assets(equipment_id, condition, equipment(name, serial_number)), work_orders(started_at)"
       )
       .eq("org_id", org.id);
   const newest = <Q extends { order: (c: string, o: object) => Q }>(q: Q) =>
@@ -173,9 +176,17 @@ export default async function CasesPage({
     }))
   );
 
+  // When each case was first answered on site — the SLA clock's stop.
+  const respondedAt: Record<string, string> = {};
+  for (const c of cases) {
+    const at = firstStart((c as { work_orders?: { started_at: string | null }[] }).work_orders);
+    if (at) respondedAt[c.id as string] = at;
+  }
+
   return (
     <CasesView
       cases={cases}
+      respondedAt={respondedAt}
       initialQuery={search}
       limitHit={cases.length >= CASES_PAGE_LIMIT}
       companies={companies ?? []}

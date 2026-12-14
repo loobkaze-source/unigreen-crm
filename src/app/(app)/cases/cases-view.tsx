@@ -16,7 +16,9 @@ import {
   Wrench,
   X,
 } from "lucide-react";
-import type { Case, CaseStatus } from "@/lib/database.types";
+import type { Case, CaseStatus, SlaPriority } from "@/lib/database.types";
+import { SLA_PRIORITIES, proposedDue, slaMeta, slaState } from "@/lib/sla";
+import { useNow } from "@/lib/use-now";
 import { createClient } from "@/lib/supabase/client";
 import { shrinkImage } from "@/lib/image";
 import { PageHeader } from "@/components/app/page-header";
@@ -39,7 +41,7 @@ import {
   type ColumnDef,
 } from "@/components/ui/data-table";
 import { cn } from "@/lib/utils";
-import { fmtDate, isoToBangkokInput } from "@/lib/format";
+import { bangkokInputToIso, fmtDate, fmtDateTime, isoToBangkokInput } from "@/lib/format";
 import {
   CASE_DEPTS,
   CASE_STATUS,
@@ -90,6 +92,7 @@ const BOARD_CHOICES: readonly (CaseDept | "all")[] = ["all", ...CASE_DEPTS];
 
 export function CasesView({
   cases,
+  respondedAt,
   companies,
   contacts,
   sites,
@@ -104,6 +107,8 @@ export function CasesView({
   limitHit = false,
 }: {
   cases: Case[];
+  /** Case id → when a technician first started work on it (SLA clock stop). */
+  respondedAt: Record<string, string>;
   companies: Option[];
   contacts: (Option & { company_id?: string | null })[];
   sites: SiteOption[];
@@ -174,10 +179,16 @@ export function CasesView({
     site_id: "",
     supporter_id: "",
     case_date: "",
+    sla_priority: "" as SlaPriority | "",
+    sla_due_at: "",
     note: "",
     action: "",
   };
   const [form, setForm] = useState(EMPTY);
+  // True while the SLA due time is the one the priority proposed, so a later
+  // change of priority or case date can move it; false once someone types one.
+  const [dueAuto, setDueAuto] = useState(true);
+  const now = useNow();
   // Affected assets (checkbox picker) + their reported condition.
   const [assetSel, setAssetSel] = useState<AssetSel>({});
   // Files chosen in the form; uploaded after the case is saved (so a brand-new
@@ -337,6 +348,13 @@ export function CasesView({
         sortAccessor: (c) => c.case_date,
       },
       {
+        key: "sla",
+        header: "SLA",
+        // Nearest deadline first when sorted ascending.
+        sortAccessor: (c) => c.sla_due_at,
+        filter: { kind: "select", accessor: (c) => c.sla_priority },
+      },
+      {
         key: "status",
         header: "สถานะ",
         sortAccessor: (c) => c.status,
@@ -353,6 +371,7 @@ export function CasesView({
     setEditing(null);
     // A case opened while looking at one board belongs to that board.
     setForm({ ...EMPTY, dept_code: boardFilter === "all" ? EMPTY.dept_code : boardFilter });
+    setDueAuto(true);
     setAssetSel({});
     setNewFiles([]);
     // The add-contact panel must not reopen with last time's half-typed name.
@@ -377,9 +396,13 @@ export function CasesView({
       site_id: c.site_id || "",
       supporter_id: c.supporter_id || "",
       case_date: isoToBangkokInput(c.case_date),
+      sla_priority: c.sla_priority ?? "",
+      sla_due_at: isoToBangkokInput(c.sla_due_at),
       note: c.note || "",
       action: c.action || "",
     });
+    // A saved due time is someone's decision; it moves only when they move it.
+    setDueAuto(!c.sla_due_at);
     // Pre-tick the assets already on this case, with their saved conditions.
     const sel: AssetSel = {};
     for (const link of caseAssets) {
@@ -420,6 +443,29 @@ export function CasesView({
     // An asset belongs to one site, so ticks made under another site go.
     setAssetSel({});
     setSiteAssetsError(null);
+  }
+  /** The due time a priority proposes for this form, as a picker value. */
+  function proposedInput(p: SlaPriority | "", caseDate: string) {
+    if (!p) return "";
+    // A case with no date counts from when it was logged.
+    const from = bangkokInputToIso(caseDate) ?? editing?.created_at ?? new Date();
+    return isoToBangkokInput(proposedDue(p, from));
+  }
+  function changeSlaPriority(p: SlaPriority | "") {
+    setForm((f) => ({
+      ...f,
+      sla_priority: p,
+      // A new priority is a new promise: its due time replaces the old one.
+      sla_due_at: proposedInput(p, f.case_date),
+    }));
+    setDueAuto(true);
+  }
+  function changeCaseDate(v: string) {
+    setForm((f) => ({
+      ...f,
+      case_date: v,
+      sla_due_at: f.sla_priority && dueAuto ? proposedInput(f.sla_priority, v) : f.sla_due_at,
+    }));
   }
   function toggleAsset(id: string) {
     setAssetSel((sel) => {
@@ -661,6 +707,9 @@ export function CasesView({
                         : "—"}
                     </td>
                     <td className="px-4 py-3">
+                      <SlaCell c={c} respondedAt={respondedAt[c.id] ?? null} now={now} />
+                    </td>
+                    <td className="px-4 py-3">
                       <Badge tone={meta.tone}>{meta.label}</Badge>
                     </td>
                     <td className="px-4 py-3">
@@ -795,11 +844,45 @@ export function CasesView({
             </div>
             <div>
               <Label>วันที่</Label>
-              <DatePicker
-                value={form.case_date}
-                onChange={(v) => setForm({ ...form, case_date: v })}
-              />
+              <DatePicker value={form.case_date} onChange={changeCaseDate} />
             </div>
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <Label htmlFor="sla_priority">SLA (ระดับความเร่งด่วน)</Label>
+              <Select
+                id="sla_priority"
+                value={form.sla_priority}
+                onChange={(e) => changeSlaPriority(e.target.value as SlaPriority | "")}
+              >
+                <option value="">— ไม่มี SLA —</option>
+                {SLA_PRIORITIES.map((p) => (
+                  <option key={p.value} value={p.value}>
+                    {p.value} · {p.label} ({p.response})
+                  </option>
+                ))}
+              </Select>
+            </div>
+            <div>
+              <Label>ต้องเข้าหน้างานภายใน</Label>
+              {form.sla_priority ? (
+                <DatePicker
+                  value={form.sla_due_at}
+                  onChange={(v) => {
+                    setDueAuto(false);
+                    setForm({ ...form, sla_due_at: v });
+                  }}
+                />
+              ) : (
+                <p className="py-2 text-sm text-muted-foreground">—</p>
+              )}
+            </div>
+            {form.sla_priority ? (
+              <p className="col-span-2 -mt-1 text-xs text-muted-foreground">
+                ตามสัญญา {form.sla_priority}: {slaMeta(form.sla_priority)?.response} — เวลาจริงขึ้นกับ Tier
+                ของไซต์และ Asset Priority ที่ Shell กำหนด แก้กำหนดเวลาได้ถ้า Shell ให้เวลามากกว่านี้
+              </p>
+            ) : null}
           </div>
           <div className="grid grid-cols-2 gap-3">
             <div>
@@ -1151,5 +1234,32 @@ function Chip({
     >
       {children}
     </button>
+  );
+}
+
+/** A case's SLA in the list: its priority, and whether it was (or is) on time. */
+function SlaCell({
+  c,
+  respondedAt,
+  now,
+}: {
+  c: Case;
+  respondedAt: string | null;
+  now: number | null;
+}) {
+  const meta = slaMeta(c.sla_priority);
+  if (!meta) return <span className="text-muted-foreground">—</span>;
+  // Until the browser has a clock, an open case shows only its due time.
+  const state = now === null && !respondedAt && c.status !== "closed" ? null : slaState(c, respondedAt, now ?? 0);
+  return (
+    <div className="space-y-1 whitespace-nowrap">
+      <div className="flex items-center gap-1">
+        <Badge tone={meta.tone}>{meta.value}</Badge>
+        {state ? <Badge tone={state.tone}>{state.label}</Badge> : null}
+      </div>
+      {c.sla_due_at ? (
+        <div className="text-xs text-muted-foreground">ภายใน {fmtDateTime(c.sla_due_at)}</div>
+      ) : null}
+    </div>
   );
 }

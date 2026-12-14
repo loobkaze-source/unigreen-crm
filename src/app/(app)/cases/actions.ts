@@ -7,6 +7,7 @@ import { type ActionResult, ok, fail } from "@/lib/action-result";
 import { CASE_ROLES, hasRole } from "@/lib/roles";
 import { isOwnStoragePath } from "@/lib/storage-path";
 import { bangkokInputToIso } from "@/lib/format";
+import { isSlaPriority, proposedDue } from "@/lib/sla";
 import type { CaseStatus } from "@/lib/database.types";
 
 export type CaseInput = {
@@ -30,6 +31,10 @@ export type CaseInput = {
    *  one is mirrored into cases.equipment_id for backward compatibility. */
   assets?: { equipment_id: string; condition?: AssetCondition | null }[];
   case_date?: string | null;
+  /** Shell's P1–P5; empty means the case carries no SLA. */
+  sla_priority?: string | null;
+  /** Bangkok wall clock from the picker. Empty: proposed from the priority. */
+  sla_due_at?: string | null;
 };
 
 type AssetCondition = "operational" | "degraded" | "down";
@@ -87,6 +92,18 @@ export async function saveCase(input: CaseInput): Promise<ActionResult> {
     condition,
   }));
 
+  // The SLA. A priority with no due time given gets the one it proposes,
+  // counted from when the case came in (now, for a case with no date yet).
+  // A caller that does not send the field leaves the case's SLA as it is.
+  const caseDate = bangkokInputToIso(input.case_date);
+  const touchesSla = input.sla_priority !== undefined;
+  const slaPriority = isSlaPriority(input.sla_priority) ? input.sla_priority : null;
+  if (input.sla_priority && !slaPriority) return fail("ระดับ SLA ไม่ถูกต้อง");
+  let slaDue = slaPriority ? bangkokInputToIso(input.sla_due_at) : null;
+  if (slaPriority && !slaDue) slaDue = proposedDue(slaPriority, caseDate ?? new Date());
+  if (slaDue && caseDate && Date.parse(slaDue) < Date.parse(caseDate))
+    return fail("กำหนดเวลา SLA ต้องไม่ก่อนวันที่รับเคส");
+
   const payload = {
     org_id: org.id,
     subject,
@@ -104,7 +121,8 @@ export async function saveCase(input: CaseInput): Promise<ActionResult> {
     supporter_id: input.supporter_id || null,
     // First affected asset mirrored here for backward compatibility.
     equipment_id: assetList[0]?.equipment_id ?? null,
-    case_date: bangkokInputToIso(input.case_date),
+    case_date: caseDate,
+    ...(touchesSla ? { sla_priority: slaPriority, sla_due_at: slaDue } : {}),
   };
 
   // Reconcile the case ↔ asset links, then apply each reported condition to the

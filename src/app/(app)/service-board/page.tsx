@@ -1,4 +1,6 @@
 import { cookies } from "next/headers";
+import { firstStart } from "@/lib/sla";
+import type { SlaPriority } from "@/lib/database.types";
 import { rows } from "@/lib/data";
 import { SERVICE_BOARDS } from "@/lib/departments";
 import { ServiceBoardView } from "./service-board-view";
@@ -27,7 +29,10 @@ export default async function ServiceBoardPage() {
     // A case belongs to the board that opened it (its code starts with it).
     supabase
       .from("cases")
-      .select("id, code, number, subject, status, dept_code, case_type, case_date, employee, sites(name)")
+      // work_orders: when each job started on site — the SLA clock's stop.
+      .select(
+        "id, code, number, subject, status, dept_code, case_type, case_date, employee, sites(name), sla_priority, sla_due_at, work_orders(started_at)"
+      )
       .eq("org_id", org.id)
       .in("dept_code", boardKeys)
       .in("status", OPEN_CASE_STATUSES)
@@ -100,6 +105,9 @@ export default async function ServiceBoardPage() {
         case_date: (c.case_date as string) ?? null,
         employee: (c.employee as string) ?? null,
         site: embeddedName(c.sites),
+        sla_priority: (c.sla_priority as SlaPriority) ?? null,
+        sla_due_at: (c.sla_due_at as string) ?? null,
+        responded_at: firstStart(c.work_orders as { started_at: string | null }[] | null),
       }))}
       workOrders={rows(woRes)}
       // The title alone is "Solar PM 5Y" 57 times over; the site is what

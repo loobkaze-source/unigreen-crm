@@ -19,7 +19,9 @@ import {
   Users,
   Wrench,
 } from "lucide-react";
-import type { Case, CaseStatus, WorkOrderStatus } from "@/lib/database.types";
+import type { Case, CaseStatus, SlaPriority, WorkOrderStatus } from "@/lib/database.types";
+import { SLA_PRIORITIES, proposedDue, slaMeta, slaState } from "@/lib/sla";
+import { useNow } from "@/lib/use-now";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -30,7 +32,7 @@ import { Label } from "@/components/ui/label";
 import { Select } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
-import { fmtDate, fmtDateTime, isoToBangkokInput } from "@/lib/format";
+import { bangkokInputToIso, fmtDate, fmtDateTime, isoToBangkokInput } from "@/lib/format";
 import { createClient } from "@/lib/supabase/client";
 import { shrinkImage } from "@/lib/image";
 import { CASE_STATUS, caseStatusMeta } from "../constants";
@@ -78,6 +80,7 @@ const CONDITION_TONE: Record<string, "success" | "warning" | "danger"> = {
 export function CaseDetail({
   changeLog,
   caseRow,
+  respondedAt,
   companyName,
   site,
   contact,
@@ -95,6 +98,8 @@ export function CaseDetail({
   /** The record's own history, rendered on the server and handed in. */
   changeLog?: React.ReactNode;
   caseRow: Case;
+  /** When a technician first started work on the case — the SLA clock stop. */
+  respondedAt: string | null;
   companyName: string | null;
   site: { id: string; name: string } | null;
   contact: { name: string; phone: string | null } | null;
@@ -126,16 +131,48 @@ export function CaseDetail({
     team: caseRow.team || "",
     supporter_id: caseRow.supporter_id || "",
     case_date: isoToBangkokInput(caseRow.case_date),
+    sla_priority: (caseRow.sla_priority ?? "") as SlaPriority | "",
+    sla_due_at: isoToBangkokInput(caseRow.sla_due_at),
     note: caseRow.note || "",
     action: caseRow.action || "",
   });
   const [form, setForm] = useState(buildForm);
+  // True while the due time is the one the priority proposed (see the list's
+  // form): a saved due time is someone's decision and moves only when they do.
+  const [dueAuto, setDueAuto] = useState(!caseRow.sla_due_at);
+  const now = useNow();
+  const sla = slaMeta(caseRow.sla_priority);
+  const slaNow =
+    now === null && !respondedAt && caseRow.status !== "closed"
+      ? null
+      : slaState(caseRow, respondedAt, now ?? 0);
   // Resync when the server row actually changes (a save elsewhere) — but a
   // background refresh must not wipe what's being typed.
   const [prevUpdated, setPrevUpdated] = useState(caseRow.updated_at);
   if (prevUpdated !== caseRow.updated_at) {
     setPrevUpdated(caseRow.updated_at);
     setForm(buildForm());
+    setDueAuto(!caseRow.sla_due_at);
+  }
+
+  const proposedInput = (p: SlaPriority | "", caseDate: string) =>
+    // A case with no date counts from when it was logged.
+    p ? isoToBangkokInput(proposedDue(p, bangkokInputToIso(caseDate) ?? caseRow.created_at)) : "";
+  function changeSlaPriority(p: SlaPriority | "") {
+    setForm((f) => ({
+      ...f,
+      sla_priority: p,
+      // A new priority is a new promise: its due time replaces the old one.
+      sla_due_at: proposedInput(p, f.case_date),
+    }));
+    setDueAuto(true);
+  }
+  function changeCaseDate(v: string) {
+    setForm((f) => ({
+      ...f,
+      case_date: v,
+      sla_due_at: f.sla_priority && dueAuto ? proposedInput(f.sla_priority, v) : f.sla_due_at,
+    }));
   }
 
   function set<K extends keyof ReturnType<typeof buildForm>>(k: K, v: string) {
@@ -166,6 +203,8 @@ export function CaseDetail({
         supporter_id: form.supporter_id || null,
         assets: caseAssets.map((a) => ({ equipment_id: a.id, condition: a.condition })),
         case_date: form.case_date || null,
+        sla_priority: form.sla_priority || null,
+        sla_due_at: form.sla_due_at || null,
       });
       setSaving(false);
       if (!res.ok) return setError(res.error);
@@ -270,6 +309,16 @@ export function CaseDetail({
           {caseRow.customer_wo_ref ? (
             <div className="mt-0.5 font-mono text-xs text-muted-foreground">
               WO ref. {caseRow.customer_wo_ref}
+            </div>
+          ) : null}
+          {sla ? (
+            <div className="mt-2 flex flex-wrap items-center gap-1.5 text-sm">
+              <Badge tone={sla.tone}>SLA {sla.value}</Badge>
+              {slaNow ? <Badge tone={slaNow.tone}>{slaNow.label}</Badge> : null}
+              <span className="text-muted-foreground">
+                {sla.label} · ต้องเข้าหน้างานภายใน {fmtDateTime(caseRow.sla_due_at)}
+                {respondedAt ? ` · เริ่มงาน ${fmtDateTime(respondedAt)}` : ""}
+              </span>
             </div>
           ) : null}
         </div>
@@ -450,9 +499,48 @@ export function CaseDetail({
                   <Label>วันที่</Label>
                   <DatePicker
                     value={form.case_date}
-                    onChange={(v) => canManage && set("case_date", v)}
+                    onChange={(v) => canManage && changeCaseDate(v)}
                   />
                 </div>
+              </div>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <div>
+                  <Label htmlFor="sla_priority">SLA (ระดับความเร่งด่วน)</Label>
+                  <Select
+                    id="sla_priority"
+                    value={form.sla_priority}
+                    onChange={(e) => changeSlaPriority(e.target.value as SlaPriority | "")}
+                    disabled={!canManage}
+                  >
+                    <option value="">— ไม่มี SLA —</option>
+                    {SLA_PRIORITIES.map((p) => (
+                      <option key={p.value} value={p.value}>
+                        {p.value} · {p.label} ({p.response})
+                      </option>
+                    ))}
+                  </Select>
+                </div>
+                <div>
+                  <Label>ต้องเข้าหน้างานภายใน</Label>
+                  {form.sla_priority ? (
+                    <DatePicker
+                      value={form.sla_due_at}
+                      onChange={(v) => {
+                        if (!canManage) return;
+                        setDueAuto(false);
+                        set("sla_due_at", v);
+                      }}
+                    />
+                  ) : (
+                    <p className="py-2 text-sm text-muted-foreground">—</p>
+                  )}
+                </div>
+                {form.sla_priority ? (
+                  <p className="-mt-1 text-xs text-muted-foreground sm:col-span-2">
+                    ตามสัญญา {form.sla_priority}: {slaMeta(form.sla_priority)?.response} — เวลาจริงขึ้นกับ
+                    Tier ของไซต์และ Asset Priority ที่ Shell กำหนด แก้กำหนดเวลาได้ถ้า Shell ให้เวลามากกว่านี้
+                  </p>
+                ) : null}
               </div>
               <div className="grid gap-3 sm:grid-cols-3">
                 <div>

@@ -19,7 +19,9 @@ import { cn } from "@/lib/utils";
 import { bangkokDay, fmtDate } from "@/lib/format";
 import { statusMeta, woCode, jobClassLabel, billingMeta, typeLabel } from "../work-orders/constants";
 import { caseStatusMeta } from "../cases/constants";
-import type { CaseStatus } from "@/lib/database.types";
+import type { CaseStatus, SlaPriority } from "@/lib/database.types";
+import { slaMeta, slaState } from "@/lib/sla";
+import { useNow } from "@/lib/use-now";
 import { MonthCalendar, type CalendarItem } from "@/components/app/month-calendar";
 import {
   CARDS,
@@ -43,6 +45,10 @@ type CaseRow = {
   case_date: string | null;
   employee: string | null;
   site: string | null;
+  sla_priority: SlaPriority | null;
+  sla_due_at: string | null;
+  /** When a technician first started work on it — the SLA clock stop. */
+  responded_at: string | null;
 };
 const caseCode = (c: CaseRow) =>
   c.code ?? (c.number ? `CASE-${String(c.number).padStart(4, "0")}` : "เคส");
@@ -128,6 +134,7 @@ export function ServiceBoardView({
   const [visitLimit, setVisitLimit] = useState(PAGE);
   const [woLimit, setWoLimit] = useState(PAGE);
   const [caseLimit, setCaseLimit] = useState(PAGE);
+  const now = useNow();
   // Switching department starts both lists over — carrying a "showing 100"
   // into a board with six rows on it just looks broken.
   const [shownFor, setShownFor] = useState(active);
@@ -153,7 +160,18 @@ export function ServiceBoardView({
     [visits, contractMap, active]
   );
   const boardCases = useMemo(
-    () => cases.filter((c) => c.dept_code === active),
+    () => {
+      // Cases still waiting on an SLA response come first, nearest deadline at
+      // the top; the rest keep the newest-first order they arrived in.
+      const waiting = (c: CaseRow) => (c.sla_due_at && !c.responded_at ? Date.parse(c.sla_due_at) : null);
+      return cases
+        .filter((c) => c.dept_code === active)
+        .map((c, i) => ({ c, i, w: waiting(c) }))
+        .sort((a, b) =>
+          a.w !== null && b.w !== null ? a.w - b.w : a.w !== null ? -1 : b.w !== null ? 1 : a.i - b.i
+        )
+        .map((x) => x.c);
+    },
     [cases, active]
   );
   const boardWOs = useMemo(
@@ -377,6 +395,17 @@ export function ServiceBoardView({
                         </span>
                         <Badge tone={s.tone}>{s.label}</Badge>
                         {c.case_type ? <Badge tone="info">{typeLabel(c.case_type)}</Badge> : null}
+                        {(() => {
+                          const p = slaMeta(c.sla_priority);
+                          if (!p) return null;
+                          const st = now === null ? null : slaState(c, c.responded_at, now);
+                          return (
+                            <>
+                              <Badge tone={p.tone}>{p.value}</Badge>
+                              {st ? <Badge tone={st.tone}>{st.label}</Badge> : null}
+                            </>
+                          );
+                        })()}
                       </div>
                       <div className="mt-0.5 truncate text-sm font-medium hover:text-primary">
                         {c.subject}

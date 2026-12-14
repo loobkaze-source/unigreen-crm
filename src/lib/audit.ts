@@ -77,6 +77,8 @@ const FIELD_LABELS: Record<string, string> = {
   number: "เลขที่",
   case_code: "รหัสเคส",
   customer_wo_ref: "WO ref. ลูกค้า",
+  sla_priority: "ระดับ SLA",
+  sla_due_at: "กำหนดเวลา SLA",
   customer_job_no: "JOB NO. ลูกค้า",
   job_class: "ลักษณะงาน",
   billing: "การเรียกเก็บ",
