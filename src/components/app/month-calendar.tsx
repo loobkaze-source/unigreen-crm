@@ -28,7 +28,8 @@ export type CalendarItem = {
   id: string;
   /** YYYY-MM-DD. */
   date: string;
-  href: string;
+  /** Where tapping it goes; none for something with no page (a holiday). */
+  href?: string;
   label: string;
   /** Shorter text for the day cell (e.g. just the job number); the label
    *  still shows in the tooltip and in the day's list underneath. */
@@ -51,6 +52,29 @@ const TONE_STRIPE: Partial<Record<CalendarItem["tone"], string>> = {
   muted: "border-muted-foreground/40",
   default: "border-border",
 };
+
+/** An item's link, or the same box without one when it has nowhere to go. */
+function ItemLink({
+  href,
+  className,
+  title,
+  children,
+}: {
+  href?: string;
+  className?: string;
+  title?: string;
+  children: ReactNode;
+}) {
+  return href ? (
+    <Link href={href} className={className} title={title}>
+      {children}
+    </Link>
+  ) : (
+    <div className={className} title={title}>
+      {children}
+    </div>
+  );
+}
 
 /** One person's name on their own colour. */
 function PersonTag({ name, color }: { name: string; color: string }) {
@@ -293,8 +317,8 @@ function DateJump({
           ) : (
             <>
               <div className="grid grid-cols-7 text-center text-[11px] text-muted-foreground">
-                {WEEKDAYS.map((w) => (
-                  <div key={w} className="py-1">
+                {WEEKDAYS.map((w, i) => (
+                  <div key={w} className={cn("py-1", i === 0 && SUNDAY_TEXT)}>
                     {w}
                   </div>
                 ))}
@@ -378,6 +402,9 @@ const PER_CELL = 3;
 const PER_CELL_TALL = 7;
 const WEEKDAYS = ["อา", "จ", "อ", "พ", "พฤ", "ศ", "ส"];
 const ymd = (d: Date) => format(d, "yyyy-MM-dd");
+/** Sunday, the day off, is banded so the weeks read at a glance. */
+const SUNDAY_BAND = "bg-red-100/80 dark:bg-red-950/40";
+const SUNDAY_TEXT = "text-red-600 dark:text-red-400";
 
 /**
  * A month of whatever you give it.
@@ -406,6 +433,7 @@ export function MonthCalendar({
   tall = false,
   weekViewKey,
   dayView,
+  offDays,
 }: {
   items: CalendarItem[];
   /** Taller day cells that list more before counting the rest. */
@@ -414,6 +442,8 @@ export function MonthCalendar({
   weekViewKey?: string;
   /** Offer a day view (needs weekViewKey): draws the body for one YYYY-MM-DD. */
   dayView?: (date: string) => ReactNode;
+  /** YYYY-MM-DD of days off for everyone (holidays): shaded like Sundays. */
+  offDays?: Set<string>;
 }) {
   const perCell = tall ? PER_CELL_TALL : PER_CELL;
   const [month, setMonth] = useState(() => startOfMonth(new Date()));
@@ -599,10 +629,18 @@ export function MonthCalendar({
               return (
                 <div
                   key={key}
-                  className="min-h-80 border-r border-border p-1.5 last:border-r-0"
+                  className={cn(
+                    "min-h-80 border-r border-border p-1.5 last:border-r-0",
+                    (d.getDay() === 0 || offDays?.has(key)) && SUNDAY_BAND
+                  )}
                 >
                   <div className="mb-1.5 flex items-center gap-1.5 border-b border-border pb-1.5">
-                    <span className="text-[11px] text-muted-foreground">
+                    <span
+                      className={cn(
+                        "text-[11px] text-muted-foreground",
+                        d.getDay() === 0 && cn(SUNDAY_TEXT, "font-medium")
+                      )}
+                    >
                       {WEEKDAYS[d.getDay()]}
                     </span>
                     {dayView ? (
@@ -635,7 +673,7 @@ export function MonthCalendar({
                   </div>
                   <div className="space-y-1">
                     {list.map((it) => (
-                      <Link
+                      <ItemLink
                         key={it.id}
                         href={it.href}
                         title={[it.label, it.sub].filter(Boolean).join(" — ")}
@@ -657,7 +695,7 @@ export function MonthCalendar({
                         ) : it.sub ? (
                           <div className="mt-0.5 truncate text-muted-foreground">{it.sub}</div>
                         ) : null}
-                      </Link>
+                      </ItemLink>
                     ))}
                   </div>
                 </div>
@@ -671,8 +709,8 @@ export function MonthCalendar({
       <div className="overflow-x-auto">
         <div className="min-w-[640px]">
           <div className="grid grid-cols-7 border-b border-border text-center text-[11px] text-muted-foreground">
-            {WEEKDAYS.map((w) => (
-              <div key={w} className="py-1.5">
+            {WEEKDAYS.map((w, i) => (
+              <div key={w} className={cn("py-1.5", i === 0 && cn(SUNDAY_BAND, SUNDAY_TEXT, "font-medium"))}>
                 {w}
               </div>
             ))}
@@ -692,15 +730,18 @@ export function MonthCalendar({
                     // its own — otherwise the right edge is drawn twice and the
                     // left edge not at all.
                     tall ? "min-h-40" : "min-h-24",
-                    "border-b border-r border-border p-1 text-left align-top [&:nth-child(7n)]:border-r-0",
+                    // A button centres what it holds; a day starts at its top-left corner.
+                    "flex flex-col items-stretch justify-start border-b border-r border-border p-1 text-left [&:nth-child(7n)]:border-r-0",
+                    (day.getDay() === 0 || offDays?.has(key)) && SUNDAY_BAND,
                     other && "bg-muted/30",
                     picked === key && "bg-accent/60"
                   )}
                 >
                   <div
                     className={cn(
-                      "mb-1 inline-flex h-5 w-5 items-center justify-center rounded-full text-xs",
-                      isSameDay(day, today) && "bg-primary font-semibold text-white",
+                      "mb-1 inline-flex h-5 min-w-5 items-center justify-center self-start rounded-full px-0.5 text-xs font-bold",
+                      day.getDay() === 0 && SUNDAY_TEXT,
+                      isSameDay(day, today) && "bg-primary text-white",
                       other && "text-muted-foreground/50"
                     )}
                   >
@@ -771,7 +812,7 @@ export function MonthCalendar({
             <ul className="space-y-1.5">
               {pickedItems.map((it) => (
                 <li key={it.id}>
-                  <Link
+                  <ItemLink
                     href={it.href}
                     className="flex items-center gap-3 rounded-md border border-border px-3 py-2 hover:bg-muted/40"
                   >
@@ -791,7 +832,7 @@ export function MonthCalendar({
                     <Badge className="shrink-0" tone={it.tone}>
                       {fmtDate(it.date)}
                     </Badge>
-                  </Link>
+                  </ItemLink>
                 </li>
               ))}
             </ul>

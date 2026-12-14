@@ -1,9 +1,15 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState, useTransition } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { format } from "date-fns";
+import { th } from "date-fns/locale";
 import {
+  CalendarOff,
+  Download,
+  Trash2,
+  Upload,
   CalendarDays,
   Check,
   ChevronDown,
@@ -24,6 +30,12 @@ import { SERVICE_BOARDS } from "@/lib/departments";
 import { useStoredChoice, useStoredList } from "@/lib/use-stored-choice";
 import { cn } from "@/lib/utils";
 import { techColor, textOn } from "@/lib/technician-colors";
+import {
+  deleteDayOff,
+  previewDaysOff,
+  saveDaysOff,
+  type DayOffPreviewRow,
+} from "./actions";
 
 /** One job or course, with everyone on it. Built by the page. */
 export type CalEntry = {
@@ -45,6 +57,15 @@ export type CalEntry = {
   site: string | null;
   /** Technician ids — owner and crew, or the people on the course. */
   people: string[];
+};
+/** A stored day off: a holiday for everyone (no technician) or one person's leave. */
+export type DayOff = {
+  id: string;
+  technicianId: string | null;
+  /** YYYY-MM-DD, first and last day. */
+  start: string;
+  end: string;
+  title: string;
 };
 type Tech = {
   id: string;
@@ -83,10 +104,12 @@ export function TechnicianCalendar({
   technicians,
   teams,
   entries,
+  daysOff,
 }: {
   technicians: Tech[];
   teams: Team[];
   entries: CalEntry[];
+  daysOff: DayOff[];
 }) {
   // Team, people and board are what people come back to — remembered here.
   const [team, setTeam] = useStoredChoice<string>(
@@ -104,6 +127,8 @@ export function TechnicianCalendar({
   const [showTraining, setShowTraining] = useState(true);
   const [showClosed, setShowClosed] = useState(true);
   const [showInactive, setShowInactive] = useState(false);
+  const [showDaysOff, setShowDaysOff] = useState(true);
+  const [daysOffOpen, setDaysOffOpen] = useState(false);
   const [pickerOpen, setPickerOpen] = useState(false);
 
   const teamName = useMemo(() => new Map(teams.map((t) => [t.id, t.name])), [teams]);
@@ -183,8 +208,51 @@ export function TechnicianCalendar({
         })
       );
     }
-    return out.sort((a, b) => a.date.localeCompare(b.date));
-  }, [visible]);
+    if (showDaysOff) {
+      for (const d of daysOff) {
+        const tech = d.technicianId ? techById.get(d.technicianId) : null;
+        // Someone's leave shows only while they are among the people shown.
+        if (d.technicianId && (!tech || !shown.has(tech.id))) continue;
+        const days = spanDays(d.start, d.end);
+        days.forEach((date, i) => {
+          const nth = days.length > 1 ? ` (วันที่ ${i + 1}/${days.length})` : "";
+          out.push(
+            tech
+              ? {
+                  id: `off-${d.id}-${date}`,
+                  date,
+                  label: `ลา · ${d.title || "ลา"} — ${shortName(tech)}${nth}`,
+                  chip: "ลา:",
+                  people: [{ id: tech.id, name: shortName(tech), color: techColor(tech) }],
+                  tone: "warning",
+                }
+              : {
+                  id: `off-${d.id}-${date}`,
+                  date,
+                  label: `วันหยุด · ${d.title || "วันหยุด"}${nth}`,
+                  chip: d.title || "วันหยุด",
+                  tone: "danger",
+                }
+          );
+        });
+      }
+    }
+    // Holidays, then leave, then work: a full cell counts the rest away, and
+    // a day off must not be the part that gets counted away.
+    const rank = (it: CalendarItem) =>
+      !it.id.startsWith("off-") ? 2 : it.people?.length ? 1 : 0;
+    return out.sort((a, b) => a.date.localeCompare(b.date) || rank(a) - rank(b));
+  }, [visible, daysOff, showDaysOff, techById, shown]);
+
+  /** Holidays for everyone, by day — shaded like Sundays. */
+  const offDays = useMemo(() => {
+    const set = new Set<string>();
+    if (showDaysOff) {
+      for (const d of daysOff) if (!d.technicianId) spanDays(d.start, d.end).forEach((x) => set.add(x));
+    }
+    return set;
+  }, [daysOff, showDaysOff]);
+  const shownDaysOff = useMemo(() => (showDaysOff ? daysOff : []), [daysOff, showDaysOff]);
 
   const pickerSummary = ticked.length
     ? ticked
@@ -202,7 +270,11 @@ export function TechnicianCalendar({
       <PageHeader
         title="ปฏิทินช่าง"
         subtitle="ดูงานและการอบรมของช่างแต่ละคน หรือทั้งทีม ตามวันที่นัดหมาย"
-      />
+      >
+        <Button variant="outline" onClick={() => setDaysOffOpen(true)}>
+          <CalendarOff className="h-4 w-4" /> วันหยุด/วันลา
+        </Button>
+      </PageHeader>
 
       <div className="mb-4 rounded-lg border border-border bg-card p-4 shadow-sm">
         <div className="mb-3 flex items-center gap-2 text-sm font-medium">
@@ -264,6 +336,9 @@ export function TechnicianCalendar({
               <Toggle on={showInactive} onClick={() => setShowInactive((v) => !v)}>
                 ช่างพักงาน
               </Toggle>
+              <Toggle on={showDaysOff} onClick={() => setShowDaysOff((v) => !v)}>
+                <CalendarOff className="h-3 w-3" /> วันหยุด/ลา
+              </Toggle>
             </div>
           </div>
         </div>
@@ -313,11 +388,25 @@ export function TechnicianCalendar({
           items={items}
           tall
           weekViewKey="tech-cal.view"
+          offDays={offDays}
           dayView={(date) => (
-            <DayView date={date} people={rowsPeople} entries={visible} teamName={teamName} />
+            <DayView
+              date={date}
+              people={rowsPeople}
+              entries={visible}
+              teamName={teamName}
+              daysOff={shownDaysOff}
+            />
           )}
         />
       )}
+
+      <DaysOffDialog
+        open={daysOffOpen}
+        onClose={() => setDaysOffOpen(false)}
+        daysOff={daysOff}
+        techById={techById}
+      />
 
       <TechnicianPicker
         open={pickerOpen}
@@ -520,12 +609,17 @@ function DayView({
   people,
   entries,
   teamName,
+  daysOff,
 }: {
   date: string;
   people: Tech[];
   entries: (CalEntry & { on: Tech[] })[];
   teamName: Map<string, string>;
+  daysOff: DayOff[];
 }) {
+  const covering = daysOff.filter((d) => d.start <= date && date <= d.end);
+  const holidays = covering.filter((d) => !d.technicianId);
+  const leaveOf = (id: string) => covering.filter((d) => d.technicianId === id);
   const rows = useMemo(() => {
     const today = entries.filter((e) => spanDays(e.start, e.end).includes(date));
     return people.map((p) => {
@@ -557,6 +651,9 @@ function DayView({
   const hours = Array.from({ length: endH - startH + 1 }, (_, i) => startH + i);
 
   const busy = rows.filter((r) => r.bars.length).length;
+  const onLeave = rows.filter((r) => !r.bars.length && leaveOf(r.person.id).length).length;
+  // On a holiday, nobody without work is "free" — they are off.
+  const freeWord = holidays.length ? "หยุด" : "ว่าง";
   const now = new Date();
   const isToday = date === format(now, "yyyy-MM-dd");
   const nowMin = now.getHours() * 60 + now.getMinutes();
@@ -564,8 +661,14 @@ function DayView({
   const LANE = 36;
   return (
     <div>
+      {holidays.length ? (
+        <div className="mb-2 flex items-center gap-2 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700 dark:border-red-900 dark:bg-red-950/40 dark:text-red-300">
+          <CalendarOff className="h-4 w-4 shrink-0" />
+          วันหยุด: {holidays.map((h) => h.title || "วันหยุด").join(", ")}
+        </div>
+      ) : null}
       <div className="mb-2 text-xs text-muted-foreground">
-        มีงาน {busy} คน · ว่าง {rows.length - busy} คน
+        มีงาน {busy} คน{onLeave ? ` · ลา ${onLeave} คน` : ""} · {freeWord} {rows.length - busy - onLeave} คน
       </div>
       <div className="overflow-x-auto">
         <div className="min-w-[900px]">
@@ -585,6 +688,7 @@ function DayView({
           </div>
           {rows.map(({ person: p, bars, lanes }) => {
             const color = techColor(p);
+            const leave = leaveOf(p.id);
             return (
               <div key={p.id} className="grid grid-cols-[210px_1fr] border-b border-border last:border-b-0">
                 <div className="flex min-w-0 items-center gap-2 py-1.5 pr-2">
@@ -596,10 +700,23 @@ function DayView({
                   </span>
                   {/* Free that day: said right by the name, where the eye lands
                       when looking for someone to send. */}
-                  {bars.length === 0 ? (
-                    <span className="shrink-0 rounded-full border border-green-600/30 bg-green-100 px-1.5 py-px text-[10px] font-medium text-green-700 dark:bg-green-950/60 dark:text-green-400">
-                      ว่าง
+                  {leave.length ? (
+                    <span
+                      className="shrink-0 rounded-full border border-amber-600/30 bg-amber-100 px-1.5 py-px text-[10px] font-medium text-amber-800 dark:bg-amber-950/60 dark:text-amber-300"
+                      title={leave.map((l) => l.title || "ลา").join(", ")}
+                    >
+                      ลา
                     </span>
+                  ) : bars.length === 0 ? (
+                    holidays.length ? (
+                      <span className="shrink-0 rounded-full border border-red-600/30 bg-red-100 px-1.5 py-px text-[10px] font-medium text-red-700 dark:bg-red-950/60 dark:text-red-400">
+                        หยุด
+                      </span>
+                    ) : (
+                      <span className="shrink-0 rounded-full border border-green-600/30 bg-green-100 px-1.5 py-px text-[10px] font-medium text-green-700 dark:bg-green-950/60 dark:text-green-400">
+                        ว่าง
+                      </span>
+                    )
                   ) : null}
                   <div className="min-w-0 text-[11px] leading-tight text-muted-foreground">
                     {p.nickname ? <div className="truncate">{p.name}</div> : null}
@@ -623,6 +740,13 @@ function DayView({
                       style={{ left: `${pct(h * 60)}%` }}
                     />
                   ))}
+                  {leave.length ? (
+                    // On leave: the whole day is banded, with why, under any
+                    // work they are still booked on (worth a second look).
+                    <div className="absolute inset-0 flex items-center bg-amber-100/70 px-2 text-xs text-amber-800 dark:bg-amber-950/40 dark:text-amber-300">
+                      ลา · {leave.map((l) => l.title || "ลา").join(", ")}
+                    </div>
+                  ) : null}
                   {isToday && nowMin >= startH * 60 && nowMin <= endH * 60 ? (
                     <span
                       className="absolute inset-y-0 z-10 border-l-2 border-red-500"
@@ -661,6 +785,277 @@ function DayView({
         </div>
       </div>
     </div>
+  );
+}
+
+const fmtYmd = (ymd: string, pattern = "EEE d MMM yyyy") => {
+  const [y, m, d] = ymd.split("-").map(Number);
+  if (!y || !m || !d) return ymd;
+  return format(new Date(y, m - 1, d), pattern, { locale: th });
+};
+const fmtRange = (a: string, b: string) => (a === b ? fmtYmd(a) : `${fmtYmd(a)} – ${fmtYmd(b)}`);
+
+/** The largest file the import takes — the server refuses anything near 1MB. */
+const MAX_UPLOAD = 900 * 1024;
+
+/**
+ * Holidays and leave: import them from the Excel template, see what is
+ * stored, take a wrong one out. Importing checks the whole file first and
+ * shows every row — with its dates written out, so a day and month swapped
+ * are caught — before anything is saved.
+ */
+function DaysOffDialog({
+  open,
+  onClose,
+  daysOff,
+  techById,
+}: {
+  open: boolean;
+  onClose: () => void;
+  daysOff: DayOff[];
+  techById: Map<string, Tech>;
+}) {
+  const router = useRouter();
+  const fileRef = useRef<HTMLInputElement>(null);
+  const [pending, startTransition] = useTransition();
+  const [fileName, setFileName] = useState("");
+  const [preview, setPreview] = useState<DayOffPreviewRow[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [showPast, setShowPast] = useState(false);
+
+  const today = format(new Date(), "yyyy-MM-dd");
+  const listed = daysOff
+    .filter((d) => showPast || d.end >= today)
+    .sort((a, b) => a.start.localeCompare(b.start) || (a.technicianId ? 1 : 0) - (b.technicianId ? 1 : 0));
+  const pastCount = daysOff.filter((d) => d.end < today).length;
+
+  const fresh = preview?.filter((r) => !r.error && !r.duplicate) ?? [];
+  const dupes = preview?.filter((r) => !r.error && r.duplicate).length ?? 0;
+  const bad = preview?.filter((r) => r.error).length ?? 0;
+
+  function reset() {
+    setPreview(null);
+    setFileName("");
+    setError(null);
+    if (fileRef.current) fileRef.current.value = "";
+  }
+
+  function check(file: File | undefined) {
+    setError(null);
+    setNotice(null);
+    setPreview(null);
+    if (!file) return;
+    setFileName(file.name);
+    if (!/\.xlsx$/i.test(file.name)) return setError("ใช้ไฟล์ .xlsx (บันทึกจาก Excel เป็น Excel Workbook)");
+    if (file.size > MAX_UPLOAD) return setError("ไฟล์ใหญ่เกินไป (เกิน 900KB)");
+    const fd = new FormData();
+    fd.set("file", file);
+    startTransition(async () => {
+      const res = await previewDaysOff(fd);
+      if (!res.ok) return setError(res.error);
+      setPreview(res.rows);
+    });
+  }
+
+  function save() {
+    if (!fresh.length) return;
+    startTransition(async () => {
+      const res = await saveDaysOff(
+        fresh.map((r) => ({ start: r.start, end: r.end, title: r.title, techIds: r.techIds }))
+      );
+      if (!res.ok) return setError(res.error);
+      reset();
+      setNotice(
+        `บันทึกแล้ว ${res.added} รายการ` + (res.skipped ? ` (ข้าม ${res.skipped} ที่มีอยู่แล้ว)` : "")
+      );
+      router.refresh();
+    });
+  }
+
+  function remove(d: DayOff) {
+    const who = d.technicianId ? techById.get(d.technicianId) : null;
+    const what = `${d.title || (who ? "ลา" : "วันหยุด")} ${fmtRange(d.start, d.end)}${who ? ` — ${shortName(who)}` : ""}`;
+    if (!confirm(`ลบ "${what}"?`)) return;
+    startTransition(async () => {
+      const res = await deleteDayOff(d.id);
+      if (!res.ok) return setError(res.error);
+      router.refresh();
+    });
+  }
+
+  return (
+    <Modal
+      open={open}
+      onClose={() => {
+        reset();
+        setNotice(null);
+        onClose();
+      }}
+      title="วันหยุดและวันลา"
+      description="วันหยุดบริษัท/นักขัตฤกษ์ (ช่องช่างว่าง = ทุกคน) และวันลาของช่างแต่ละคน"
+      size="lg"
+    >
+      <div className="space-y-4">
+        <div className="rounded-md border border-border p-3">
+          <div className="mb-2 text-sm font-medium">นำเข้าจาก Excel</div>
+          <ol className="mb-3 list-decimal space-y-0.5 pl-5 text-xs text-muted-foreground">
+            <li>ดาวน์โหลดแม่แบบ แล้วกรอกในชีต “ข้อมูล” (ดูตัวอย่างและคำอธิบายได้ในชีตถัดไป)</li>
+            <li>วันที่ใส่แบบ วว-ดด-ปปปป · ช่องช่างว่าง = วันหยุดของทุกคน · ใส่ชื่อ = วันลาของคนนั้น</li>
+            <li>เลือกไฟล์ ตรวจรายการ แล้วกดบันทึก — นำเข้าไฟล์เดิมซ้ำจะไม่เพิ่มรายการซ้ำ</li>
+          </ol>
+          <div className="flex flex-wrap items-center gap-2">
+            <a
+              href="/templates/technician-days-off.xlsx"
+              download
+              className="inline-flex h-8 items-center gap-1.5 rounded-md border border-border px-3 text-sm hover:bg-muted"
+            >
+              <Download className="h-4 w-4" /> แม่แบบ Excel
+            </a>
+            <input
+              ref={fileRef}
+              type="file"
+              accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+              className="hidden"
+              onChange={(e) => check(e.target.files?.[0])}
+            />
+            <Button type="button" size="sm" onClick={() => fileRef.current?.click()} disabled={pending}>
+              <Upload className="h-4 w-4" /> เลือกไฟล์…
+            </Button>
+            {fileName ? <span className="truncate text-xs text-muted-foreground">{fileName}</span> : null}
+            {pending ? <span className="text-xs text-muted-foreground">กำลังทำงาน…</span> : null}
+          </div>
+          {error ? (
+            <p className="mt-3 rounded-md bg-red-50 px-3 py-2 text-sm text-red-700 dark:bg-red-950/40 dark:text-red-300">
+              {error}
+            </p>
+          ) : null}
+          {notice ? (
+            <p className="mt-3 rounded-md bg-green-50 px-3 py-2 text-sm text-green-700 dark:bg-green-950/40 dark:text-green-300">
+              {notice}
+            </p>
+          ) : null}
+
+          {preview ? (
+            <div className="mt-3">
+              <div className="mb-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
+                <span className="font-medium text-green-700 dark:text-green-400">ใหม่ {fresh.length}</span>
+                {dupes ? <span className="text-muted-foreground">มีอยู่แล้ว {dupes}</span> : null}
+                {bad ? <span className="font-medium text-red-600">ผิด {bad} (จะไม่ถูกบันทึก)</span> : null}
+              </div>
+              <div className="max-h-72 overflow-auto rounded-md border border-border">
+                <table className="w-full text-xs">
+                  <thead className="sticky top-0 bg-muted text-left text-muted-foreground">
+                    <tr>
+                      <th className="px-2 py-1.5 font-medium">แถว</th>
+                      <th className="px-2 py-1.5 font-medium">วันที่</th>
+                      <th className="px-2 py-1.5 font-medium">รายการ</th>
+                      <th className="px-2 py-1.5 font-medium">ใคร</th>
+                      <th className="px-2 py-1.5 font-medium">สถานะ</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {preview.map((r) => (
+                      <tr key={r.row} className={cn("border-t border-border", r.error && "bg-red-50/60 dark:bg-red-950/20")}>
+                        <td className="px-2 py-1.5 text-muted-foreground">{r.row}</td>
+                        <td className="whitespace-nowrap px-2 py-1.5">
+                          {r.error && !/^\d{4}-\d{2}-\d{2}$/.test(r.start) ? r.start || "—" : fmtRange(r.start, r.end || r.start)}
+                        </td>
+                        <td className="px-2 py-1.5">{r.title || <span className="text-muted-foreground">—</span>}</td>
+                        <td className="px-2 py-1.5">{r.who}</td>
+                        <td className="px-2 py-1.5">
+                          {r.error ? (
+                            <span className="text-red-600">{r.error}</span>
+                          ) : r.duplicate ? (
+                            <span className="text-muted-foreground">มีอยู่แล้ว</span>
+                          ) : (
+                            <span className="text-green-700 dark:text-green-400">ใหม่</span>
+                          )}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <div className="mt-3 flex justify-end gap-2">
+                <Button type="button" variant="outline" size="sm" onClick={reset} disabled={pending}>
+                  ยกเลิก
+                </Button>
+                <Button type="button" size="sm" onClick={save} disabled={pending || !fresh.length}>
+                  <Check className="h-4 w-4" /> บันทึก {fresh.length} รายการ
+                </Button>
+              </div>
+            </div>
+          ) : null}
+        </div>
+
+        <div>
+          <div className="mb-2 flex items-center justify-between gap-2">
+            <div className="text-sm font-medium">
+              ที่บันทึกไว้ <span className="font-normal text-muted-foreground">({listed.length})</span>
+            </div>
+            {pastCount ? (
+              <button
+                type="button"
+                onClick={() => setShowPast((v) => !v)}
+                className="text-xs text-muted-foreground underline-offset-2 hover:underline"
+              >
+                {showPast ? "ซ่อนที่ผ่านมาแล้ว" : `แสดงที่ผ่านมาแล้ว (${pastCount})`}
+              </button>
+            ) : null}
+          </div>
+          {listed.length === 0 ? (
+            <p className="rounded-md border border-dashed border-border py-6 text-center text-sm text-muted-foreground">
+              ยังไม่มีวันหยุดหรือวันลา{pastCount && !showPast ? "ที่จะมาถึง" : ""}
+            </p>
+          ) : (
+            <ul className="max-h-72 divide-y divide-border overflow-auto rounded-md border border-border">
+              {listed.map((d) => {
+                const who = d.technicianId ? techById.get(d.technicianId) : null;
+                return (
+                  <li key={d.id} className="flex items-center gap-3 px-3 py-2 text-sm">
+                    <span
+                      className={cn(
+                        "shrink-0 rounded-full px-2 py-0.5 text-[11px] font-medium",
+                        d.technicianId
+                          ? "bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300"
+                          : "bg-red-100 text-red-700 dark:bg-red-950/60 dark:text-red-300"
+                      )}
+                    >
+                      {d.technicianId ? "ลา" : "วันหยุด"}
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <div className="truncate">{d.title || (d.technicianId ? "ลา" : "วันหยุด")}</div>
+                      <div className="text-xs text-muted-foreground">{fmtRange(d.start, d.end)}</div>
+                    </div>
+                    {who ? (
+                      <span
+                        className="shrink-0 rounded-full px-2 py-0.5 text-xs font-semibold"
+                        style={{ backgroundColor: techColor(who), color: textOn(techColor(who)) }}
+                      >
+                        {shortName(who)}
+                      </span>
+                    ) : d.technicianId ? null : (
+                      <span className="shrink-0 text-xs text-muted-foreground">ทุกคน</span>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => remove(d)}
+                      disabled={pending}
+                      aria-label="ลบ"
+                      title="ลบ"
+                      className="shrink-0 rounded p-1 text-muted-foreground hover:bg-muted hover:text-destructive disabled:opacity-50"
+                    >
+                      <Trash2 className="h-4 w-4" />
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </div>
+      </div>
+    </Modal>
   );
 }
 

@@ -165,6 +165,20 @@ export interface Technician extends Mutable {
   color: string | null;
 }
 
+/** A stretch of days off (migration 0062): a holiday for everyone when
+ *  technician_id is null, else that technician's leave. */
+export interface TechnicianDayOff {
+  id: string;
+  org_id: string;
+  technician_id: string | null;
+  /** YYYY-MM-DD, both days included. */
+  start_date: string;
+  end_date: string;
+  title: string;
+  created_at: string;
+  created_by: string | null;
+}
+
 export interface TechnicianTeam {
   id: string;
   org_id: string;

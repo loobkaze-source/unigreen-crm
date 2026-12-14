@@ -2,7 +2,7 @@ import { rows } from "@/lib/data";
 import { bangkokDay, fmtTime } from "@/lib/format";
 import { requireFullAccess } from "@/lib/page-access";
 import { statusMeta, woCode } from "../../work-orders/constants";
-import { TechnicianCalendar, type CalEntry } from "./technician-calendar";
+import { TechnicianCalendar, type CalEntry, type DayOff } from "./technician-calendar";
 
 /** A to-one embed comes back as an object; the generated types say array. */
 const embeddedName = (v: unknown): string | null => {
@@ -23,7 +23,7 @@ const embeddedName = (v: unknown): string | null => {
 export default async function TechnicianCalendarPage() {
   const { supabase, org } = await requireFullAccess();
 
-  const [techRes, teamsRes, woRes, crewRes, trainingRes, traineesRes] = await Promise.all([
+  const [techRes, teamsRes, woRes, crewRes, trainingRes, traineesRes, offRes] = await Promise.all([
     supabase
       .from("technicians")
       .select("id, name, nickname, team_id, active, color")
@@ -50,7 +50,22 @@ export default async function TechnicianCalendarPage() {
       .eq("type", "training")
       .not("due_date", "is", null),
     supabase.from("activity_technicians").select("activity_id, technician_id").eq("org_id", org.id),
+    supabase
+      .from("technician_days_off")
+      .select("id, technician_id, start_date, end_date, title")
+      .eq("org_id", org.id)
+      .order("start_date", { ascending: true }),
   ]);
+  // Days off are extra: if they cannot be read (say, before their table
+  // exists) the calendar still opens, just without them.
+  if (offRes.error) console.error("[technicians/calendar] days off:", offRes.error.message);
+  const daysOff: DayOff[] = (offRes.error ? [] : offRes.data ?? []).map((d) => ({
+    id: d.id as string,
+    technicianId: (d.technician_id as string | null) ?? null,
+    start: d.start_date as string,
+    end: d.end_date as string,
+    title: (d.title as string) ?? "",
+  }));
 
   const crewOf = new Map<string, Set<string>>();
   for (const c of rows(crewRes)) {
@@ -127,6 +142,7 @@ export default async function TechnicianCalendarPage() {
       }))}
       teams={rows(teamsRes).map((t) => ({ id: t.id as string, name: t.name as string }))}
       entries={entries}
+      daysOff={daysOff}
     />
   );
 }
