@@ -5,7 +5,8 @@ import { CasesView } from "./cases-view";
 import { searchedRecordNumber } from "@/lib/search";
 import { requireFullAccess } from "@/lib/page-access";
 import { CASE_DEPTS } from "./constants";
-import { firstStart } from "@/lib/sla";
+import { SLA_JOB_COLUMNS, slaStop, type SlaJob } from "@/lib/sla";
+import type { SlaPriority } from "@/lib/database.types";
 
 const CASES_PAGE_LIMIT = 200;
 
@@ -24,9 +25,9 @@ export default async function CasesPage({
     supabase
       .from("cases")
       .select(
-        // work_orders: when each job started on site, which is when the
-        // case's SLA clock stops.
-        "*, case_attachments(id, path, name, mime, created_at), case_assets(equipment_id, condition, equipment(name, serial_number)), work_orders(started_at)"
+        // work_orders: when each job started and finished, which is when the
+        // case's SLA clock stops (see slaStop).
+        `*, case_attachments(id, path, name, mime, created_at), case_assets(equipment_id, condition, equipment(name, serial_number)), work_orders(${SLA_JOB_COLUMNS})`
       )
       .eq("org_id", org.id);
   const newest = <Q extends { order: (c: string, o: object) => Q }>(q: Q) =>
@@ -179,7 +180,10 @@ export default async function CasesPage({
   // When each case was first answered on site — the SLA clock's stop.
   const respondedAt: Record<string, string> = {};
   for (const c of cases) {
-    const at = firstStart((c as { work_orders?: { started_at: string | null }[] }).work_orders);
+    const at = slaStop(
+      c.sla_priority as SlaPriority | null,
+      (c as { work_orders?: SlaJob[] }).work_orders
+    );
     if (at) respondedAt[c.id as string] = at;
   }
 

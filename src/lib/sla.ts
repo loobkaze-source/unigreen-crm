@@ -4,29 +4,90 @@ import { bangkokDay } from "@/lib/format";
 type Tone = "default" | "primary" | "success" | "warning" | "danger" | "info" | "muted";
 
 /**
- * Shell's work-order priorities and the response each one is owed
- * (ART008 Section V).
- *
- * `response` is the contract's own range. The actual target inside it is set by
- * Shell from the site's Tier and the asset's priority, which the CRM does not
- * hold, so `proposedDue` starts from the tight end of the range and the person
- * opening the case moves the due time if Shell gave them a longer one. A case
- * that shows late too early is a phone call; one that shows on time while it
- * is late is a penalty.
+ * Where an EV station is, for its resolution deadline: Bangkok and the five
+ * provinces around it, or anywhere else (UGP-POL-SLA-001 §3). Sites carry no
+ * province, so the person opening the case picks it; it shapes the proposed
+ * due time and is not stored.
  */
-export const SLA_PRIORITIES: {
+export type SlaRegion = "metro" | "upcountry";
+export const SLA_REGIONS: { value: SlaRegion; label: string }[] = [
+  { value: "metro", label: "กทม./ปริมณฑล" },
+  { value: "upcountry", label: "ต่างจังหวัด" },
+];
+
+/**
+ * The two SLA schemes a case can carry, and what stops each one's clock.
+ *
+ * - shell — Shell's work-order priorities (ART008 Section V). The promise is a
+ *   response: the clock stops when a technician starts work on site.
+ * - ev — Unigreen's EV charging station policy (UGP-POL-SLA-001 §4). The
+ *   promise is a resolution: the clock stops when the charger is fixed.
+ */
+export type SlaScheme = "shell" | "ev";
+export const SLA_SCHEMES: { value: SlaScheme; label: string }[] = [
+  { value: "shell", label: "Shell (ART008)" },
+  { value: "ev", label: "สถานีชาร์จ EV (UGP-POL-SLA-001)" },
+];
+
+export type SlaLevel = {
   value: SlaPriority;
+  scheme: SlaScheme;
+  /** What a badge says: "P5", "CAT 1". */
+  short: string;
   label: string;
+  /** The promise as the document words it, for the picker and the hint. */
   response: string;
   tone: Tone;
-  /** The tight end of the range: hours, or "sbd" for same business day. */
-  due: number | "sbd";
-}[] = [
-  { value: "P5", label: "เหตุฉุกเฉิน / น้ำมันหมดทั้งสถานี", response: "4 ชม.", tone: "danger", due: 4 },
-  { value: "P4", label: "HSSE — ทำให้ปลอดภัย (Make safe)", response: "4 ชม. / ภายในวัน", tone: "danger", due: 4 },
-  { value: "P3", label: "อุปกรณ์ใช้งานไม่ได้", response: "ภายในวัน – 24 ชม.", tone: "warning", due: "sbd" },
-  { value: "P2", label: "ใช้งานได้ แต่กระทบการขาย", response: "24 ชม. – 5 วัน", tone: "info", due: 24 },
-  { value: "P1", label: "ความสวยงาม (Look & feel)", response: "5 – 30 วัน", tone: "muted", due: 5 * 24 },
+  /** The tight end of the range: hours, "sbd" for same business day, or
+   *  hours by region. */
+  due: number | "sbd" | Record<SlaRegion, number>;
+};
+
+/**
+ * Shell: `response` is the contract's own range. The actual target inside it is
+ * set by Shell from the site's Tier and the asset's priority, which the CRM
+ * does not hold, so `proposedDue` starts from the tight end of the range and
+ * the person opening the case moves the due time if Shell gave them a longer
+ * one. A case that shows late too early is a phone call; one that shows on
+ * time while it is late is a penalty.
+ *
+ * EV: the due time is the resolution the policy guarantees. Its response times
+ * (30 min / 1 hr / 4 hr) are an internal target the CRM has no timestamp for,
+ * so they are shown, not tracked.
+ */
+export const SLA_PRIORITIES: SlaLevel[] = [
+  { value: "P5", scheme: "shell", short: "P5", label: "เหตุฉุกเฉิน / น้ำมันหมดทั้งสถานี", response: "4 ชม.", tone: "danger", due: 4 },
+  { value: "P4", scheme: "shell", short: "P4", label: "HSSE — ทำให้ปลอดภัย (Make safe)", response: "4 ชม. / ภายในวัน", tone: "danger", due: 4 },
+  { value: "P3", scheme: "shell", short: "P3", label: "อุปกรณ์ใช้งานไม่ได้", response: "ภายในวัน – 24 ชม.", tone: "warning", due: "sbd" },
+  { value: "P2", scheme: "shell", short: "P2", label: "ใช้งานได้ แต่กระทบการขาย", response: "24 ชม. – 5 วัน", tone: "info", due: 24 },
+  { value: "P1", scheme: "shell", short: "P1", label: "ความสวยงาม (Look & feel)", response: "5 – 30 วัน", tone: "muted", due: 5 * 24 },
+  {
+    value: "CAT1",
+    scheme: "ev",
+    short: "CAT 1",
+    label: "หัวชาร์จชำรุดเกิน 50% / เสี่ยงต่อความปลอดภัย",
+    response: "ตอบรับ 30 นาที · แก้เสร็จ 24 ชม. กทม./ปริมณฑล, 48 ชม. ต่างจังหวัด",
+    tone: "danger",
+    due: { metro: 24, upcountry: 48 },
+  },
+  {
+    value: "CAT2",
+    scheme: "ev",
+    short: "CAT 2",
+    label: "หัวชาร์จชำรุดไม่เกิน 50%",
+    response: "ตอบรับ 1 ชม. · แก้เสร็จ 48 ชม. กทม./ปริมณฑล, 72 ชม. ต่างจังหวัด",
+    tone: "warning",
+    due: { metro: 48, upcountry: 72 },
+  },
+  {
+    value: "CAT3",
+    scheme: "ev",
+    short: "CAT 3",
+    label: "ชำรุดส่วนอื่นที่ไม่กระทบการชาร์จ",
+    response: "ตอบรับ 4 ชม. · แก้เสร็จ 10 วัน",
+    tone: "info",
+    due: { metro: 10 * 24, upcountry: 10 * 24 },
+  },
 ];
 
 export const isSlaPriority = (v: unknown): v is SlaPriority =>
@@ -34,6 +95,22 @@ export const isSlaPriority = (v: unknown): v is SlaPriority =>
 
 export const slaMeta = (v: SlaPriority | null | undefined) =>
   SLA_PRIORITIES.find((p) => p.value === v) ?? null;
+
+/** True when this level's clock stops at the fix, not at the first start. */
+export const slaCountsToFix = (v: SlaPriority | null | undefined) => slaMeta(v)?.scheme === "ev";
+
+/** What the due-time field is called for this level. */
+export const slaDueLabel = (v: SlaPriority | null | undefined) =>
+  slaCountsToFix(v) ? "ต้องแก้ไขเสร็จภายใน" : "ต้องเข้าหน้างานภายใน";
+
+/** The line under the picker that says what the level promises. */
+export function slaHint(v: SlaPriority | null | undefined): string | null {
+  const meta = slaMeta(v);
+  if (!meta) return null;
+  if (meta.scheme === "ev")
+    return `ตามนโยบาย UGP-POL-SLA-001 ${meta.short}: ${meta.response} — เหตุที่เสี่ยงต่อความปลอดภัย (อาร์ค ไหม้ ควัน ไฟรั่ว) ให้ใช้ CAT 1 เสมอ แก้กำหนดเวลาได้ถ้ามีเหตุหยุดนับเวลาตามข้อ 7`;
+  return `ตามสัญญา ${meta.short}: ${meta.response} — เวลาจริงขึ้นกับ Tier ของไซต์และ Asset Priority ที่ Shell กำหนด แก้กำหนดเวลาได้ถ้า Shell ให้เวลามากกว่านี้`;
+}
 
 const HOUR = 3600_000;
 
@@ -44,8 +121,14 @@ const HOUR = 3600_000;
  * contract does not define business hours, so this is the plain reading; a
  * case logged late in the evening gets little time and its due time can be
  * moved to what Shell actually expects.
+ *
+ * An EV level with no region given takes Bangkok's, the tighter one.
  */
-export function proposedDue(priority: SlaPriority, from: string | Date): string | null {
+export function proposedDue(
+  priority: SlaPriority,
+  from: string | Date,
+  region: SlaRegion = "metro"
+): string | null {
   const meta = slaMeta(priority);
   const start = from instanceof Date ? from : new Date(from);
   if (!meta || Number.isNaN(start.getTime())) return null;
@@ -53,7 +136,8 @@ export function proposedDue(priority: SlaPriority, from: string | Date): string 
     const day = bangkokDay(start);
     return new Date(`${day}T23:59:59+07:00`).toISOString();
   }
-  return new Date(start.getTime() + meta.due * HOUR).toISOString();
+  const hours = typeof meta.due === "number" ? meta.due : meta.due[region];
+  return new Date(start.getTime() + hours * HOUR).toISOString();
 }
 
 /** "3 ชม. 20 นาที", "2 วัน 4 ชม." — the coarse half of a duration. */
@@ -76,38 +160,87 @@ export type SlaState = {
 /**
  * Where a case stands against its SLA.
  *
- * The clock stops when a technician starts work on site — the earliest
- * `started_at` among the case's work orders. That is the moment a response is
- * something the customer can see; a job being accepted on a phone is not.
- * Returns null for a case with no SLA, and needs `now` from the caller so a
- * server render and the browser agree on the answer.
+ * `stoppedAt` is when the clock stopped, from `slaStop`. Returns null for a
+ * case with no SLA, and needs `now` from the caller so a server render and the
+ * browser agree on the answer.
  */
 export function slaState(
   c: { sla_priority: SlaPriority | null; sla_due_at: string | null; status: string },
-  respondedAt: string | null,
+  stoppedAt: string | null,
   now: number
 ): SlaState | null {
   if (!c.sla_priority || !c.sla_due_at) return null;
   const due = Date.parse(c.sla_due_at);
   if (Number.isNaN(due)) return null;
-  if (respondedAt) {
-    const at = Date.parse(respondedAt);
+  if (stoppedAt) {
+    const at = Date.parse(stoppedAt);
     return at <= due
       ? { key: "met", label: "ทันเวลา", tone: "success" }
       : { key: "missed", label: `ช้า ${fmtSpan(at - due)}`, tone: "danger" };
   }
-  // Closed with no start time on any job: nothing says when the response came.
-  if (c.status === "closed") return { key: "unrecorded", label: "ไม่มีเวลาเริ่มงาน", tone: "muted" };
+  // Closed with nothing on its jobs that says when the clock stopped.
+  if (c.status === "closed")
+    return {
+      key: "unrecorded",
+      label: slaCountsToFix(c.sla_priority) ? "ไม่มีเวลาแก้ไขเสร็จ" : "ไม่มีเวลาเริ่มงาน",
+      tone: "muted",
+    };
   return now <= due
     ? { key: "due", label: `เหลือ ${fmtSpan(due - now)}`, tone: due - now < 2 * HOUR ? "warning" : "info" }
     : { key: "overdue", label: `เลยกำหนด ${fmtSpan(now - due)}`, tone: "danger" };
 }
 
+/** What `slaStop` reads off a case's work orders. */
+export type SlaJob = {
+  status?: string | null;
+  started_at: string | null;
+  finished_at?: string | null;
+  completed_at?: string | null;
+};
+
+/** The columns to embed as `work_orders(...)` for `slaStop`. */
+export const SLA_JOB_COLUMNS = "status, started_at, finished_at, completed_at";
+
 /** The earliest start among a case's work orders, or null if none started. */
-export function firstStart(jobs: { started_at: string | null }[] | null | undefined): string | null {
+export function firstStart(jobs: SlaJob[] | null | undefined): string | null {
   let best: string | null = null;
   for (const j of jobs ?? []) {
     if (j.started_at && (!best || Date.parse(j.started_at) < Date.parse(best))) best = j.started_at;
   }
   return best;
+}
+
+const OPEN_JOB = new Set(["new", "scheduled", "in_progress", "on_hold"]);
+
+/**
+ * When the fix landed: the last finish among the case's completed jobs, once
+ * no job on it is still open. A first visit that ended with a second one
+ * booked has not fixed the charger, so the clock keeps running until that one
+ * is done too. Cancelled jobs count for nothing. The service report's finish
+ * time is the one on site; the job's completion stamp, when the report has
+ * none, is the next best.
+ */
+export function lastFix(jobs: SlaJob[] | null | undefined): string | null {
+  let best: string | null = null;
+  for (const j of jobs ?? []) {
+    if (j.status && OPEN_JOB.has(j.status)) return null;
+    if (j.status !== "completed") continue;
+    const at = j.finished_at ?? j.completed_at ?? null;
+    if (at && (!best || Date.parse(at) > Date.parse(best))) best = at;
+  }
+  return best;
+}
+
+/**
+ * When a case's SLA clock stopped, for the scheme its level belongs to:
+ *
+ * - Shell — the first start on site. That is the moment a response is
+ *   something the customer can see; a job being accepted on a phone is not.
+ * - EV — the fix (see `lastFix`).
+ */
+export function slaStop(
+  priority: SlaPriority | null | undefined,
+  jobs: SlaJob[] | null | undefined
+): string | null {
+  return slaCountsToFix(priority) ? lastFix(jobs) : firstStart(jobs);
 }

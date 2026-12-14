@@ -31,7 +31,7 @@ export type CaseInput = {
    *  one is mirrored into cases.equipment_id for backward compatibility. */
   assets?: { equipment_id: string; condition?: AssetCondition | null }[];
   case_date?: string | null;
-  /** Shell's P1–P5; empty means the case carries no SLA. */
+  /** Shell's P1–P5 or the EV station CAT1–3; empty means no SLA. */
   sla_priority?: string | null;
   /** Bangkok wall clock from the picker. Empty: proposed from the priority. */
   sla_due_at?: string | null;

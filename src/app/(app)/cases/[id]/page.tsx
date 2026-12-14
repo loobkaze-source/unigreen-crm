@@ -9,7 +9,7 @@ import type { Case, CaseStatus } from "@/lib/database.types";
 import { CASE_ROLES, hasRole } from "@/lib/roles";
 import { CaseDetail } from "./case-detail";
 import { requireFullAccess } from "@/lib/page-access";
-import { firstStart } from "@/lib/sla";
+import { slaStop } from "@/lib/sla";
 
 type Named = { name: string } | null;
 type CaseRow = Case & {
@@ -38,6 +38,7 @@ type WoRow = {
   job_class: string | null;
   scheduled_start: string | null;
   started_at: string | null;
+  finished_at: string | null;
   completed_at: string | null;
   technicians: { name: string; nickname: string | null } | null;
   work_order_technicians: { technicians: { name: string; nickname: string | null } | null }[];
@@ -88,7 +89,7 @@ export default async function CaseDetailPage({
     supabase
       .from("work_orders")
       .select(
-        "id, number, report_no, title, status, job_class, scheduled_start, started_at, completed_at, " +
+        "id, number, report_no, title, status, job_class, scheduled_start, started_at, finished_at, completed_at, " +
           "technicians(name, nickname), work_order_technicians(technicians(name, nickname))"
       )
       .eq("org_id", org.id)
@@ -145,7 +146,7 @@ export default async function CaseDetailPage({
   return (
     <CaseDetail
       caseRow={caseRow}
-      respondedAt={firstStart(workOrders)}
+      respondedAt={slaStop(caseRow.sla_priority, workOrders)}
       companyName={caseRow.companies?.name ?? null}
       site={caseRow.sites}
       contact={

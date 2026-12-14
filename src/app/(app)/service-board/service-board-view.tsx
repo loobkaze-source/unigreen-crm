@@ -47,7 +47,7 @@ type CaseRow = {
   site: string | null;
   sla_priority: SlaPriority | null;
   sla_due_at: string | null;
-  /** When a technician first started work on it — the SLA clock stop. */
+  /** When the SLA clock stopped (see slaStop): first start for Shell, the fix for EV. */
   responded_at: string | null;
 };
 const caseCode = (c: CaseRow) =>
@@ -161,8 +161,9 @@ export function ServiceBoardView({
   );
   const boardCases = useMemo(
     () => {
-      // Cases still waiting on an SLA response come first, nearest deadline at
-      // the top; the rest keep the newest-first order they arrived in.
+      // Cases whose SLA clock is still running come first (a Shell case until
+      // work starts, an EV case until it is fixed), nearest deadline at the
+      // top; the rest keep the newest-first order they arrived in.
       const waiting = (c: CaseRow) => (c.sla_due_at && !c.responded_at ? Date.parse(c.sla_due_at) : null);
       return cases
         .filter((c) => c.dept_code === active)
@@ -401,7 +402,7 @@ export function ServiceBoardView({
                           const st = now === null ? null : slaState(c, c.responded_at, now);
                           return (
                             <>
-                              <Badge tone={p.tone}>{p.value}</Badge>
+                              <Badge tone={p.tone}>{p.short}</Badge>
                               {st ? <Badge tone={st.tone}>{st.label}</Badge> : null}
                             </>
                           );

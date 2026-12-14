@@ -438,14 +438,15 @@ export interface Case extends Mutable {
   case_date: string | null;
   source: string | null;
   owner_id: string | null;
-  /** The contract's work-order priority. Null: this case carries no SLA. */
+  /** Shell's P1–P5 or the EV station CAT1–3. Null: this case carries no SLA. */
   sla_priority: SlaPriority | null;
   /** When the response is due by. Set with the priority, editable after. */
   sla_due_at: string | null;
 }
 
-/** Shell's work-order priorities, P5 the most urgent (ART008 Section V). */
-export type SlaPriority = "P1" | "P2" | "P3" | "P4" | "P5";
+/** Shell's work-order priorities, P5 the most urgent (ART008 Section V), and
+ *  the EV charging station levels, CAT1 the most urgent (UGP-POL-SLA-001). */
+export type SlaPriority = "P1" | "P2" | "P3" | "P4" | "P5" | "CAT1" | "CAT2" | "CAT3";
 
 export interface CaseAttachment {
   id: string;
