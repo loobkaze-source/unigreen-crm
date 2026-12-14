@@ -165,6 +165,22 @@ export interface Technician extends Mutable {
   color: string | null;
 }
 
+/** One answer a technician gave to a job given to them (migration 0067). */
+export interface WorkOrderResponse {
+  id: string;
+  org_id: string;
+  /** Null once the job itself is deleted; job_label still names it. */
+  work_order_id: string | null;
+  technician_id: string;
+  response: "accepted" | "declined";
+  /** Why they declined; null for an acceptance. */
+  reason: string | null;
+  /** The job's code and title when they answered, e.g. "WO-0012 · ตู้ชาร์จไม่จ่ายไฟ". */
+  job_label: string;
+  created_at: string;
+  created_by: string | null;
+}
+
 /** A stretch of days off (migration 0062): a holiday for everyone when
  *  technician_id is null, else that technician's leave. */
 export interface TechnicianDayOff {

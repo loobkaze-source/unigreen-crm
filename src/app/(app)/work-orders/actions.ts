@@ -7,8 +7,8 @@ import { isTechnicianOnly } from "@/lib/roles";
 import { isOwnStoragePath } from "@/lib/storage-path";
 import { bangkokInputToIso } from "@/lib/format";
 import { SERVICE_BOARDS } from "@/lib/departments";
-import { DEFAULT_WO_TYPE } from "./constants";
-import { loadJobSnapshot, notifyJob, type JobNotice } from "@/lib/push";
+import { DEFAULT_WO_TYPE, woCode } from "./constants";
+import { loadJobSnapshot, notifyDeclined, notifyJob, type JobNotice } from "@/lib/push";
 import type {
   WorkOrderPriority,
   WorkOrderStatus,
@@ -124,7 +124,7 @@ export async function saveWorkOrder(input: WorkOrderInput): Promise<ActionResult
     // must not restamp its history (or re-trigger the asset restore).
     const { data: existing, error: exErr } = await supabase
       .from("work_orders")
-      .select("status, technician_id, scheduled_start")
+      .select("status, technician_id, scheduled_start, priority")
       .eq("id", input.id)
       .eq("org_id", org.id)
       .maybeSingle();
@@ -162,6 +162,7 @@ export async function saveWorkOrder(input: WorkOrderInput): Promise<ActionResult
         status: payload.status as WorkOrderStatus,
         technician_id: payload.technician_id as string | null,
         scheduled_start: startIso,
+        priority: payload.priority as string,
       },
       await crewOf(supabase, org.id, input.id)
     );
@@ -221,6 +222,7 @@ type JobState = {
   status: WorkOrderStatus | string;
   technician_id: string | null;
   scheduled_start: string | null;
+  priority?: string | null;
 };
 
 /** Same instant, whatever the spelling ("+00:00" from Postgres, "Z" from us). */
@@ -302,6 +304,13 @@ function editNotices(before: JobState, after: JobState, crew: string[] = []): Jo
     out.push({ kind: "rescheduled", technicianId: now });
   }
   if (moved) out.push(...helpers("rescheduled"));
+  // Turned ด่วน on a later save: everyone still on the job hears it, unless
+  // they are already being told something this save (which says ด่วน! too).
+  if (after.priority === "urgent" && before.priority !== "urgent") {
+    const told = new Set(out.map((n) => n.technicianId));
+    if (now && !told.has(now)) out.push({ kind: "made_urgent", technicianId: now });
+    for (const h of helpers("made_urgent")) if (!told.has(h.technicianId)) out.push(h);
+  }
   return out;
 }
 
@@ -413,10 +422,110 @@ export async function acceptWorkOrder(id: string): Promise<ActionResult> {
     .eq("id", id)
     .eq("org_id", org.id);
   if (error) return fail(error.message);
+  await recordResponse(ctx, id, techId, "accepted", null);
   revalidatePath("/my-jobs");
   revalidatePath("/work-orders");
   revalidatePath(`/work-orders/${id}`);
   revalidatePath("/service-board");
+  return ok(id);
+}
+
+/**
+ * Adds a technician's answer to their record (work_order_responses). The
+ * label is taken now, so the record still reads after the job is deleted.
+ * A failure is returned, not thrown: the answer itself has already been saved.
+ */
+async function recordResponse(
+  ctx: Awaited<ReturnType<typeof getSessionContext>>,
+  workOrderId: string,
+  technicianId: string,
+  response: "accepted" | "declined",
+  reason: string | null
+): Promise<string | null> {
+  const { data: wo } = await ctx.supabase
+    .from("work_orders")
+    .select("number, report_no, title")
+    .eq("id", workOrderId)
+    .maybeSingle();
+  const { error } = await ctx.supabase.from("work_order_responses").insert({
+    org_id: ctx.org.id,
+    work_order_id: workOrderId,
+    technician_id: technicianId,
+    response,
+    reason,
+    job_label: wo
+      ? `${woCode({ number: wo.number as number | null, report_no: wo.report_no as string | null })} · ${wo.title}`
+      : "",
+    created_by: ctx.userId,
+  });
+  if (error) console.error("[work-orders] could not record the response", error);
+  return error?.message ?? null;
+}
+
+/** What a decline's reason may be at most; a note, not a report. */
+const DECLINE_REASON_MAX = 500;
+
+/**
+ * The assigned technician turns the job down ("ปฏิเสธ"), saying why. It comes
+ * off them — no technician, no acceptance — so it reads as waiting for one
+ * again, and whoever raised it is told. Only before work starts: a job under
+ * way or finished is not declined, it is handed over or reopened.
+ */
+export async function declineWorkOrder(id: string, reason: string): Promise<ActionResult> {
+  const ctx = await getSessionContext();
+  const { supabase, org, userId } = ctx;
+  const why = reason?.trim().slice(0, DECLINE_REASON_MAX) ?? "";
+  if (!why) return fail("กรุณาระบุเหตุผลที่ปฏิเสธงาน");
+
+  const [techId, woRes] = await Promise.all([
+    myTechnicianId(ctx),
+    supabase
+      .from("work_orders")
+      .select("technician_id, status, owner_id")
+      .eq("id", id)
+      .eq("org_id", org.id)
+      .maybeSingle(),
+  ]);
+  if (woRes.error) return fail(woRes.error.message);
+  const wo = woRes.data;
+  if (!wo) return fail("ไม่พบใบสั่งงาน");
+  // Only the technician it was given to; nobody declines on their behalf.
+  if (!techId || wo.technician_id !== techId) return fail(NOT_YOURS);
+  if (!["new", "scheduled", "on_hold"].includes(wo.status as string)) {
+    return fail("งานนี้เริ่มไปแล้วหรือปิดแล้ว ปฏิเสธไม่ได้ — แจ้งผู้จ่ายงานแทน");
+  }
+
+  // Read before the change: afterwards the job no longer names them.
+  const job = await loadJobSnapshot(org.id, id);
+  const { error } = await supabase
+    .from("work_orders")
+    .update({ technician_id: null, accepted_at: null, accepted_by: null })
+    .eq("id", id)
+    .eq("org_id", org.id);
+  if (error) return fail(error.message);
+  // The job no longer remembers them; their record does.
+  const rErr = await recordResponse(ctx, id, techId, "declined", why);
+  if (rErr) return fail("ปฏิเสธงานแล้ว แต่บันทึกประวัติไม่สำเร็จ: " + rErr);
+
+  const { data: me } = await supabase
+    .from("technicians")
+    .select("name, nickname")
+    .eq("id", techId)
+    .maybeSingle();
+  await notifyDeclined(
+    org.id,
+    job,
+    (wo.owner_id as string | null) ?? null,
+    (me?.nickname as string) || (me?.name as string) || "ช่าง",
+    why,
+    userId
+  );
+
+  revalidatePath("/my-jobs");
+  revalidatePath("/work-orders");
+  revalidatePath(`/work-orders/${id}`, "layout");
+  revalidatePath("/service-board");
+  revalidatePath(`/technicians/${techId}`);
   return ok(id);
 }
 

@@ -23,6 +23,8 @@ import {
   Plus,
   Images,
   Trash2,
+  ThumbsDown,
+  ThumbsUp,
   TriangleAlert,
   User,
   Wrench,
@@ -44,6 +46,7 @@ import { createClient } from "@/lib/supabase/client";
 import { cn, formatCurrency } from "@/lib/utils";
 import { shrinkImage } from "@/lib/image";
 import { SignaturePad } from "@/components/app/signature-pad";
+import { DeclineDialog } from "@/components/app/decline-dialog";
 import {
   DiagnosisCard,
   ServiceReportCard,
@@ -74,6 +77,7 @@ import {
   arrangeWorkOrderPhotos,
   addWorkOrderPhoto,
   deleteWorkOrderPart,
+  acceptWorkOrder,
   deleteWorkOrder,
   deleteWorkOrderPhoto,
   updateWorkOrderStatus,
@@ -145,6 +149,8 @@ export function WorkOrderDetail({
   orgId,
   signatureUrl,
   canEdit = true,
+  canAccept = false,
+  declined = null,
   backHref = "/work-orders",
   backLabel = "กลับไปใบงาน",
   technicianName,
@@ -177,6 +183,10 @@ export function WorkOrderDetail({
   signatureUrl: string | null;
   /** Field technicians work the job but never restructure or remove it. */
   canEdit?: boolean;
+  /** The signed-in user is this job's technician, so may press รับงาน. */
+  canAccept?: boolean;
+  /** The last technician turned this job down and it has nobody yet. */
+  declined?: { by: string; at: string; reason: string } | null;
   /** Where "back" goes — a field technician can't reach the work-order list. */
   backHref?: string;
   backLabel?: string;
@@ -191,6 +201,7 @@ export function WorkOrderDetail({
 }) {
   const router = useRouter();
   const [editing, setEditing] = useState(false);
+  const [declining, setDeclining] = useState(false);
   // Which photo the full-screen viewer is showing (null = closed). Held as the
   // photo's id, not its index: a delete or reorder while the viewer is open
   // must not silently slide it onto a different photo.
@@ -244,6 +255,13 @@ export function WorkOrderDetail({
       if (!res.ok) alert(res.error);
       // Refresh on failure too, so the controlled Select resyncs to the
       // server state instead of keeping the failed value.
+      router.refresh();
+    });
+  }
+  function accept() {
+    run("accept", async () => {
+      const res = await acceptWorkOrder(workOrder.id);
+      if (!res.ok) alert(res.error);
       router.refresh();
     });
   }
@@ -529,6 +547,53 @@ export function WorkOrderDetail({
                 : "รอช่างกดรับงาน"}
             </p>
           ) : null}
+          {/* The job's own technician, not yet accepted: the one thing to do
+              on arriving from a notification, so it sits above everything. */}
+          {canAccept &&
+          (["new", "scheduled", "on_hold"] as string[]).includes(workOrder.status) ? (
+            <div className="mt-3 flex gap-2">
+              {!workOrder.accepted_at ? (
+                <Button
+                  size="lg"
+                  onClick={accept}
+                  disabled={busy("accept")}
+                  className="flex-[2] sm:flex-none"
+                >
+                  {busy("accept") ? (
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                  ) : (
+                    <ThumbsUp className="h-4 w-4" />
+                  )}
+                  {busy("accept") ? "กำลังบันทึก…" : "รับงาน"}
+                </Button>
+              ) : null}
+              {/* Turning it down needs a reason, asked for in the dialog. */}
+              <Button
+                size="lg"
+                variant="secondary"
+                onClick={() => setDeclining(true)}
+                className="flex-1 text-destructive sm:flex-none"
+              >
+                <ThumbsDown className="h-4 w-4" />
+                ปฏิเสธ
+              </Button>
+            </div>
+          ) : null}
+          {declined ? (
+            <div className="mt-3 rounded-md border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm">
+              <div className="font-medium text-destructive">
+                {declined.by} ปฏิเสธงาน · {fmtDateTime(declined.at)}
+              </div>
+              <div className="mt-0.5">เหตุผล: {declined.reason}</div>
+              <div className="mt-0.5 text-xs text-muted-foreground">ต้องมอบหมายช่างคนใหม่</div>
+            </div>
+          ) : null}
+          <DeclineDialog
+            job={declining ? { id: workOrder.id, label: `${woCode(workOrder)} · ${workOrder.title}` } : null}
+            onClose={() => setDeclining(false)}
+            // The job is no longer theirs, so this page would now refuse them.
+            onDeclined={() => router.push(backHref)}
+          />
         </div>
         {/* flex-wrap: on a phone this row is a status box and two or three
             buttons, and squeezing them into one line is what broke the print

@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState, useTransition } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   HardHat,
@@ -503,7 +504,13 @@ export function TechniciansView({
                     <div className="flex items-center gap-3">
                       <TechBadge t={t} />
                       <div className="whitespace-nowrap">
-                        <span className="font-medium">{t.name}</span>
+                        {/* To their record: jobs accepted and declined. */}
+                        <Link
+                          href={`/technicians/${t.id}`}
+                          className="font-medium hover:text-primary hover:underline"
+                        >
+                          {t.name}
+                        </Link>
                         {t.nickname ? (
                           <div className="text-xs text-muted-foreground">({t.nickname})</div>
                         ) : null}

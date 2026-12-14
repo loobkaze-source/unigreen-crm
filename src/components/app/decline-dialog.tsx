@@ -1,0 +1,98 @@
+"use client";
+
+import { useState, useTransition } from "react";
+import { Loader2 } from "lucide-react";
+import { Modal } from "@/components/ui/modal";
+import { Button } from "@/components/ui/button";
+import { Textarea } from "@/components/ui/textarea";
+import { cn } from "@/lib/utils";
+import { declineWorkOrder } from "@/app/(app)/work-orders/actions";
+
+/** The reasons that come up most, one tap each; anything else is typed. */
+const QUICK_REASONS = ["ติดงานอื่นในเวลานั้น", "ลา / ป่วย", "เดินทางไปไม่ทัน", "ไม่ถนัดงานประเภทนี้"];
+
+/**
+ * Turning a job down, with the reason the dispatcher will read. The reason is
+ * required: a bare "no" tells them nothing about who to give it to instead.
+ */
+export function DeclineDialog({
+  job,
+  onClose,
+  onDeclined,
+}: {
+  /** The job being declined; null keeps the dialog closed. */
+  job: { id: string; label: string } | null;
+  onClose: () => void;
+  onDeclined: () => void;
+}) {
+  const [reason, setReason] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [pending, startTransition] = useTransition();
+
+  function close() {
+    if (pending) return;
+    setReason("");
+    setError(null);
+    onClose();
+  }
+
+  function submit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!job) return;
+    if (!reason.trim()) return setError("กรุณาระบุเหตุผล");
+    setError(null);
+    startTransition(async () => {
+      const res = await declineWorkOrder(job.id, reason);
+      if (!res.ok) return setError(res.error);
+      setReason("");
+      onDeclined();
+    });
+  }
+
+  return (
+    <Modal
+      open={job !== null}
+      onClose={close}
+      title="ปฏิเสธงาน"
+      description={job ? `${job.label} — งานจะถูกส่งกลับไปให้ผู้จ่ายงานมอบหมายช่างคนใหม่` : undefined}
+    >
+      <form onSubmit={submit} className="space-y-3">
+        <div className="flex flex-wrap gap-2">
+          {QUICK_REASONS.map((q) => (
+            <button
+              key={q}
+              type="button"
+              onClick={() => setReason(q)}
+              className={cn(
+                "rounded-full border px-3 py-1.5 text-sm",
+                reason === q
+                  ? "border-primary bg-primary/10 text-primary"
+                  : "border-border bg-card hover:bg-muted"
+              )}
+            >
+              {q}
+            </button>
+          ))}
+        </div>
+        <Textarea
+          value={reason}
+          onChange={(e) => setReason(e.target.value)}
+          placeholder="เหตุผลที่ปฏิเสธ (จำเป็น)"
+          rows={3}
+          maxLength={500}
+          autoFocus
+        />
+        {error ? <p className="text-sm text-destructive">{error}</p> : null}
+        <div className="flex justify-end gap-2">
+          <Button type="button" variant="ghost" onClick={close} disabled={pending}>
+            ยกเลิก
+          </Button>
+          <Button type="submit" variant="destructive" disabled={pending || !reason.trim()}>
+            {pending ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
+            ปฏิเสธงาน
+          </Button>
+        </div>
+      </form>
+    </Modal>
+  );
+}

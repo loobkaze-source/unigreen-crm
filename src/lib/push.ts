@@ -170,6 +170,7 @@ export async function loadJobSnapshot(orgId: string, id: string): Promise<JobSna
 /**
  * assigned      the job is now theirs (for a helper: they are on its crew)
  * rescheduled   their job's appointment moved
+ * made_urgent   their job was marked ด่วน after it was given to them
  * cancelled     their job was called off
  * removed       their job went to someone else
  * crew_removed  a helper was taken off the job's crew
@@ -178,6 +179,7 @@ export async function loadJobSnapshot(orgId: string, id: string): Promise<JobSna
 export type JobNoticeKind =
   | "assigned"
   | "rescheduled"
+  | "made_urgent"
   | "cancelled"
   | "removed"
   | "crew_removed"
@@ -222,6 +224,14 @@ function jobMessage(kind: JobNoticeKind, j: JobSnapshot, helper: boolean): PushM
         url,
         tag,
         urgent,
+      };
+    case "made_urgent":
+      return {
+        title: `ด่วน! ${code(j)}`,
+        body: `${what}\nงานนี้เปลี่ยนเป็นงานด่วน\n${when}${lead}`,
+        url,
+        tag,
+        urgent: true,
       };
     case "cancelled":
       return { title: `ยกเลิกงาน ${code(j)}`, body: `${what}\nงานนี้ถูกยกเลิกแล้ว${lead}`, url, tag };
@@ -274,4 +284,52 @@ export async function notifyJob(
   await Promise.allSettled(
     [...groups.values()].map((g) => pushToUsers(g.users, jobMessage(g.kind, job, g.helper)))
   );
+}
+
+/**
+ * Who hears that a technician declined a job: whoever raised it, or, when
+ * nobody owns it (or the owner is the one declining), the dispatchers and
+ * admins. Never the technician who declined.
+ */
+async function declineRecipients(orgId: string, ownerId: string | null, actorUserId: string) {
+  if (ownerId && ownerId !== actorUserId) return [ownerId];
+  try {
+    const { data, error } = await createAdminClient()
+      .from("organization_members")
+      .select("user_id, role, app_roles")
+      .eq("org_id", orgId);
+    if (error) throw error;
+    return (data ?? [])
+      .filter((m) => {
+        const roles = (m.app_roles as string[] | null) ?? [];
+        return m.role === "owner" || m.role === "admin" || roles.includes("Dispatcher");
+      })
+      .map((m) => m.user_id as string)
+      .filter((u) => u !== actorUserId);
+  } catch (e) {
+    console.error("push: could not look up dispatchers", e);
+    return [];
+  }
+}
+
+/** Tells the dispatcher a technician declined a job, and why. */
+export async function notifyDeclined(
+  orgId: string,
+  job: JobSnapshot | null,
+  ownerId: string | null,
+  technicianName: string,
+  reason: string,
+  actorUserId: string
+): Promise<void> {
+  if (!job || !configure()) return;
+  const users = await declineRecipients(orgId, ownerId, actorUserId);
+  if (!users.length) return;
+  const what = [job.title, job.site].filter(Boolean).join(" · ");
+  await pushToUsers(users, {
+    title: `${job.urgent ? "ด่วน! " : ""}ช่างปฏิเสธงาน ${code(job)}`,
+    body: `${what}\n${technicianName}: ${reason}\nต้องมอบหมายช่างใหม่`,
+    url: `/work-orders/${job.id}`,
+    tag: `wo-${job.id}-declined`,
+    urgent: job.urgent || undefined,
+  });
 }

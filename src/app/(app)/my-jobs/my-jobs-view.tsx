@@ -17,6 +17,7 @@ import {
   PlayCircle,
   User,
   ThumbsUp,
+  ThumbsDown,
 } from "lucide-react";
 import type { WorkOrderPriority, WorkOrderStatus, WorkOrderType } from "@/lib/database.types";
 import { PageHeader } from "@/components/app/page-header";
@@ -29,6 +30,7 @@ import { fmtDateTime } from "@/lib/format";
 import { statusMeta, priorityMeta, typeLabel, woCode, jobClassLabel } from "../work-orders/constants";
 import { createClient } from "@/lib/supabase/client";
 import { SignaturePad } from "@/components/app/signature-pad";
+import { DeclineDialog } from "@/components/app/decline-dialog";
 import {
   acceptWorkOrder,
   saveWorkOrderSignature,
@@ -109,6 +111,7 @@ export function MyJobsView({
   const [busyId, setBusyId] = useState<string | null>(null);
   /** The job whose customer is signing right now, if any. */
   const [signing, setSigning] = useState<Job | null>(null);
+  const [declining, setDeclining] = useState<Job | null>(null);
 
   /**
    * The drawing goes to storage from the browser, as photos do, and only the
@@ -313,6 +316,7 @@ export function MyJobsView({
                     busy={pending && busyId === job.id}
                     onStatus={(s) => setStatus(job, s)}
                     onAccept={() => accept(job)}
+                    onDecline={() => setDeclining(job)}
                     onSign={() => setSigning(job)}
                   />
                 ))}
@@ -321,6 +325,15 @@ export function MyJobsView({
           ))}
         </div>
       )}
+
+      <DeclineDialog
+        job={declining ? { id: declining.id, label: `${woCode(declining)} · ${declining.title}` } : null}
+        onClose={() => setDeclining(null)}
+        onDeclined={() => {
+          setDeclining(null);
+          router.refresh();
+        }}
+      />
 
       <SignaturePad
         open={signing !== null}
@@ -342,12 +355,14 @@ function JobCard({
   busy,
   onStatus,
   onAccept,
+  onDecline,
   onSign,
 }: {
   job: Job;
   busy: boolean;
   onStatus: (s: WorkOrderStatus) => void;
   onAccept: () => void;
+  onDecline: () => void;
   onSign: () => void;
 }) {
   const st = statusMeta(job.status);
@@ -495,6 +510,18 @@ function JobCard({
             <Phone className="h-4 w-4" />
             {job.contactPhone ? "โทรผู้ติดต่อ" : "โทรลูกค้า"}
           </a>
+        ) : null}
+        {needsAccept ? (
+          // Or turn it down, with a reason (asked for in the dialog).
+          <button
+            type="button"
+            disabled={busy}
+            onClick={onDecline}
+            className="flex flex-1 items-center justify-center gap-1.5 bg-card py-3 text-sm font-medium text-destructive active:bg-muted disabled:opacity-50"
+          >
+            <ThumbsDown className="h-4 w-4" />
+            ปฏิเสธ
+          </button>
         ) : null}
         {needsAccept ? (
           // Acknowledge first — the dispatcher needs to know the job was seen.

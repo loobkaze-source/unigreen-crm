@@ -18,7 +18,7 @@ export default async function WorkOrderDetailPage({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
-  const { supabase, org } = await getSessionContext();
+  const { supabase, org, userId } = await getSessionContext();
 
   // Not in this org, or (for a field technician) not assigned to them.
   const { workOrder, fieldOnly } = await loadVisibleWorkOrder(id);
@@ -42,6 +42,8 @@ export default async function WorkOrderDetailPage({
     codesRes,
     history,
     conflicts,
+    myTechRes,
+    lastResponseRes,
   ] = await Promise.all([
     supabase
       .from("work_order_photos")
@@ -125,7 +127,31 @@ export default async function WorkOrderDetailPage({
     // Independent of everything above — in the same wave, not after it.
     loadAudit(supabase, org.id, { table: "work_orders", rowId: id, limit: 100 }),
     loadConflicts(supabase, org.id),
+    // The signed-in user's place on the roster: only the job's own
+    // technician gets the รับงาน button.
+    supabase
+      .from("technicians")
+      .select("id")
+      .eq("org_id", org.id)
+      .eq("user_id", userId)
+      .maybeSingle(),
+    // The last answer a technician gave this job: a decline is what the
+    // dispatcher needs to see while it waits for someone else.
+    supabase
+      .from("work_order_responses")
+      .select("response, reason, created_at, technicians(name, nickname)")
+      .eq("work_order_id", id)
+      .order("created_at", { ascending: false })
+      .limit(1)
+      .maybeSingle(),
   ]);
+  // The embed is to-one (technician_id), whatever the inferred type says.
+  const lastResponse = lastResponseRes.data as unknown as {
+    response: string;
+    reason: string | null;
+    created_at: string;
+    technicians: { name: string; nickname: string | null } | null;
+  } | null;
 
   const photos = rows(photosRes);
   const parts = rows(partsRes);
@@ -215,6 +241,20 @@ export default async function WorkOrderDetailPage({
       orgId={org.id}
       clashes={conflicts.byRecord[id] ?? []}
       canEdit={!fieldOnly}
+      declined={
+        !workOrder.technician_id && lastResponse?.response === "declined"
+          ? {
+              by:
+                lastResponse.technicians?.nickname || lastResponse.technicians?.name || "ช่าง",
+              at: lastResponse.created_at,
+              reason: lastResponse.reason ?? "",
+            }
+          : null
+      }
+      canAccept={
+        !!workOrder.technician_id &&
+        row<{ id: string }>(myTechRes)?.id === workOrder.technician_id
+      }
       backHref={fieldOnly ? "/my-jobs" : "/work-orders"}
       backLabel={fieldOnly ? "กลับไปงานของฉัน" : "กลับไปใบงาน"}
       technicianName={techList.find((t) => t.id === workOrder.technician_id)?.name}
