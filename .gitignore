@@ -64,3 +64,6 @@ backups/
 
 # generated reports and exports (staff lists etc.), do NOT commit
 /reports/
+
+# research notes and source documents (contracts, portal exports), do NOT commit
+/research_notes/
