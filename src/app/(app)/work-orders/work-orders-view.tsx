@@ -43,6 +43,10 @@ import {
 import dynamic from "next/dynamic";
 import type { Option } from "./work-order-modal";
 import { deleteWorkOrder } from "./actions";
+import { SERVICE_BOARDS } from "@/lib/departments";
+
+/** Filter value for jobs with no board — not a real board key. */
+const NO_BOARD = "__none__";
 
 // Loaded on demand — the 500-line modal stays out of the list page's chunk,
 // and its pickers' options are fetched when it opens (form-options.ts).
@@ -95,6 +99,9 @@ export function WorkOrdersView({
     return () => clearTimeout(t);
   }, [query, router, lastPushedQ]);
   const [statusFilter, setStatusFilter] = useState<WorkOrderStatus | "all">("all");
+  // สังกัดงาน — the service board a job belongs to. NO_BOARD catches the few
+  // jobs filed before boards existed, so they can still be found.
+  const [boardFilter, setBoardFilter] = useState<string>("all");
   const [tab, setTab] = useState<"list" | "schedule">("list");
   // Opening straight into the form is the whole point of arriving with a case.
   const [open, setOpen] = useState(!!initialCaseId || !!initialVisit);
@@ -137,6 +144,7 @@ export function WorkOrdersView({
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     return workOrders.filter((w) => {
+      if (boardFilter !== "all" && (w.board_key ?? NO_BOARD) !== boardFilter) return false;
       if (statusFilter !== "all" && w.status !== statusFilter) return false;
       if (!q) return true;
       return (
@@ -145,7 +153,18 @@ export function WorkOrdersView({
         (w.site_address || "").toLowerCase().includes(q)
       );
     });
-  }, [workOrders, query, statusFilter]);
+  }, [workOrders, query, statusFilter, boardFilter]);
+
+  // Counted over the loaded jobs before any other filter, so each chip says
+  // how much work that board holds. "ไม่ระบุ" shows only when such jobs exist.
+  const boardCounts = useMemo(() => {
+    const m = new Map<string, number>();
+    for (const w of workOrders) {
+      const k = w.board_key ?? NO_BOARD;
+      m.set(k, (m.get(k) ?? 0) + 1);
+    }
+    return m;
+  }, [workOrders]);
 
   const columns = useMemo<ColumnDef<WorkOrder>[]>(
     () => [
@@ -266,6 +285,27 @@ export function WorkOrdersView({
           <Plus className="h-4 w-4" /> สร้างใบสั่งงาน
         </Button>
       </PageHeader>
+
+      <div className="mb-3 flex flex-wrap items-center gap-1">
+        <span className="mr-1 text-xs font-medium text-muted-foreground">สังกัดงาน</span>
+        <Chip active={boardFilter === "all"} onClick={() => setBoardFilter("all")}>
+          ทั้งหมด ({workOrders.length})
+        </Chip>
+        {SERVICE_BOARDS.map((b) => (
+          <Chip
+            key={b.value}
+            active={boardFilter === b.value}
+            onClick={() => setBoardFilter(b.value)}
+          >
+            {b.label} ({boardCounts.get(b.value) ?? 0})
+          </Chip>
+        ))}
+        {boardCounts.get(NO_BOARD) ? (
+          <Chip active={boardFilter === NO_BOARD} onClick={() => setBoardFilter(NO_BOARD)}>
+            ไม่ระบุ ({boardCounts.get(NO_BOARD)})
+          </Chip>
+        ) : null}
+      </div>
 
       <div className="mb-4 flex flex-wrap items-center gap-2">
         <div className="relative max-w-xs flex-1">
