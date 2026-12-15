@@ -118,6 +118,18 @@ export async function saveWorkOrder(input: WorkOrderInput): Promise<ActionResult
     scheduled_end: endIso,
     description: input.description?.trim() || null,
   };
+  // A job raised for a case is worked on the case's board when the form
+  // leaves Service Board empty — otherwise it is on no board at all, and the
+  // Service Board shows the case open with no job under it.
+  if (!payload.board_key && payload.case_id) {
+    const { data: c } = await supabase
+      .from("cases")
+      .select("dept_code")
+      .eq("id", payload.case_id as string)
+      .eq("org_id", org.id)
+      .maybeSingle();
+    payload.board_key = oneOf(c?.dept_code, SERVICE_BOARDS.map((b) => b.value));
+  }
   if (input.id) {
     // completed_at marks the moment the job FINISHED — stamp it only on the
     // transition into completed. Editing a long-finished job's description
