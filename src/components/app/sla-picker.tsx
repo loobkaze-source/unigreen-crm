@@ -40,7 +40,9 @@ export function SlaPicker({
   const ev = slaCountsToFix(priority || null);
   const hint = slaHint(priority || null);
   return (
-    <div className="grid gap-3 sm:grid-cols-2">
+    // grid-cols-1 below sm: a grid with no template sizes its one column to
+    // the widest child, and a long SLA option then pushes the form sideways.
+    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
       <div>
         <Label htmlFor="sla_priority">SLA (ระดับความเร่งด่วน)</Label>
         <Select
@@ -63,9 +65,16 @@ export function SlaPicker({
         </Select>
       </div>
       <div>
-        <Label>{slaDueLabel(priority || null)}</Label>
+        <Label htmlFor={priority ? "sla_due" : undefined}>
+          {slaDueLabel(priority || null)}
+        </Label>
         {priority ? (
-          <DatePicker value={due} onChange={(v) => !disabled && onDue(v)} />
+          <DatePicker
+            id="sla_due"
+            value={due}
+            disabled={disabled}
+            onChange={(v) => !disabled && onDue(v)}
+          />
         ) : (
           <p className="py-2 text-sm text-muted-foreground">—</p>
         )}

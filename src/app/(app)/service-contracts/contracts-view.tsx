@@ -9,14 +9,21 @@ import { PageHeader } from "@/components/app/page-header";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Chip } from "@/components/ui/chip";
+import { Chip, ChipRow } from "@/components/ui/chip";
 import { EmptyState } from "@/components/ui/empty-state";
+import { Modal, ModalFooter } from "@/components/ui/modal";
 import {
   useDataTable,
-  DataTablePager,
+  DataTableCardFilters,
+  DataTableCardsFooter,
+  DataTableFrame,
   DataTableHead,
   DataTableNoMatch,
   DataTableFilterToggle,
+  DataTableSortSelect,
+  ListCard,
+  listCardsClass,
+  listTableClass,
   type ColumnDef,
 } from "@/components/ui/data-table";
 import { fmtDate } from "@/lib/format";
@@ -62,6 +69,13 @@ function quickOf(c: ContractRow, today: string): Exclude<Quick, "all"> {
   return "active";
 }
 const dueText = (c: ContractRow) => (c.nextDue ? fmtDate(c.nextDue) : "ครบแล้ว");
+// The same three states as a badge, for the card view, where there is no
+// progress bar to read the state from.
+const QUICK_BADGE: Record<Exclude<Quick, "all">, { label: string; tone: "info" | "danger" | "success" }> = {
+  active: { label: "ยังมีผล", tone: "info" },
+  expired: { label: "หมดอายุ", tone: "danger" },
+  complete: { label: "เข้าบริการครบแล้ว", tone: "success" },
+};
 
 export function ContractsView({
   contracts,
@@ -83,7 +97,10 @@ export function ContractsView({
   const today = new Date().toISOString().slice(0, 10);
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState<ServiceContract | null>(null);
-  const [, startTransition] = useTransition();
+  // The contract a delete has been asked for, until it is confirmed or let go.
+  const [deleting, setDeleting] = useState<ServiceContract | null>(null);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [deletePending, startTransition] = useTransition();
 
   const companyName = useMemo(() => {
     const m = new Map(companies.map((c) => [c.id, c.name]));
@@ -121,12 +138,15 @@ export function ContractsView({
     const quicked = quick === "all" ? pool : pool.filter((c) => quickOf(c, today) === quick);
     const q = query.trim().toLowerCase();
     if (!q) return quicked;
+    // The line under the title too — kind of work, customer, site — so the
+    // one box can be asked for a customer's contracts by the customer's name.
     return quicked.filter(
       (c) =>
         c.title.toLowerCase().includes(q) ||
-        (c.contract_no || "").toLowerCase().includes(q)
+        (c.contract_no || "").toLowerCase().includes(q) ||
+        subtitle(c).toLowerCase().includes(q)
     );
-  }, [pool, query, quick, today]);
+  }, [pool, query, quick, today, subtitle]);
 
   const columns = useMemo<ColumnDef<ContractRow>[]>(
     () => [
@@ -187,12 +207,25 @@ export function ContractsView({
   function remove(c: ServiceContract, e: React.MouseEvent) {
     e.preventDefault();
     e.stopPropagation();
-    if (!confirm(`ลบสัญญา "${c.title}"? รอบเข้าบริการทั้งหมดจะถูกลบด้วย`)) return;
+    setDeleteError(null);
+    setDeleting(c);
+  }
+  function confirmRemove() {
+    if (!deleting) return;
+    const target = deleting;
+    setDeleteError(null);
     startTransition(async () => {
-      const res = await deleteContract(c.id);
-      if (!res.ok) alert(res.error);
-      else router.refresh();
+      const res = await deleteContract(target.id);
+      // Said in the dialog that asked, where the reader still is.
+      if (!res.ok) return setDeleteError(res.error);
+      setDeleting(null);
+      router.refresh();
     });
+  }
+  // Not while the delete is on its way: closed then, a failure would come
+  // back to a dialog that is no longer there to say so.
+  function closeDelete() {
+    if (!deletePending) setDeleting(null);
   }
 
   return (
@@ -207,19 +240,31 @@ export function ContractsView({
       </PageHeader>
       {scopeSite ? <ScopeBanner siteName={scopeSite.name} allHref="/service-contracts" /> : null}
 
-      <div className="mb-3 flex flex-wrap items-center gap-2">
-        <div className="relative max-w-xs flex-1">
-          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-          <Input
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="ค้นหาสัญญา…"
-            className="pl-9"
-          />
+      {/* The container the list measures itself against: cards while it is
+          narrow, the table once there is room. Around the toolbar and the
+          list only — the form's dialog is fixed to the screen and stays
+          outside it. */}
+      <div className="@container">
+        <div className="mb-3 flex flex-wrap items-center gap-2">
+          {/* The search has the line to itself on a phone; the sort picker and
+              the filter button share the one under it. */}
+          <div className="relative w-full sm:min-w-[11rem] sm:max-w-xs sm:flex-1">
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+            <Input
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="ค้นหาสัญญา…"
+              aria-label="ค้นหาสัญญา"
+              enterKeyHint="search"
+              className="pl-9"
+            />
+          </div>
+          <DataTableSortSelect table={table} />
+          <DataTableFilterToggle table={table} />
         </div>
         {/* The three states a contract can be in, one tap each. Counted, so
             the chip says what it hides before it is pressed. */}
-        <div className="flex flex-wrap gap-1">
+        <ChipRow className="mb-3">
           {QUICK.map((f) => (
             <Chip
               key={f.value}
@@ -230,91 +275,191 @@ export function ContractsView({
               {f.label}
             </Chip>
           ))}
-        </div>
-        <DataTableFilterToggle table={table} />
-      </div>
+        </ChipRow>
 
-      {contracts.length === 0 ? (
-        <EmptyState
-          icon={Repeat}
-          title="ยังไม่มีสัญญาบริการ"
-          description="สร้างสัญญาบริการรายปี ระบบจะสร้างรอบเข้าบริการตามความถี่ให้อัตโนมัติ"
-          action={
-            <Button onClick={openCreate}>
-              <Plus className="h-4 w-4" /> สร้างสัญญา
-            </Button>
-          }
-        />
-      ) : (
-        <div className="overflow-hidden rounded-lg border border-border bg-card shadow-sm">
-          <table className="w-full text-sm">
-            <DataTableHead
-              table={table}
-              sourceRows={contracts}
-              headClassName="uppercase tracking-wide"
-            />
-            <tbody>
+        {contracts.length === 0 ? (
+          <EmptyState
+            icon={Repeat}
+            title="ยังไม่มีสัญญาบริการ"
+            description="สร้างสัญญาบริการรายปี ระบบจะสร้างรอบเข้าบริการตามความถี่ให้อัตโนมัติ"
+            action={
+              <Button onClick={openCreate}>
+                <Plus className="h-4 w-4" /> สร้างสัญญา
+              </Button>
+            }
+          />
+        ) : (
+          <>
+            <DataTableCardFilters table={table} sourceRows={contracts} />
+            <div className={listCardsClass}>
               {table.rows.map((c) => {
-                const pct = c.total ? Math.round((c.done / c.total) * 100) : 0;
-                const overdue = c.nextDue && c.nextDue < today;
+                const state = QUICK_BADGE[quickOf(c, today)];
+                const overdue = !!c.nextDue && c.nextDue < today;
                 return (
-                  <tr
+                  <ListCard
                     key={c.id}
-                    className="group border-b border-border last:border-0 hover:bg-muted/30"
-                  >
-                    <td className="whitespace-nowrap px-4 py-3 align-top font-mono text-xs text-muted-foreground">
-                      {c.contract_no ?? "—"}
-                    </td>
-                    <td className="px-4 py-3">
-                      <Link href={`/service-contracts/${c.id}`} className="block">
-                        <div className="font-medium hover:text-primary">{c.title}</div>
-                        <div className="text-xs text-muted-foreground">{subtitle(c)}</div>
-                      </Link>
-                    </td>
-                    <td className="px-4 py-3 text-muted-foreground">{cycleText(c)}</td>
-                    <td className="px-4 py-3">
-                      <div className="flex items-center gap-2">
-                        <div className="h-2 w-24 overflow-hidden rounded-full bg-muted">
-                          <div
-                            className="h-full rounded-full bg-primary"
-                            style={{ width: `${pct}%` }}
-                          />
-                        </div>
-                        <span className="text-xs text-muted-foreground">{progressText(c)}</span>
-                      </div>
-                    </td>
-                    <td className="px-4 py-3">
-                      {c.nextDue ? (
-                        <span
-                          className={
-                            overdue ? "text-sm font-medium text-destructive" : "text-sm text-muted-foreground"
-                          }
-                        >
-                          {dueText(c)}
+                    href={`/service-contracts/${c.id}`}
+                    code={c.contract_no ?? undefined}
+                    title={c.title}
+                    badges={
+                      <>
+                        <Badge tone={state.tone}>{state.label}</Badge>
+                        {overdue ? <Badge tone="danger">เลยกำหนด</Badge> : null}
+                      </>
+                    }
+                    meta={
+                      <>
+                        <span>{subtitle(c)}</span>
+                        <span>{cycleText(c)}</span>
+                        <span>
+                          เข้าบริการแล้ว {progressText(c)}
+                          {c.nextDue ? (
+                            <>
+                              {" · รอบถัดไป "}
+                              <span
+                                className={
+                                  overdue
+                                    ? "whitespace-nowrap font-medium text-destructive"
+                                    : "whitespace-nowrap"
+                                }
+                              >
+                                {dueText(c)}
+                              </span>
+                            </>
+                          ) : null}
                         </span>
-                      ) : (
-                        <Badge tone="success">{dueText(c)}</Badge>
-                      )}
-                    </td>
-                    <td className="px-4 py-3">
-                      <div className="flex justify-end gap-1 transition-opacity md:opacity-0 md:group-hover:opacity-100">
-                        <Button variant="ghost" size="icon" onClick={(e) => openEdit(c, e)}>
+                      </>
+                    }
+                    actions={
+                      <>
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          aria-label={`แก้ไขสัญญา ${c.title}`}
+                          title="แก้ไข"
+                          onClick={(e) => openEdit(c, e)}
+                        >
                           <Pencil className="h-4 w-4" />
                         </Button>
-                        <Button variant="ghost" size="icon" onClick={(e) => remove(c, e)}>
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          aria-label={`ลบสัญญา ${c.title}`}
+                          title="ลบ"
+                          className="hover:bg-destructive/10"
+                          onClick={(e) => remove(c, e)}
+                        >
                           <Trash2 className="h-4 w-4 text-destructive" />
                         </Button>
-                      </div>
-                    </td>
-                  </tr>
+                      </>
+                    }
+                  />
                 );
               })}
-              <DataTableNoMatch table={table} />
-            </tbody>
-          </table>
-          <DataTablePager table={table} />
-        </div>
-      )}
+              <DataTableCardsFooter table={table} />
+            </div>
+
+            <DataTableFrame
+              table={table}
+              className={listTableClass}
+              tableClassName="min-w-[54rem]"
+            >
+              <DataTableHead
+                table={table}
+                sourceRows={contracts}
+                headClassName="uppercase tracking-wide"
+              />
+              <tbody>
+                {table.rows.map((c) => {
+                  const pct = c.total ? Math.round((c.done / c.total) * 100) : 0;
+                  const overdue = c.nextDue && c.nextDue < today;
+                  return (
+                    <tr
+                      key={c.id}
+                      className="group border-b border-border last:border-0 hover:bg-muted/30"
+                    >
+                      <td className="whitespace-nowrap px-4 py-3 align-top font-mono text-xs text-muted-foreground">
+                        {c.contract_no ?? "—"}
+                      </td>
+                      <td className="px-4 py-3">
+                        {/* A tablet on its side shows this table under a
+                            thumb. The link then takes in the cell's padding —
+                            the margin that undoes it leaves the row as tall
+                            as it was — so the target is the row, not two
+                            lines of text. */}
+                        <Link
+                          href={`/service-contracts/${c.id}`}
+                          className="group/title block min-w-[12rem] rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:-my-3 pointer-coarse:py-3"
+                        >
+                          <div className="break-words font-medium group-hover/title:text-primary">
+                            {c.title}
+                          </div>
+                          <div className="break-words text-xs text-muted-foreground">
+                            {subtitle(c)}
+                          </div>
+                        </Link>
+                      </td>
+                      <td className="whitespace-nowrap px-4 py-3 text-muted-foreground">
+                        {cycleText(c)}
+                      </td>
+                      <td className="px-4 py-3">
+                        <div className="flex items-center gap-2">
+                          <div className="h-2 w-24 shrink-0 overflow-hidden rounded-full bg-muted">
+                            <div
+                              className="h-full rounded-full bg-primary"
+                              style={{ width: `${pct}%` }}
+                            />
+                          </div>
+                          <span className="whitespace-nowrap text-xs tabular-nums text-muted-foreground">
+                            {progressText(c)}
+                          </span>
+                        </div>
+                      </td>
+                      <td className="whitespace-nowrap px-4 py-3">
+                        {c.nextDue ? (
+                          <span
+                            className={
+                              overdue ? "text-sm font-medium text-destructive" : "text-sm text-muted-foreground"
+                            }
+                          >
+                            {dueText(c)}
+                          </span>
+                        ) : (
+                          <Badge tone="success">{dueText(c)}</Badge>
+                        )}
+                      </td>
+                      <td className="px-4 py-3">
+                        <div className="row-actions flex justify-end gap-1">
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            aria-label={`แก้ไขสัญญา ${c.title}`}
+                            title="แก้ไข"
+                            onClick={(e) => openEdit(c, e)}
+                          >
+                            <Pencil className="h-4 w-4" />
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            aria-label={`ลบสัญญา ${c.title}`}
+                            title="ลบ"
+                            className="hover:bg-destructive/10"
+                            onClick={(e) => remove(c, e)}
+                          >
+                            <Trash2 className="h-4 w-4 text-destructive" />
+                          </Button>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+                <DataTableNoMatch table={table} />
+              </tbody>
+            </DataTableFrame>
+          </>
+        )}
+      </div>
 
       <ContractFormModal
         open={open}
@@ -325,6 +470,40 @@ export function ContractsView({
         sites={sites}
         technicians={technicians}
       />
+
+      <Modal
+        open={deleting !== null}
+        onClose={closeDelete}
+        title="ลบสัญญา"
+        size="sm"
+      >
+        <p className="break-words text-sm">
+          ลบสัญญา &quot;{deleting?.title}&quot;? รอบเข้าบริการทั้งหมดจะถูกลบด้วย
+        </p>
+        <ModalFooter>
+          {deleteError ? (
+            <p role="alert" className="text-destructive">
+              {deleteError}
+            </p>
+          ) : null}
+          <Button
+            type="button"
+            variant="secondary"
+            disabled={deletePending}
+            onClick={closeDelete}
+          >
+            ยกเลิก
+          </Button>
+          <Button
+            type="button"
+            variant="destructive"
+            disabled={deletePending}
+            onClick={confirmRemove}
+          >
+            {deletePending ? "กำลังลบ…" : "ลบสัญญา"}
+          </Button>
+        </ModalFooter>
+      </Modal>
     </div>
   );
 }

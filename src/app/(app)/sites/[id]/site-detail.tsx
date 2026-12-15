@@ -31,11 +31,12 @@ import { Label } from "@/components/ui/label";
 import { Select } from "@/components/ui/select";
 import { Combobox } from "@/components/ui/combobox";
 import { Textarea } from "@/components/ui/textarea";
-import { Modal } from "@/components/ui/modal";
+import { Modal, ModalFooter } from "@/components/ui/modal";
 import {
   useDataTable,
-  DataTablePager,
+  DataTableFrame,
   DataTableHead,
+  DataTableNoMatch,
   DataTableFilterToggle,
   type ColumnDef,
 } from "@/components/ui/data-table";
@@ -61,6 +62,19 @@ const CATEGORIES: { value: EquipmentCategory; label: string }[] = [
 ];
 const catLabel = (v: EquipmentCategory) =>
   CATEGORIES.find((c) => c.value === v)?.label ?? v;
+
+/** The rename / delete button inside a group's pill: 28px for a mouse, 40px under a thumb. */
+const groupButton =
+  "inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted active:bg-border/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:h-10 pointer-coarse:w-10";
+/**
+ * "จัดการ" in a side card's header. The word stays small; the negative margin
+ * lets its target be a full control's height without the header growing.
+ */
+const manageLink =
+  "-my-2 -mr-2 inline-flex h-9 shrink-0 items-center rounded-md px-2 text-xs font-medium text-primary transition-colors hover:bg-muted active:bg-muted/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:-my-3 pointer-coarse:h-11 pointer-coarse:px-3";
+/** The box round a row's checkbox, which is what a thumb actually lands on. */
+const checkTarget =
+  "flex h-8 w-8 cursor-pointer items-center justify-center pointer-coarse:h-11 pointer-coarse:w-11";
 
 /** The identifier shown as "Asset ID": serial (object) or project no. (project). */
 const assetId = (eq: Equipment) =>
@@ -116,6 +130,12 @@ export function SiteDetail({
       {
         key: "type",
         header: "ชนิดเครื่อง",
+        // This column and the delivery date are the two a narrow card can
+        // spare. They show from a 56rem card — measured on the card, not the
+        // window, which may be sharing its width with the sidebar — and until
+        // then are read under the asset's name. The row's cells carry the
+        // same class, or every later column would shift.
+        className: "hidden @4xl:table-cell",
         sortAccessor: (eq) =>
           eq.asset_type === "project" ? "โครงการ" : catLabel(eq.category),
         filter: {
@@ -142,6 +162,7 @@ export function SiteDetail({
       {
         key: "install_date",
         header: "วันส่งมอบวันแรก",
+        className: "hidden @4xl:table-cell",
         sortAccessor: (eq) => eq.install_date,
         filter: { kind: "text", accessor: (eq) => eq.install_date },
       },
@@ -338,55 +359,67 @@ export function SiteDetail({
 
   return (
     <div>
+      {/* A bordered button, not a line of muted text: on a phone or a tablet
+          this is the only way back to the list. */}
       <Link
         href="/sites"
-        className="mb-4 inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground"
+        className="mb-4 inline-flex min-h-(--control-h) items-center gap-2 rounded-lg border border-border bg-card px-4 py-2.5 text-sm font-semibold shadow-sm transition-colors hover:border-primary hover:text-primary active:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       >
-        <ArrowLeft className="h-4 w-4" /> กลับไปไซต์งาน
+        <ArrowLeft className="h-4.5 w-4.5" /> กลับไปไซต์งาน
       </Link>
 
       <div className="mb-5">
-        <h1 className="text-xl font-bold tracking-tight">{site.name}</h1>
+        <h1 className="break-words text-xl font-bold tracking-tight">{site.name}</h1>
         <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted-foreground">
-          <span className="inline-flex items-center gap-1">
-            <Building2 className="h-3.5 w-3.5" /> {companyName || "—"}
+          <span className="inline-flex min-w-0 items-start gap-1">
+            <Building2 className="mt-[3px] h-3.5 w-3.5 shrink-0" />
+            <span className="min-w-0 break-words">{companyName || "—"}</span>
           </span>
           {contactName ? (
-            <span className="inline-flex items-center gap-1">
-              <User className="h-3.5 w-3.5" /> {contactName}
+            <span className="inline-flex min-w-0 items-start gap-1">
+              <User className="mt-[3px] h-3.5 w-3.5 shrink-0" />
+              <span className="min-w-0 break-words">{contactName}</span>
             </span>
           ) : null}
           {site.address ? (
-            <span className="inline-flex items-center gap-1">
-              <MapPin className="h-3.5 w-3.5" /> {site.address}
-              {mapHref ? (
-                <a
-                  href={mapHref}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="ml-1 font-medium text-primary hover:underline"
-                >
-                  (แผนที่)
-                </a>
-              ) : null}
+            <span className="inline-flex min-w-0 items-start gap-1">
+              <MapPin className="mt-[3px] h-3.5 w-3.5 shrink-0" />
+              <span className="min-w-0 break-words">
+                {site.address}
+                {mapHref ? (
+                  // The padding and the margin that undoes it make the word a
+                  // thumb-sized target without moving the line it sits in.
+                  <a
+                    href={mapHref}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="-my-2 ml-1 inline-block whitespace-nowrap rounded-sm py-2 font-medium text-primary hover:underline active:opacity-70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:-my-3 pointer-coarse:px-1 pointer-coarse:py-3"
+                  >
+                    (แผนที่)
+                  </a>
+                ) : null}
+              </span>
             </span>
           ) : null}
         </div>
       </div>
 
-      <div className="grid gap-6 lg:grid-cols-3">
-        {/* Assets */}
-        <Card className="lg:col-span-2">
-          <CardHeader className="flex-row items-center justify-between">
-            <CardTitle>
+      {/* The asset table is what this page is for, so it gets the full width;
+          the two short lists share the row underneath. */}
+      <div className="space-y-6">
+        {/* Assets. The card is the container the table's two optional columns
+            measure; the dialog is outside it, free to cover the screen. */}
+        <Card className="@container">
+          <CardHeader className="flex-row flex-wrap items-center justify-between gap-x-3 gap-y-2">
+            <CardTitle className="whitespace-nowrap">
               Asset{" "}
               <span className="text-sm font-normal text-muted-foreground">
                 ({equipment.length})
               </span>
             </CardTitle>
             <div className="flex items-center gap-2">
-              <DataTableFilterToggle table={assetTable} />
-              <Button size="sm" onClick={openCreate}>
+              <DataTableFilterToggle table={assetTable} tableOnly />
+              <Button onClick={openCreate}>
                 <Plus className="h-4 w-4" /> เพิ่ม Asset
               </Button>
             </div>
@@ -394,7 +427,7 @@ export function SiteDetail({
           <CardContent>
             {/* Asset groups (within this site) */}
             <div className="mb-3 flex flex-wrap items-center gap-2">
-              <span className="inline-flex items-center gap-1 text-xs font-medium text-muted-foreground">
+              <span className="inline-flex items-center gap-1 whitespace-nowrap text-xs font-medium text-muted-foreground">
                 <Layers className="h-3.5 w-3.5" /> กลุ่ม Asset:
               </span>
               {groups.length === 0 ? (
@@ -403,47 +436,52 @@ export function SiteDetail({
                 groups.map((g) => (
                   <span
                     key={g.id}
-                    className="inline-flex items-center gap-1 rounded-full border border-border bg-muted/40 px-2 py-0.5 text-xs"
+                    className="inline-flex max-w-full items-center rounded-full border border-border bg-muted/40 pl-3 pr-0.5 text-xs pointer-coarse:text-sm"
                   >
-                    {g.name}
-                    <span className="text-muted-foreground">({groupCount(g.id)})</span>
+                    <span className="min-w-0 truncate">{g.name}</span>
+                    <span className="ml-1 mr-0.5 text-muted-foreground">({groupCount(g.id)})</span>
+                    {/* Two round buttons, each a full target: as bare icons
+                        4px apart, delete answers for rename under a thumb. */}
                     <button
+                      type="button"
                       onClick={() => renameGroup(g)}
-                      className="text-muted-foreground hover:text-primary"
+                      className={cn(groupButton, "hover:text-primary")}
+                      aria-label={`เปลี่ยนชื่อกลุ่ม ${g.name}`}
                       title="เปลี่ยนชื่อกลุ่ม"
                     >
-                      <Pencil className="h-3 w-3" />
+                      <Pencil className="h-3.5 w-3.5" />
                     </button>
                     <button
+                      type="button"
                       onClick={() => removeGroup(g)}
-                      className="text-muted-foreground hover:text-destructive"
+                      className={cn(groupButton, "hover:text-destructive")}
+                      aria-label={`ลบกลุ่ม ${g.name}`}
                       title="ลบกลุ่ม"
                     >
-                      <Trash2 className="h-3 w-3" />
+                      <Trash2 className="h-3.5 w-3.5" />
                     </button>
                   </span>
                 ))
               )}
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={addGroup}
-                disabled={pending}
-                className="h-6 px-2 text-xs"
-              >
-                <Plus className="h-3 w-3" /> เพิ่มกลุ่ม
+              <Button variant="outline" size="sm" onClick={addGroup} disabled={pending}>
+                <Plus className="h-4 w-4" /> เพิ่มกลุ่ม
               </Button>
             </div>
 
             {/* Bulk assignment bar — appears when assets are selected */}
             {selected.size > 0 ? (
               <div className="mb-3 flex flex-wrap items-center gap-2 rounded-md border border-primary/30 bg-accent/40 px-3 py-2 text-sm">
-                <span className="font-medium">เลือกไว้ {selected.size} รายการ</span>
-                <span className="text-muted-foreground">→ ย้ายเข้ากลุ่ม:</span>
+                <span className="whitespace-nowrap font-medium">
+                  เลือกไว้ {selected.size} รายการ
+                </span>
+                <span className="whitespace-nowrap text-muted-foreground">→ ย้ายเข้ากลุ่ม:</span>
+                {/* As tall as the small buttons beside it, for a mouse and
+                    under a thumb alike. */}
                 <Select
                   value={bulkGroup}
                   onChange={(e) => setBulkGroup(e.target.value)}
-                  className="h-8 w-auto"
+                  aria-label="กลุ่มที่จะย้ายเข้า"
+                  className="h-8 w-auto max-w-full pointer-coarse:h-10"
                 >
                   <option value="">— เลือกกลุ่ม —</option>
                   {groups.map((g) => (
@@ -468,12 +506,14 @@ export function SiteDetail({
                 >
                   เอาออกจากกลุ่ม
                 </Button>
-                <button
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  className="ml-auto"
                   onClick={() => setSelected(new Set())}
-                  className="ml-auto text-xs text-muted-foreground hover:text-foreground"
                 >
                   ล้างการเลือก
-                </button>
+                </Button>
               </div>
             ) : null}
 
@@ -482,137 +522,184 @@ export function SiteDetail({
                 ยังไม่มี Asset ในไซต์นี้
               </p>
             ) : (
-              <div className="overflow-x-auto rounded-md border border-border">
-                <table className="w-full text-sm">
-                  <DataTableHead
-                    table={assetTable}
-                    sourceRows={equipment}
-                    leading={
-                      <th className="w-9 px-3 py-2">
+              // The frame sits inside this card already, so it drops its own
+              // shadow; it brings the sideways scroll, the pager, and the
+              // point a page change scrolls back to.
+              <DataTableFrame table={assetTable} className="shadow-none">
+                <DataTableHead
+                  table={assetTable}
+                  sourceRows={equipment}
+                  leading={
+                    <th className="w-px py-0 pl-2 pr-0 font-normal">
+                      <label className={checkTarget}>
                         <input
                           type="checkbox"
-                          className="h-4 w-4 accent-[color:var(--primary)] align-middle"
+                          className="h-4 w-4 accent-[color:var(--primary)]"
                           checked={allSelected}
                           onChange={toggleAll}
+                          aria-label="เลือกทั้งหมด"
                           title="เลือกทั้งหมด"
                         />
-                      </th>
-                    }
-                  />
-                  <tbody>
-                    {visibleAssets.map((eq) => {
-                      const wEnd = warrantyEnd(eq.warranty_start, eq.warranty_months);
-                      const wState = warrantyState(wEnd);
-                      return (
-                        <tr
-                          key={eq.id}
-                          className={cn(
-                            "group border-b border-border last:border-0 hover:bg-muted/30",
-                            selected.has(eq.id) && "bg-accent/30"
-                          )}
-                        >
-                          <td className="px-3 py-2">
+                      </label>
+                    </th>
+                  }
+                />
+                <tbody>
+                  {visibleAssets.map((eq) => {
+                    const wEnd = warrantyEnd(eq.warranty_start, eq.warranty_months);
+                    const wState = warrantyState(wEnd);
+                    const price = priceByAsset[eq.id];
+                    const kind =
+                      eq.asset_type === "project" ? "โครงการ" : catLabel(eq.category);
+                    const makeModel =
+                      eq.asset_type === "object"
+                        ? [eq.brand, eq.model].filter(Boolean).join(" ")
+                        : "";
+                    return (
+                      <tr
+                        key={eq.id}
+                        className={cn(
+                          "group border-b border-border last:border-0 hover:bg-muted/30",
+                          selected.has(eq.id) && "bg-accent/30"
+                        )}
+                      >
+                        <td className="w-px py-0 pl-2 pr-0">
+                          <label className={checkTarget}>
                             <input
                               type="checkbox"
-                              className="h-4 w-4 accent-[color:var(--primary)] align-middle"
+                              className="h-4 w-4 accent-[color:var(--primary)]"
                               checked={selected.has(eq.id)}
                               onChange={() => toggleOne(eq.id)}
+                              aria-label={`เลือก ${eq.name}`}
                             />
-                          </td>
-                          <td className="px-3 py-2 font-mono text-xs text-muted-foreground">
-                            {assetCode(eq.code)}
-                          </td>
-                          <td className="px-3 py-2">
-                            <div className="flex items-center gap-2">
-                              {eq.asset_type === "project" ? (
-                                <FolderKanban className="h-4 w-4 text-muted-foreground" />
-                              ) : (
-                                <Box className="h-4 w-4 text-muted-foreground" />
-                              )}
-                              {priceByAsset[eq.id] != null ? (
-                                <span className="group/price relative cursor-help font-medium underline decoration-dotted decoration-muted-foreground/50 underline-offset-2">
-                                  {eq.name}
-                                  <span className="pointer-events-none absolute left-0 top-full z-10 mt-1 hidden whitespace-nowrap rounded-md border border-border bg-card px-2.5 py-1.5 text-xs font-normal text-card-foreground shadow-md group-hover/price:block">
-                                    ราคาขาย:{" "}
-                                    <span className="font-semibold text-foreground">
-                                      {formatCurrency(priceByAsset[eq.id])}
-                                    </span>
+                          </label>
+                        </td>
+                        <td className="whitespace-nowrap px-4 py-2 font-mono text-xs text-muted-foreground">
+                          {assetCode(eq.code)}
+                        </td>
+                        <td className="px-4 py-2">
+                          <div className="flex min-w-[10rem] items-start gap-2">
+                            {eq.asset_type === "project" ? (
+                              <FolderKanban className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />
+                            ) : (
+                              <Box className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />
+                            )}
+                            {price != null ? (
+                              // The dotted underline promises a tooltip, so it
+                              // is only drawn where hovering exists; a touch
+                              // screen reads the price on its own line below.
+                              <span className="group/price relative min-w-0 break-words font-medium can-hover:cursor-help can-hover:underline can-hover:decoration-muted-foreground/50 can-hover:decoration-dotted can-hover:underline-offset-2">
+                                {eq.name}
+                                <span className="pointer-events-none absolute left-0 top-full z-10 mt-1 hidden whitespace-nowrap rounded-md border border-border bg-card px-2.5 py-1.5 text-xs font-normal text-card-foreground shadow-md group-hover/price:block">
+                                  ราคาขาย:{" "}
+                                  <span className="font-semibold text-foreground">
+                                    {formatCurrency(price)}
                                   </span>
                                 </span>
-                              ) : (
-                                <span className="font-medium">{eq.name}</span>
-                              )}
-                            </div>
-                            {eq.asset_type === "object" && (eq.brand || eq.model) ? (
-                              <div className="pl-6 text-xs text-muted-foreground">
-                                {[eq.brand, eq.model].filter(Boolean).join(" ")}
-                              </div>
-                            ) : null}
-                          </td>
-                          <td className="px-3 py-2 text-muted-foreground">
-                            {eq.asset_type === "project"
-                              ? "โครงการ"
-                              : catLabel(eq.category)}
-                          </td>
-                          <td className="px-3 py-2">
-                            {groupName(eq.group_id) ? (
-                              <span className="inline-flex items-center gap-1 rounded bg-accent px-1.5 py-0.5 text-[10px] font-medium text-accent-foreground">
-                                <Layers className="h-3 w-3" /> {groupName(eq.group_id)}
                               </span>
                             ) : (
-                              <span className="text-xs text-muted-foreground">—</span>
+                              <span className="min-w-0 break-words font-medium">{eq.name}</span>
                             )}
-                          </td>
-                          <td className="px-3 py-2 font-mono text-xs text-muted-foreground">
-                            {assetId(eq)}
-                          </td>
-                          <td className="px-3 py-2 text-xs text-muted-foreground">
-                            {eq.install_date ? fmtDate(eq.install_date) : "—"}
-                          </td>
-                          <td className="px-3 py-2">
-                            {wState === "none" ? (
-                              <span className="text-xs text-muted-foreground">—</span>
-                            ) : (
-                              <Badge tone={wState === "active" ? "success" : "danger"}>
-                                {wState === "active" ? "ในประกันถึง " : "หมดประกัน "}
-                                {wEnd ? fmtDate(wEnd) : ""}
-                              </Badge>
+                          </div>
+                          {/* The kind and the delivery date ride here while
+                              their own columns are hidden. */}
+                          <div
+                            className={cn(
+                              "break-words pl-6 text-xs text-muted-foreground",
+                              !makeModel && "@4xl:hidden"
                             )}
-                          </td>
-                          <td className="px-3 py-2">
-                            <div className="flex justify-end gap-1 transition-opacity md:opacity-0 md:group-hover:opacity-100">
-                              <Button variant="ghost" size="icon" onClick={() => openEdit(eq)}>
-                                <Pencil className="h-4 w-4" />
-                              </Button>
-                              <Button variant="ghost" size="icon" onClick={() => remove(eq)}>
-                                <Trash2 className="h-4 w-4 text-destructive" />
-                              </Button>
+                          >
+                            <span className="@4xl:hidden">
+                              {kind}
+                              {makeModel ? " · " : ""}
+                            </span>
+                            {makeModel}
+                          </div>
+                          {eq.install_date ? (
+                            <div className="whitespace-nowrap pl-6 text-xs text-muted-foreground @4xl:hidden">
+                              ส่งมอบวันแรก {fmtDate(eq.install_date)}
                             </div>
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-                <DataTablePager table={assetTable} />
-              </div>
+                          ) : null}
+                          {price != null ? (
+                            <div className="whitespace-nowrap pl-6 text-xs text-muted-foreground can-hover:hidden">
+                              ราคาขาย:{" "}
+                              <span className="font-medium text-foreground">
+                                {formatCurrency(price)}
+                              </span>
+                            </div>
+                          ) : null}
+                        </td>
+                        <td className="hidden px-4 py-2 text-muted-foreground @4xl:table-cell">
+                          {kind}
+                        </td>
+                        <td className="px-4 py-2">
+                          {groupName(eq.group_id) ? (
+                            // A group's name is free text: it may wrap.
+                            <Badge tone="primary" className="whitespace-normal">
+                              <Layers className="h-3 w-3 shrink-0" /> {groupName(eq.group_id)}
+                            </Badge>
+                          ) : (
+                            <span className="text-xs text-muted-foreground">—</span>
+                          )}
+                        </td>
+                        <td className="break-words px-4 py-2 font-mono text-xs text-muted-foreground">
+                          {assetId(eq)}
+                        </td>
+                        <td className="hidden whitespace-nowrap px-4 py-2 text-xs text-muted-foreground @4xl:table-cell">
+                          {eq.install_date ? fmtDate(eq.install_date) : "—"}
+                        </td>
+                        <td className="px-4 py-2">
+                          {wState === "none" ? (
+                            <span className="text-xs text-muted-foreground">—</span>
+                          ) : (
+                            <Badge tone={wState === "active" ? "success" : "danger"}>
+                              {wState === "active" ? "ในประกันถึง " : "หมดประกัน "}
+                              {wEnd ? fmtDate(wEnd) : ""}
+                            </Badge>
+                          )}
+                        </td>
+                        <td className="px-4 py-2">
+                          <div className="row-actions flex justify-end gap-1">
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              aria-label={`แก้ไข ${eq.name}`}
+                              title="แก้ไข"
+                              onClick={() => openEdit(eq)}
+                            >
+                              <Pencil className="h-4 w-4" />
+                            </Button>
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              aria-label={`ลบ ${eq.name}`}
+                              title="ลบ"
+                              onClick={() => remove(eq)}
+                            >
+                              <Trash2 className="h-4 w-4 text-destructive" />
+                            </Button>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                  <DataTableNoMatch table={assetTable} extraColumns={1} />
+                </tbody>
+              </DataTableFrame>
             )}
           </CardContent>
         </Card>
 
         {/* Related warranties + contracts */}
-        <div className="space-y-6">
-          <Card>
-            <CardHeader className="flex-row items-center justify-between">
+        <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
+          <Card className="min-w-0">
+            <CardHeader className="flex-row items-center justify-between gap-2">
               <CardTitle className="flex items-center gap-2">
-                <ShieldCheck className="h-4 w-4 text-primary" /> การรับประกัน
+                <ShieldCheck className="h-4 w-4 shrink-0 text-primary" /> การรับประกัน
               </CardTitle>
               {/* Opens the list already narrowed to this site — the question
                   being asked here is about this site, not about the sixty. */}
-              <Link
-                href={`/warranties?site=${site.id}`}
-                className="text-xs font-medium text-primary hover:underline"
-              >
+              <Link href={`/warranties?site=${site.id}`} className={manageLink}>
                 จัดการ
               </Link>
             </CardHeader>
@@ -623,9 +710,9 @@ export function SiteDetail({
                 <ul className="space-y-2 text-sm">
                   {warranties.map((w) => (
                     <li key={w.id} className="flex items-center justify-between gap-2">
-                      <span className="truncate">{w.title}</span>
+                      <span className="min-w-0 truncate">{w.title}</span>
                       <span className="whitespace-nowrap text-xs text-muted-foreground">
-                        {w.end_date || "—"}
+                        {w.end_date ? fmtDate(w.end_date) : "—"}
                       </span>
                     </li>
                   ))}
@@ -634,15 +721,12 @@ export function SiteDetail({
             </CardContent>
           </Card>
 
-          <Card>
-            <CardHeader className="flex-row items-center justify-between">
+          <Card className="min-w-0">
+            <CardHeader className="flex-row items-center justify-between gap-2">
               <CardTitle className="flex items-center gap-2">
-                <Repeat className="h-4 w-4 text-primary" /> สัญญาบริการ
+                <Repeat className="h-4 w-4 shrink-0 text-primary" /> สัญญาบริการ
               </CardTitle>
-              <Link
-                href={`/service-contracts?site=${site.id}`}
-                className="text-xs font-medium text-primary hover:underline"
-              >
+              <Link href={`/service-contracts?site=${site.id}`} className={manageLink}>
                 จัดการ
               </Link>
             </CardHeader>
@@ -650,15 +734,21 @@ export function SiteDetail({
               {contracts.length === 0 ? (
                 <p className="text-sm text-muted-foreground">ยังไม่มี</p>
               ) : (
-                <ul className="space-y-2 text-sm">
+                <ul className="-my-1 text-sm">
                   {contracts.map((c) => (
-                    <li key={c.id} className="flex items-center justify-between gap-2">
-                      <Link href={`/service-contracts/${c.id}`} className="truncate hover:text-primary">
-                        {c.title}
+                    <li key={c.id}>
+                      {/* The whole row opens the contract, not just its title. */}
+                      <Link
+                        href={`/service-contracts/${c.id}`}
+                        className="group/row -mx-2 flex min-h-9 items-center justify-between gap-2 rounded-md px-2 py-1 transition-colors hover:bg-muted active:bg-muted/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:min-h-11"
+                      >
+                        <span className="min-w-0 truncate group-hover/row:text-primary">
+                          {c.title}
+                        </span>
+                        <Badge tone={c.status === "active" ? "success" : "muted"}>
+                          {c.status === "active" ? "ใช้งาน" : c.status}
+                        </Badge>
                       </Link>
-                      <Badge tone={c.status === "active" ? "success" : "muted"}>
-                        {c.status === "active" ? "ใช้งาน" : c.status}
-                      </Badge>
                     </li>
                   ))}
                 </ul>
@@ -672,13 +762,12 @@ export function SiteDetail({
         open={open}
         onClose={() => setOpen(false)}
         title={editing ? "แก้ไข Asset" : "เพิ่ม Asset"}
+        // Ten-odd fields: on a phone this size opens as a full sheet with the
+        // buttons held at the bottom, in place of a short card to scroll in.
+        size="lg"
       >
         <form onSubmit={submit} className="space-y-4">
-          {error ? (
-            <p className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>
-          ) : null}
-
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div>
               <Label htmlFor="asset_type">ชนิด Asset</Label>
               <Select
@@ -712,11 +801,13 @@ export function SiteDetail({
                 value={form.project_number}
                 onChange={(e) => setForm({ ...form, project_number: e.target.value })}
                 placeholder="เช่น PRJ-2026-001"
+                autoCorrect="off"
+                spellCheck={false}
               />
             </div>
           ) : (
             <>
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div>
                   <Label htmlFor="category">ชนิดเครื่อง</Label>
                   <Combobox
@@ -734,6 +825,8 @@ export function SiteDetail({
                     id="serial_number"
                     value={form.serial_number}
                     onChange={(e) => setForm({ ...form, serial_number: e.target.value })}
+                    autoCorrect="off"
+                    spellCheck={false}
                   />
                 </div>
               </div>
@@ -744,9 +837,11 @@ export function SiteDetail({
                   value={form.asset_tag}
                   onChange={(e) => setForm({ ...form, asset_tag: e.target.value })}
                   placeholder="เลขที่ติดอยู่บนเครื่อง เช่น Shell-001"
+                  autoCorrect="off"
+                  spellCheck={false}
                 />
               </div>
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div>
                   <Label htmlFor="brand">ยี่ห้อ</Label>
                   <Input
@@ -788,7 +883,7 @@ export function SiteDetail({
             ) : null}
           </div>
 
-          <div className="grid grid-cols-3 gap-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
             <div>
               <Label htmlFor="warranty_start">ประกันเริ่ม</Label>
               <Input
@@ -803,11 +898,16 @@ export function SiteDetail({
               <Input
                 id="warranty_months"
                 type="number"
+                inputMode="numeric"
                 min="0"
                 value={form.warranty_months}
                 onChange={(e) => setForm({ ...form, warranty_months: e.target.value })}
-                placeholder="เช่น 24 = 2 ปี, 120 = 10 ปี"
+                placeholder="เช่น 24"
+                aria-describedby="warranty_months_hint"
               />
+              <p id="warranty_months_hint" className="mt-1 text-xs text-muted-foreground">
+                24 = 2 ปี, 120 = 10 ปี
+              </p>
             </div>
             <div>
               <Label htmlFor="install_date">วันส่งมอบวันแรก</Label>
@@ -828,14 +928,19 @@ export function SiteDetail({
               onChange={(e) => setForm({ ...form, notes: e.target.value })}
             />
           </div>
-          <div className="flex justify-end gap-2 pt-2">
+          <ModalFooter>
+            {error ? (
+              <p role="alert" className="text-destructive">
+                {error}
+              </p>
+            ) : null}
             <Button type="button" variant="secondary" onClick={() => setOpen(false)}>
               ยกเลิก
             </Button>
             <Button type="submit" disabled={pending}>
               {pending ? "กำลังบันทึก…" : editing ? "บันทึกการแก้ไข" : "เพิ่ม Asset"}
             </Button>
-          </div>
+          </ModalFooter>
         </form>
       </Modal>
       {changeLog ? <div className="mt-6">{changeLog}</div> : null}

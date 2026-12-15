@@ -10,10 +10,15 @@ export default function GlobalError({
 }) {
   return (
     <html lang="th">
-      <body style={{ fontFamily: "system-ui, sans-serif" }}>
+      <body style={{ fontFamily: "system-ui, sans-serif", margin: 0 }}>
+        {/* The stylesheet went with the layout that failed, so the one rule
+            an inline style cannot hold is written here: the visible height
+            where the browser knows it (dvh), the old 100vh where it does not. */}
+        <style>{".global-error{min-height:100vh;min-height:100dvh}"}</style>
         <div
+          className="global-error"
           style={{
-            minHeight: "100vh",
+            boxSizing: "border-box",
             display: "flex",
             flexDirection: "column",
             alignItems: "center",
@@ -32,6 +37,8 @@ export default function GlobalError({
           <button
             onClick={() => reset()}
             style={{
+              // Tall enough for a thumb: this may be read on a phone.
+              minHeight: 44,
               padding: "8px 20px",
               borderRadius: 8,
               border: "1px solid #ddd",

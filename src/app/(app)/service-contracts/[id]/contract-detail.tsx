@@ -26,9 +26,10 @@ import type {
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { DatePicker } from "@/components/ui/date-picker";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Modal } from "@/components/ui/modal";
+import { Modal, ModalFooter } from "@/components/ui/modal";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
 import { fmtDate, fmtDateTime } from "@/lib/format";
@@ -196,29 +197,37 @@ export function ContractDetail({
 
   return (
     <div>
+      {/* A bordered button, not a line of muted text: on a phone or a tablet
+          this is the only way back to the list. */}
       <Link
         href="/service-contracts"
-        className="mb-4 inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground"
+        className="mb-4 inline-flex min-h-(--control-h) items-center gap-2 rounded-lg border border-border bg-card px-4 py-2.5 text-sm font-semibold shadow-sm transition-colors hover:border-primary hover:text-primary active:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       >
-        <ArrowLeft className="h-4 w-4" /> กลับไปสัญญาบริการ
+        <ArrowLeft className="h-4.5 w-4.5" /> กลับไปสัญญาบริการ
       </Link>
 
-      <div className="mb-5 flex items-center gap-2">
-        {contract.contract_no ? (
-          <div className="font-mono text-xs text-muted-foreground">
-            {contract.contract_no}
-          </div>
-        ) : null}
-        <h1 className="text-xl font-bold tracking-tight">{contract.title}</h1>
-        <Badge tone={contract.status === "active" ? "success" : "muted"}>
-          {contract.status === "active" ? "ใช้งาน" : contract.status}
-        </Badge>
+      {/* Number and status on one line, the title on its own: beside them a
+          long title was squeezed into a third of a phone's width. */}
+      <div className="mb-5">
+        <div className="flex flex-wrap items-center gap-2">
+          {contract.contract_no ? (
+            <span className="whitespace-nowrap font-mono text-sm text-muted-foreground">
+              {contract.contract_no}
+            </span>
+          ) : null}
+          <Badge tone={contract.status === "active" ? "success" : "muted"}>
+            {contract.status === "active" ? "ใช้งาน" : contract.status}
+          </Badge>
+        </div>
+        <h1 className="mt-1 break-words text-xl font-bold tracking-tight">
+          {contract.title}
+        </h1>
       </div>
 
-      <div className="grid gap-6 lg:grid-cols-3">
+      <div className="grid grid-cols-1 gap-4 sm:gap-6 lg:grid-cols-3">
         {/* Summary */}
         <Card>
-          <CardHeader className="flex-row items-center justify-between">
+          <CardHeader className="flex-row items-center justify-between gap-2">
             <CardTitle>สรุปสัญญา</CardTitle>
             <Button
               variant="secondary"
@@ -251,9 +260,9 @@ export function ContractDetail({
             />
 
             <div className="rounded-lg bg-muted/50 p-3">
-              <div className="mb-1 flex items-center justify-between text-sm">
+              <div className="mb-1 flex items-center justify-between gap-2 text-sm">
                 <span className="font-medium">เข้าบริการแล้ว</span>
-                <span className="text-muted-foreground">
+                <span className="whitespace-nowrap tabular-nums text-muted-foreground">
                   {done}/{total} ครั้ง
                 </span>
               </div>
@@ -274,7 +283,7 @@ export function ContractDetail({
 
         {/* Visit schedule */}
         <Card className="lg:col-span-2">
-          <CardHeader className="flex-row items-center justify-between">
+          <CardHeader className="flex-row items-center justify-between gap-2">
             <CardTitle>รอบเข้าบริการ</CardTitle>
             {owedCount > 0 && contract.status === "active" ? (
               <Button
@@ -295,41 +304,62 @@ export function ContractDetail({
                 return (
                   <div
                     key={v.id}
-                    className="flex items-start gap-3 rounded-md px-1 py-2 hover:bg-muted/40"
+                    className="flex items-start gap-3 rounded-md px-1 py-2 can-hover:hover:bg-muted/40"
                   >
-                    <span className="mt-0.5 text-muted-foreground">
+                    {/* The mark and the number are lined up with the date's
+                        line, which is a full-height target under a thumb. */}
+                    <span className="mt-0.5 shrink-0 text-muted-foreground pointer-coarse:mt-3">
                       {ok ? (
                         <CheckCircle2 className="h-5 w-5 text-success" />
                       ) : (
                         <Circle className="h-5 w-5" />
                       )}
                     </span>
-                    <div className="mt-0.5 w-8 text-sm font-semibold text-muted-foreground">
+                    <div className="mt-0.5 w-8 shrink-0 whitespace-nowrap text-sm font-semibold tabular-nums text-muted-foreground pointer-coarse:mt-3">
                       #{v.seq}
                     </div>
                     <div className="min-w-0 flex-1">
-                      <div
-                        className={cn("text-sm", ok && "text-muted-foreground")}
-                      >
-                        ครบกำหนด{" "}
-                        {ok ? (
-                          <span className="font-medium">
-                            {fmtDate(v.due_date)}
-                          </span>
-                        ) : (
-                          <DueDate
-                            visit={v}
-                            contractId={contract.id}
-                            overdue={overdue}
-                          />
-                        )}
+                      {/* The status shares the date's line and drops under it
+                          where the row is too narrow for both — beside the
+                          row, it left a phone 110px for the date. */}
+                      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+                        <div
+                          className={cn(
+                            "min-w-0 text-sm",
+                            ok && "text-muted-foreground",
+                          )}
+                        >
+                          ครบกำหนด{" "}
+                          {ok ? (
+                            // As tall as the editable date of a round still
+                            // owed, so every row keeps the same rhythm.
+                            <span className="inline-flex items-center whitespace-nowrap font-medium pointer-coarse:min-h-(--control-h)">
+                              {fmtDate(v.due_date)}
+                            </span>
+                          ) : (
+                            <DueDate
+                              visit={v}
+                              contractId={contract.id}
+                              overdue={overdue}
+                            />
+                          )}
+                        </div>
+                        <Badge
+                          tone={ok ? "success" : overdue ? "danger" : "muted"}
+                        >
+                          {ok
+                            ? "เข้าบริการแล้ว"
+                            : overdue
+                              ? "เลยกำหนด"
+                              : "รอเข้าบริการ"}
+                        </Badge>
                       </div>
                       {wo ? (
                         <Link
                           href={`/work-orders/${wo.id}`}
-                          className="mt-0.5 inline-flex flex-wrap items-center gap-1.5 text-xs hover:underline"
+                          className="mt-0.5 inline-flex max-w-full flex-wrap items-center gap-1.5 rounded-md text-xs hover:underline active:bg-muted/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:min-h-10"
                         >
-                          <span className="font-mono text-muted-foreground">
+                          <span className="whitespace-nowrap font-mono text-muted-foreground">
                             {woCode(wo)}
                           </span>
                           <Badge
@@ -338,7 +368,7 @@ export function ContractDetail({
                             {statusMeta(wo.status as WorkOrderStatus).label}
                           </Badge>
                           {wo.completed_at ? (
-                            <span className="text-muted-foreground">
+                            <span className="whitespace-nowrap text-muted-foreground">
                               เข้าบริการ {fmtDate(wo.completed_at)}
                             </span>
                           ) : null}
@@ -348,20 +378,13 @@ export function ContractDetail({
                         // the only thing that can move it along.
                         <Link
                           href={`/work-orders?visit=${v.id}`}
-                          className="mt-0.5 inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline"
+                          className="mt-0.5 inline-flex items-center gap-1 rounded-md text-xs font-medium text-primary hover:underline active:bg-muted/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:min-h-10"
                         >
                           <Plus className="h-3.5 w-3.5" />{" "}
                           สร้างใบงานสำหรับรอบนี้
                         </Link>
                       )}
                     </div>
-                    <Badge tone={ok ? "success" : overdue ? "danger" : "muted"}>
-                      {ok
-                        ? "เข้าบริการแล้ว"
-                        : overdue
-                          ? "เลยกำหนด"
-                          : "รอเข้าบริการ"}
-                    </Badge>
                   </div>
                 );
               })}
@@ -406,9 +429,9 @@ export function ContractDetail({
                       className="rounded-md border border-border px-3 py-2 text-sm"
                     >
                       <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-                        <span className="inline-flex flex-wrap items-baseline gap-x-2">
+                        <span className="inline-flex min-w-0 flex-wrap items-baseline gap-x-2">
                           <Badge tone="warning">ตาราง</Badge>
-                          <span className="font-medium">
+                          <span className="min-w-0 break-words font-medium">
                             {describeLog(item.entry)}
                           </span>
                         </span>
@@ -417,7 +440,7 @@ export function ContractDetail({
                         </span>
                       </div>
                       {item.entry.note ? (
-                        <div className="mt-0.5 text-xs text-muted-foreground">
+                        <div className="mt-0.5 break-words text-xs text-muted-foreground">
                           {item.entry.note}
                         </div>
                       ) : null}
@@ -446,21 +469,17 @@ export function ContractDetail({
         description="รอบที่เข้าบริการแล้วคงเดิม · รอบที่ยังค้างจะถูกวางใหม่ตั้งแต่วันที่กำหนด ตามความถี่ จนสิ้นสุดสัญญา"
       >
         <form onSubmit={submitPlan} className="space-y-4">
-          {planError ? (
-            <p className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">
-              {planError}
-            </p>
-          ) : null}
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div>
               <Label htmlFor="plan_from">วันเริ่มรอบถัดไป</Label>
-              <Input
+              {/* The calendar cannot refuse a day the way a native field's
+                  `max` did; a day past the end of the contract leaves the
+                  preview below empty, and that keeps the button off. */}
+              <DatePicker
                 id="plan_from"
-                type="date"
-                required
-                value={plan.from}
-                max={contract.end_date ?? undefined}
-                onChange={(e) => setPlan({ ...plan, from: e.target.value })}
+                withTime={false}
+                value={plan.from ? `${plan.from}T00:00` : ""}
+                onChange={(v) => setPlan({ ...plan, from: v.slice(0, 10) })}
               />
             </div>
             <div>
@@ -468,6 +487,7 @@ export function ContractDetail({
               <Input
                 id="plan_freq"
                 type="number"
+                inputMode="numeric"
                 min="1"
                 max="12"
                 required
@@ -494,7 +514,12 @@ export function ContractDetail({
               ? `จะวางใหม่ ${preview.n} รอบ ทุก ${preview.interval} เดือน ตั้งแต่ ${fmtDate(plan.from)} ถึง ${fmtDate(preview.last)} (แทนที่ ${owedCount} รอบที่ค้าง)`
               : "เลือกวันและความถี่ที่ใช้ได้ก่อน"}
           </p>
-          <div className="flex justify-end gap-2 pt-1">
+          <ModalFooter>
+            {planError ? (
+              <p role="alert" className="text-destructive">
+                {planError}
+              </p>
+            ) : null}
             <Button
               type="button"
               variant="secondary"
@@ -506,7 +531,7 @@ export function ContractDetail({
               {pending ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
               {pending ? "กำลังจัดตาราง…" : "จัดตารางใหม่"}
             </Button>
-          </div>
+          </ModalFooter>
         </form>
       </Modal>
     </div>
@@ -566,41 +591,95 @@ function DueDate({
     setValue(visit.due_date);
   }
 
+  const [error, setError] = useState<string | null>(null);
+
   function commit(next: string) {
     if (!next || next === visit.due_date) return;
     setValue(next);
+    setError(null);
     startTransition(async () => {
       const res = await setVisitDueDate(visit.id, contractId, next);
       if (!res.ok) {
         setValue(visit.due_date);
-        return alert(res.error);
+        return setError(res.error);
       }
       router.refresh();
     });
   }
 
+  // A click on a desktop date field only puts the caret in its day, month or
+  // year; the calendar opens from the field's own icon, which here nobody can
+  // see. So it is opened by hand. A browser without showPicker, or one that
+  // refuses it, is left with whatever the click itself does.
+  function openPicker(el: HTMLInputElement) {
+    try {
+      el.showPicker();
+    } catch {
+      // Nothing more to do: the field still has the focus.
+    }
+  }
+
   return (
-    <span className="relative inline-flex items-center gap-1">
-      <span className={cn("font-medium", overdue && "text-destructive")}>
-        {fmtDate(value)}
+    <>
+      <span
+        className={cn(
+          "relative -mx-1 inline-flex items-center gap-1 rounded-md px-1 transition-colors pointer-coarse:min-h-(--control-h)",
+          "can-hover:hover:bg-muted has-[:active]:bg-muted/70 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring",
+        )}
+      >
+        <span
+          className={cn(
+            "whitespace-nowrap font-medium",
+            overdue && "text-destructive",
+          )}
+        >
+          {fmtDate(value)}
+        </span>
+        {pending ? (
+          <Loader2 className="h-3.5 w-3.5 animate-spin text-muted-foreground" />
+        ) : (
+          <Pencil className="h-3.5 w-3.5 text-muted-foreground" />
+        )}
+        {/* The real control sits over the label, invisible, so a tap anywhere
+            on the date opens the picker without the row growing a form. */}
+        <input
+          type="date"
+          lang="en-GB"
+          value={value}
+          disabled={pending}
+          onChange={(e) => commit(e.target.value)}
+          // Only for a mouse: a tap on a touch screen opens the system's
+          // picker by itself, and must not be asked to open it twice.
+          onClick={(e) => {
+            if (window.matchMedia("(pointer: fine)").matches) openPicker(e.currentTarget);
+          }}
+          // Whatever is typed into a field nobody can see would be saved as a
+          // date at once. Enter and Space open the calendar; the rest is
+          // dropped, and Tab still moves on. The browser's own shortcuts
+          // (reload, find, back and forward) are not typing and are left to
+          // it — which lets Ctrl+V and Ctrl+X through as keys, so those are
+          // refused as what they do instead.
+          onKeyDown={(e) => {
+            const shortcut =
+              /^F\d+$/.test(e.key) ||
+              ((e.ctrlKey || e.metaKey) && e.key.length === 1) ||
+              ((e.altKey || e.metaKey) && (e.key === "ArrowLeft" || e.key === "ArrowRight"));
+            if (e.key === "Tab" || e.key === "Escape" || shortcut) return;
+            e.preventDefault();
+            if (e.key === "Enter" || e.key === " ") openPicker(e.currentTarget);
+          }}
+          onPaste={(e) => e.preventDefault()}
+          onCut={(e) => e.preventDefault()}
+          aria-label={`เลื่อนวันรอบที่ ${visit.seq}`}
+          className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
+        />
       </span>
-      {pending ? (
-        <Loader2 className="h-3.5 w-3.5 animate-spin text-muted-foreground" />
-      ) : (
-        <Pencil className="h-3.5 w-3.5 text-muted-foreground" />
-      )}
-      {/* The real control sits over the label, invisible, so a tap anywhere
-          on the date opens the picker without the row growing a form. */}
-      <input
-        type="date"
-        lang="en-GB"
-        value={value}
-        disabled={pending}
-        onChange={(e) => commit(e.target.value)}
-        aria-label={`เลื่อนวันรอบที่ ${visit.seq}`}
-        className="absolute inset-0 cursor-pointer opacity-0"
-      />
-    </span>
+      {error ? (
+        <span role="alert" className="block text-xs text-destructive">
+          {error}
+        </span>
+      ) : null}
+    </>
   );
 }
 
@@ -616,9 +695,9 @@ function Info({
   return (
     <div className="flex items-start gap-2">
       <Icon className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />
-      <div>
+      <div className="min-w-0">
         <div className="text-xs text-muted-foreground">{label}</div>
-        <div className="text-sm">{value}</div>
+        <div className="break-words text-sm">{value}</div>
       </div>
     </div>
   );

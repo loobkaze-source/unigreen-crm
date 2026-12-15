@@ -16,13 +16,20 @@ export function Card({
   );
 }
 
+/*
+ * Card padding: 16px on a phone, 20px from `sm` up. Held in a variable so the
+ * breakpoint changes one value: a caller's `p-4` then replaces the padding at
+ * every width, where a separate `sm:px-5` would have come back over it.
+ */
+const cardPad = "[--card-pad:1rem] sm:[--card-pad:1.25rem]";
+
 export function CardHeader({
   className,
   ...props
 }: React.HTMLAttributes<HTMLDivElement>) {
   return (
     <div
-      className={cn("flex flex-col gap-1 px-5 pt-5 pb-3", className)}
+      className={cn(cardPad, "flex flex-col gap-1 px-(--card-pad) pt-(--card-pad) pb-3", className)}
       {...props}
     />
   );
@@ -33,8 +40,10 @@ export function CardTitle({
   ...props
 }: React.HTMLAttributes<HTMLHeadingElement>) {
   return (
+    // leading-snug, not none: a Thai title that wraps needs the room above
+    // and below the line for its vowels and tone marks.
     <h3
-      className={cn("text-base font-semibold leading-none", className)}
+      className={cn("min-w-0 text-sm font-semibold leading-snug", className)}
       {...props}
     />
   );
@@ -44,5 +53,10 @@ export function CardContent({
   className,
   ...props
 }: React.HTMLAttributes<HTMLDivElement>) {
-  return <div className={cn("px-5 pb-5", className)} {...props} />;
+  return (
+    <div
+      className={cn(cardPad, "px-(--card-pad) pb-(--card-pad)", className)}
+      {...props}
+    />
+  );
 }

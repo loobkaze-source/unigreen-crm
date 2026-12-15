@@ -28,7 +28,11 @@ export function Badge({
   return (
     <span
       className={cn(
-        "inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-medium",
+        // One line, always: a label that breaks inside a fully rounded pill
+        // turns into a blob. A badge holding free text that may run long
+        // opts back out with className="whitespace-normal". Print keeps the
+        // wrapping the report sheets were laid out with.
+        "inline-flex items-center gap-1 whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-medium print:whitespace-normal",
         tones[tone],
         className
       )}

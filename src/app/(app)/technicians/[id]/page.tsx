@@ -44,11 +44,13 @@ export default async function TechnicianHistoryPage({
 
   return (
     <div className="max-w-4xl">
+      {/* A bordered button, not a line of muted text: on a phone or a tablet
+          this is the only way back to the list. */}
       <Link
         href="/technicians"
-        className="mb-4 inline-flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground"
+        className="mb-4 inline-flex min-h-(--control-h) items-center gap-2 rounded-lg border border-border bg-card px-4 py-2.5 text-sm font-semibold shadow-sm transition-colors hover:border-primary hover:text-primary active:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       >
-        <ArrowLeft className="h-4 w-4" /> กลับไปรายชื่อช่าง
+        <ArrowLeft className="h-4.5 w-4.5" /> กลับไปรายชื่อช่าง
       </Link>
       <PageHeader
         title={tech.nickname ? `${tech.name} (${tech.nickname})` : tech.name}
@@ -57,14 +59,14 @@ export default async function TechnicianHistoryPage({
         {isAdmin ? (
           <Link
             href={`/technicians/${tech.id}/report`}
-            className="inline-flex h-9 items-center gap-2 rounded-md border border-border bg-card px-3 text-sm font-medium shadow-sm hover:bg-muted"
+            className="inline-flex h-(--control-h) items-center gap-2 whitespace-nowrap rounded-md border border-border bg-card px-3 text-sm font-medium shadow-sm transition-colors hover:bg-muted active:bg-border/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-background"
           >
             <FileBarChart className="h-4 w-4 text-primary" /> รายงานการทำงาน
           </Link>
         ) : null}
       </PageHeader>
 
-      <div className="mb-6 grid grid-cols-3 gap-3">
+      <div className="mb-4 grid grid-cols-3 gap-2 sm:mb-6 sm:gap-3">
         <Stat label="รับงาน" value={accepted} tone="text-success" />
         <Stat label="ปฏิเสธ" value={declined} tone="text-destructive" />
         <Stat
@@ -81,51 +83,70 @@ export default async function TechnicianHistoryPage({
           description="เมื่อช่างกดรับงานหรือปฏิเสธงาน จะบันทึกไว้ที่นี่"
         />
       ) : (
-        <div className="overflow-x-auto rounded-lg border border-border bg-card">
+        <div className="overflow-x-auto rounded-lg border border-border bg-card shadow-sm">
+          {/* Four columns need more than a phone has: there the date and the
+              reason move under the job, and the table is two columns wide. */}
           <table className="w-full text-sm">
-            <thead className="border-b border-border text-left text-xs text-muted-foreground">
+            <thead className="border-b border-border bg-muted/40 text-left text-xs text-muted-foreground">
               <tr>
-                <th className="px-4 py-2 font-medium">วันเวลา</th>
-                <th className="px-4 py-2 font-medium">งาน</th>
-                <th className="px-4 py-2 font-medium">การตอบรับ</th>
-                <th className="px-4 py-2 font-medium">เหตุผล</th>
+                <th className="hidden whitespace-nowrap px-4 py-2 font-medium sm:table-cell">วันเวลา</th>
+                <th className="px-3 py-2 font-medium sm:px-4">งาน</th>
+                <th className="whitespace-nowrap px-3 py-2 font-medium sm:px-4">การตอบรับ</th>
+                <th className="hidden px-4 py-2 font-medium sm:table-cell">เหตุผล</th>
               </tr>
             </thead>
             <tbody>
               {responses.map((r) => (
-                <tr key={r.id} className="border-b border-border last:border-0 align-top">
-                  <td className="whitespace-nowrap px-4 py-2.5 text-muted-foreground">
+                <tr key={r.id} className="border-b border-border align-top last:border-0">
+                  <td className="hidden whitespace-nowrap px-4 py-2.5 text-muted-foreground sm:table-cell">
                     {fmtDateTime(r.created_at)}
                   </td>
-                  <td className="px-4 py-2.5">
+                  <td className="px-3 py-2.5 sm:px-4">
                     {r.work_order_id ? (
-                      <Link href={`/work-orders/${r.work_order_id}`} className="hover:text-primary hover:underline">
+                      <Link
+                        href={`/work-orders/${r.work_order_id}`}
+                        // The padding is the link's target under a thumb; the
+                        // negative margin keeps the row the height it was.
+                        className="rounded-sm break-words font-medium hover:text-primary hover:underline active:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:-my-2 pointer-coarse:inline-block pointer-coarse:py-2 sm:font-normal"
+                      >
                         {r.job_label || "ใบสั่งงาน"}
                       </Link>
                     ) : (
-                      <span className="text-muted-foreground">{r.job_label || "ใบสั่งงาน"} (ลบแล้ว)</span>
+                      <span className="break-words text-muted-foreground">
+                        {r.job_label || "ใบสั่งงาน"} (ลบแล้ว)
+                      </span>
                     )}
+                    <div className="mt-0.5 whitespace-nowrap text-xs text-muted-foreground sm:hidden">
+                      {fmtDateTime(r.created_at)}
+                    </div>
+                    {r.reason ? (
+                      <div className="mt-0.5 break-words text-xs sm:hidden">เหตุผล: {r.reason}</div>
+                    ) : null}
                   </td>
-                  <td className="whitespace-nowrap px-4 py-2.5">
+                  <td className="whitespace-nowrap px-3 py-2.5 sm:px-4">
                     {r.response === "accepted" ? (
                       <Badge tone="success">
-                        <ThumbsUp className="mr-1 inline h-3 w-3" />
+                        <ThumbsUp className="h-3 w-3" />
                         รับงาน
                       </Badge>
                     ) : (
                       <Badge tone="danger">
-                        <ThumbsDown className="mr-1 inline h-3 w-3" />
+                        <ThumbsDown className="h-3 w-3" />
                         ปฏิเสธ
                       </Badge>
                     )}
                   </td>
-                  <td className="px-4 py-2.5">{r.reason || <span className="text-muted-foreground">—</span>}</td>
+                  <td className="hidden break-words px-4 py-2.5 sm:table-cell">
+                    {r.reason || <span className="text-muted-foreground">—</span>}
+                  </td>
                 </tr>
               ))}
             </tbody>
           </table>
           {responses.length === LIMIT ? (
-            <p className="px-4 py-2 text-xs text-muted-foreground">แสดง {LIMIT} รายการล่าสุด</p>
+            <p className="border-t border-border px-3 py-2 text-xs text-muted-foreground sm:px-4">
+              แสดง {LIMIT} รายการล่าสุด
+            </p>
           ) : null}
         </div>
       )}
@@ -135,9 +156,9 @@ export default async function TechnicianHistoryPage({
 
 function Stat({ label, value, tone }: { label: string; value: number | string; tone: string }) {
   return (
-    <div className="rounded-lg border border-border bg-card p-4 shadow-sm">
-      <div className="text-xs text-muted-foreground">{label}</div>
-      <div className={`mt-1 text-2xl font-bold ${tone}`}>{value}</div>
+    <div className="min-w-0 rounded-lg border border-border bg-card p-3 shadow-sm sm:p-4">
+      <div className="truncate text-xs text-muted-foreground">{label}</div>
+      <div className={`mt-1 text-xl font-bold tabular-nums sm:text-2xl ${tone}`}>{value}</div>
     </div>
   );
 }

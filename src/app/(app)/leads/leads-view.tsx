@@ -7,27 +7,37 @@ import type { Lead, LeadStatus } from "@/lib/database.types";
 import { PageHeader } from "@/components/app/page-header";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Chip, ChipRow } from "@/components/ui/chip";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
-import { Modal } from "@/components/ui/modal";
+import { Modal, ModalFooter } from "@/components/ui/modal";
 import { EmptyState } from "@/components/ui/empty-state";
 import {
   useDataTable,
-  DataTablePager,
+  DataTableCardFilters,
+  DataTableCardsFooter,
+  DataTableFilterToggle,
+  DataTableFrame,
   DataTableHead,
   DataTableNoMatch,
-  DataTableFilterToggle,
+  DataTableSortSelect,
+  ListCard,
+  listCardsClass,
+  listTableClass,
   type ColumnDef,
 } from "@/components/ui/data-table";
-import { cn, formatCurrency } from "@/lib/utils";
+import { formatCurrency } from "@/lib/utils";
 import { saveLead, deleteLead, convertLead } from "./actions";
 
-type Tone = "info" | "primary" | "warning" | "danger" | "success";
+// The app-wide meaning of each colour: grey for not started, blue for open,
+// amber for the one that is waiting on someone (a qualified lead is waiting to
+// be converted), red for the dead end, green for done.
+type Tone = "muted" | "info" | "warning" | "danger" | "success";
 const STATUS: { value: LeadStatus; label: string; tone: Tone }[] = [
-  { value: "new", label: "ใหม่", tone: "info" },
-  { value: "contacted", label: "ติดต่อแล้ว", tone: "primary" },
+  { value: "new", label: "ใหม่", tone: "muted" },
+  { value: "contacted", label: "ติดต่อแล้ว", tone: "info" },
   { value: "qualified", label: "ผ่านคุณสมบัติ", tone: "warning" },
   { value: "unqualified", label: "ไม่ผ่านคุณสมบัติ", tone: "danger" },
   { value: "converted", label: "แปลงแล้ว", tone: "success" },
@@ -60,10 +70,14 @@ export function LeadsView({ leads }: { leads: Lead[] }) {
     return leads.filter((l) => {
       if (statusFilter !== "all" && l.status !== statusFilter) return false;
       if (!q) return true;
+      // Source and phone too: a card prints both, and a search that cannot
+      // find what is on screen reads as broken.
       return (
         l.name.toLowerCase().includes(q) ||
         (l.company_name || "").toLowerCase().includes(q) ||
-        (l.email || "").toLowerCase().includes(q)
+        (l.email || "").toLowerCase().includes(q) ||
+        (l.phone || "").toLowerCase().includes(q) ||
+        (l.source || "").toLowerCase().includes(q)
       );
     });
   }, [leads, query, statusFilter]);
@@ -167,87 +181,96 @@ export function LeadsView({ leads }: { leads: Lead[] }) {
         title="ลูกค้ามุ่งหวัง"
         subtitle="ผู้สนใจที่เข้ามาเพื่อคัดกรองและแปลงเป็นดีล"
       >
-        <Button onClick={openCreate}>
-          <Plus className="h-4 w-4" /> เพิ่มลูกค้ามุ่งหวัง
+        {/* The full label is too wide to share a phone's title row. */}
+        <Button onClick={openCreate} aria-label="เพิ่มลูกค้ามุ่งหวัง">
+          <Plus className="h-4 w-4" />
+          <span className="sm:hidden">เพิ่ม</span>
+          <span className="hidden sm:inline">เพิ่มลูกค้ามุ่งหวัง</span>
         </Button>
       </PageHeader>
 
-      <div className="mb-4 flex flex-wrap items-center gap-2">
-        <div className="relative max-w-xs flex-1">
-          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-          <Input
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="ค้นหาลูกค้ามุ่งหวัง…"
-            className="pl-9"
-          />
+      {/* Around the toolbar and the list only: the dialog further down covers
+          the screen, and inside a container it would be fixed to this box. */}
+      <div className="@container">
+        <div className="mb-3 flex flex-wrap items-center gap-2">
+          <div className="relative w-full sm:min-w-[11rem] sm:max-w-xs sm:flex-1">
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+            <Input
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="ค้นหาลูกค้ามุ่งหวัง…"
+              aria-label="ค้นหาลูกค้ามุ่งหวัง"
+              enterKeyHint="search"
+              className="pl-9"
+            />
+          </div>
+          <DataTableSortSelect table={table} />
+          <DataTableFilterToggle table={table} />
         </div>
-        <DataTableFilterToggle table={table} />
-        <div className="flex flex-wrap gap-1">
-          <FilterChip active={statusFilter === "all"} onClick={() => setStatusFilter("all")}>
+
+        <ChipRow className="mb-3" aria-label="สถานะ">
+          <Chip active={statusFilter === "all"} onClick={() => setStatusFilter("all")}>
             ทั้งหมด
-          </FilterChip>
+          </Chip>
           {STATUS.map((s) => (
-            <FilterChip
+            <Chip
               key={s.value}
               active={statusFilter === s.value}
               onClick={() => setStatusFilter(s.value)}
             >
               {s.label}
-            </FilterChip>
+            </Chip>
           ))}
-        </div>
-      </div>
+        </ChipRow>
 
-      {leads.length === 0 ? (
-        <EmptyState
-          icon={UserPlus}
-          title="ยังไม่มีลูกค้ามุ่งหวัง"
-          description="เพิ่มลูกค้ามุ่งหวังรายแรกแล้วเริ่มคัดกรอง"
-          action={
-            <Button onClick={openCreate}>
-              <Plus className="h-4 w-4" /> เพิ่มลูกค้ามุ่งหวัง
-            </Button>
-          }
-        />
-      ) : (
-        <div className="overflow-hidden rounded-lg border border-border bg-card shadow-sm">
-          <table className="w-full text-sm">
-            <DataTableHead
-              table={table}
-              sourceRows={leads}
-              headClassName="uppercase tracking-wide"
-            />
-            <tbody>
+        {leads.length === 0 ? (
+          <EmptyState
+            icon={UserPlus}
+            title="ยังไม่มีลูกค้ามุ่งหวัง"
+            description="เพิ่มลูกค้ามุ่งหวังรายแรกแล้วเริ่มคัดกรอง"
+            action={
+              <Button onClick={openCreate}>
+                <Plus className="h-4 w-4" /> เพิ่มลูกค้ามุ่งหวัง
+              </Button>
+            }
+          />
+        ) : (
+          <>
+            <DataTableCardFilters table={table} sourceRows={leads} />
+            {/* A lead has no page of its own: the card opens the form. */}
+            <div className={listCardsClass}>
               {table.rows.map((l) => {
                 const meta = statusMeta(l.status);
-                const converted = l.status === "converted";
+                const who = [l.company_name, l.email].filter(Boolean).join(" · ");
                 return (
-                  <tr
+                  <ListCard
                     key={l.id}
-                    className="group border-b border-border last:border-0 hover:bg-muted/30"
-                  >
-                    <td className="px-4 py-3">
-                      <div className="font-medium">{l.name}</div>
-                      <div className="text-xs text-muted-foreground">
-                        {[l.company_name, l.email].filter(Boolean).join(" · ") || "—"}
-                      </div>
-                    </td>
-                    <td className="px-4 py-3">
-                      <Badge tone={meta.tone}>{meta.label}</Badge>
-                    </td>
-                    <td className="px-4 py-3 text-muted-foreground">
-                      {l.source || "—"}
-                    </td>
-                    <td className="px-4 py-3 text-right font-medium">
-                      {formatCurrency(l.value)}
-                    </td>
-                    <td className="px-4 py-3">
-                      <div className="flex justify-end gap-1 transition-opacity md:opacity-0 md:group-hover:opacity-100">
-                        {!converted ? (
+                    onClick={() => openEdit(l)}
+                    title={l.name}
+                    badges={<Badge tone={meta.tone}>{meta.label}</Badge>}
+                    meta={
+                      who || l.phone || l.source ? (
+                        <>
+                          {who ? <span>{who}</span> : null}
+                          {l.phone ? <span>{l.phone}</span> : null}
+                          {l.source ? <span>แหล่งที่มา: {l.source}</span> : null}
+                        </>
+                      ) : undefined
+                    }
+                    footer={
+                      l.value != null ? (
+                        <span className="whitespace-nowrap text-sm font-medium tabular-nums text-foreground">
+                          {formatCurrency(l.value)}
+                        </span>
+                      ) : undefined
+                    }
+                    actions={
+                      <>
+                        {l.status !== "converted" ? (
                           <Button
                             variant="ghost"
                             size="icon"
+                            aria-label={`แปลง ${l.name} เป็นดีล`}
                             title="แปลงเป็นดีล"
                             disabled={pending}
                             onClick={() => convert(l)}
@@ -255,36 +278,107 @@ export function LeadsView({ leads }: { leads: Lead[] }) {
                             <ArrowRightLeft className="h-4 w-4 text-primary" />
                           </Button>
                         ) : null}
-                        <Button variant="ghost" size="icon" onClick={() => openEdit(l)}>
-                          <Pencil className="h-4 w-4" />
-                        </Button>
-                        <Button variant="ghost" size="icon" disabled={pending} onClick={() => remove(l)}>
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          aria-label={`ลบ ${l.name}`}
+                          title="ลบ"
+                          disabled={pending}
+                          onClick={() => remove(l)}
+                        >
                           <Trash2 className="h-4 w-4 text-destructive" />
                         </Button>
-                      </div>
-                    </td>
-                  </tr>
+                      </>
+                    }
+                  />
                 );
               })}
-              <DataTableNoMatch table={table} />
-            </tbody>
-          </table>
-          <DataTablePager table={table} />
-        </div>
-      )}
+              <DataTableCardsFooter table={table} />
+            </div>
+
+            <DataTableFrame table={table} className={listTableClass}>
+              <DataTableHead
+                table={table}
+                sourceRows={leads}
+                headClassName="uppercase tracking-wide"
+              />
+              <tbody>
+                {table.rows.map((l) => {
+                  const meta = statusMeta(l.status);
+                  const converted = l.status === "converted";
+                  return (
+                    <tr
+                      key={l.id}
+                      className="group border-b border-border last:border-0 hover:bg-muted/30"
+                    >
+                      <td className="px-4 py-3">
+                        <div className="break-words font-medium">{l.name}</div>
+                        <div className="text-xs text-muted-foreground [overflow-wrap:anywhere]">
+                          {[l.company_name, l.email].filter(Boolean).join(" · ") || "—"}
+                        </div>
+                      </td>
+                      <td className="px-4 py-3">
+                        <Badge tone={meta.tone}>{meta.label}</Badge>
+                      </td>
+                      <td className="break-words px-4 py-3 text-muted-foreground">
+                        {l.source || "—"}
+                      </td>
+                      <td className="whitespace-nowrap px-4 py-3 text-right font-medium tabular-nums">
+                        {formatCurrency(l.value)}
+                      </td>
+                      <td className="px-4 py-2">
+                        <div className="row-actions flex justify-end gap-1">
+                          {!converted ? (
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              aria-label={`แปลง ${l.name} เป็นดีล`}
+                              title="แปลงเป็นดีล"
+                              disabled={pending}
+                              onClick={() => convert(l)}
+                            >
+                              <ArrowRightLeft className="h-4 w-4 text-primary" />
+                            </Button>
+                          ) : null}
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            aria-label={`แก้ไข ${l.name}`}
+                            title="แก้ไข"
+                            onClick={() => openEdit(l)}
+                          >
+                            <Pencil className="h-4 w-4" />
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            aria-label={`ลบ ${l.name}`}
+                            title="ลบ"
+                            disabled={pending}
+                            onClick={() => remove(l)}
+                          >
+                            <Trash2 className="h-4 w-4 text-destructive" />
+                          </Button>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+                <DataTableNoMatch table={table} />
+              </tbody>
+            </DataTableFrame>
+          </>
+        )}
+      </div>
 
       <Modal
         open={open}
         onClose={() => setOpen(false)}
         title={editing ? "แก้ไขลูกค้ามุ่งหวัง" : "เพิ่มลูกค้ามุ่งหวัง"}
+        size="lg"
       >
         <form onSubmit={submit} className="space-y-4">
-          {error ? (
-            <p className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">
-              {error}
-            </p>
-          ) : null}
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div>
               <Label htmlFor="name">ชื่อ *</Label>
               <Input
@@ -304,7 +398,7 @@ export function LeadsView({ leads }: { leads: Lead[] }) {
               />
             </div>
           </div>
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div>
               <Label htmlFor="email">อีเมล</Label>
               <Input
@@ -318,12 +412,15 @@ export function LeadsView({ leads }: { leads: Lead[] }) {
               <Label htmlFor="phone">โทรศัพท์</Label>
               <Input
                 id="phone"
+                type="tel"
+                inputMode="tel"
+                autoComplete="tel"
                 value={form.phone}
                 onChange={(e) => setForm({ ...form, phone: e.target.value })}
               />
             </div>
           </div>
-          <div className="grid grid-cols-3 gap-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
             <div>
               <Label htmlFor="status">สถานะ</Label>
               <Select
@@ -354,6 +451,7 @@ export function LeadsView({ leads }: { leads: Lead[] }) {
               <Input
                 id="value"
                 type="number"
+                inputMode="numeric"
                 min="0"
                 value={form.value}
                 onChange={(e) => setForm({ ...form, value: e.target.value })}
@@ -368,40 +466,21 @@ export function LeadsView({ leads }: { leads: Lead[] }) {
               onChange={(e) => setForm({ ...form, notes: e.target.value })}
             />
           </div>
-          <div className="flex justify-end gap-2 pt-2">
+          <ModalFooter>
+            {error ? (
+              <p role="alert" className="text-destructive">
+                {error}
+              </p>
+            ) : null}
             <Button type="button" variant="secondary" onClick={() => setOpen(false)}>
               ยกเลิก
             </Button>
             <Button type="submit" disabled={pending}>
               {pending ? "กำลังบันทึก…" : editing ? "บันทึกการแก้ไข" : "เพิ่มลูกค้ามุ่งหวัง"}
             </Button>
-          </div>
+          </ModalFooter>
         </form>
       </Modal>
     </div>
-  );
-}
-
-function FilterChip({
-  active,
-  onClick,
-  children,
-}: {
-  active: boolean;
-  onClick: () => void;
-  children: React.ReactNode;
-}) {
-  return (
-    <button
-      onClick={onClick}
-      className={cn(
-        "rounded-full border px-3 py-1 text-xs font-medium transition-colors",
-        active
-          ? "border-primary bg-primary text-white"
-          : "border-border bg-card text-muted-foreground hover:bg-muted"
-      )}
-    >
-      {children}
-    </button>
   );
 }

@@ -11,19 +11,29 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Combobox } from "@/components/ui/combobox";
 import { Textarea } from "@/components/ui/textarea";
-import { Modal } from "@/components/ui/modal";
+import { Modal, ModalFooter } from "@/components/ui/modal";
 import { EmptyState } from "@/components/ui/empty-state";
 import {
   useDataTable,
-  DataTablePager,
+  DataTableCardFilters,
+  DataTableCardsFooter,
+  DataTableFilterToggle,
+  DataTableFrame,
   DataTableHead,
   DataTableNoMatch,
-  DataTableFilterToggle,
+  DataTableSortSelect,
+  ListCard,
+  listCardsClass,
+  listTableClass,
   type ColumnDef,
 } from "@/components/ui/data-table";
 import { saveContact, deleteContact } from "./actions";
 
 type CompanyOption = { id: string; name: string };
+
+/** A link that looks like the ghost icon buttons it sits beside on a card. */
+const ICON_LINK =
+  "inline-flex h-(--control-h) w-(--control-h) shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground active:bg-border/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
 
 const EMPTY = {
   first_name: "",
@@ -62,13 +72,17 @@ export function ContactsView({
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     if (!q) return contacts;
+    // Company and phone too: a card prints both, and a search that cannot
+    // find what is on screen reads as broken.
     return contacts.filter(
       (c) =>
         fullName(c).toLowerCase().includes(q) ||
         (c.email || "").toLowerCase().includes(q) ||
-        (c.title || "").toLowerCase().includes(q)
+        (c.title || "").toLowerCase().includes(q) ||
+        (c.phone || "").toLowerCase().includes(q) ||
+        (c.company_id ? companyName(c.company_id).toLowerCase().includes(q) : false)
     );
-  }, [contacts, query]);
+  }, [contacts, query, companyName]);
 
   const columns = useMemo<ColumnDef<Contact>[]>(
     () => [
@@ -162,114 +176,192 @@ export function ContactsView({
         </Button>
       </PageHeader>
 
-      <div className="mb-3 flex flex-wrap items-center gap-2">
-        <div className="relative max-w-xs flex-1">
-          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-          <Input
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="ค้นหาผู้ติดต่อ…"
-            className="pl-9"
-          />
-        </div>
-        <DataTableFilterToggle table={table} />
-      </div>
-
-      {contacts.length === 0 ? (
-        <EmptyState
-          icon={Users}
-          title="ยังไม่มีผู้ติดต่อ"
-          description="เพิ่มบุคคลที่คุณกำลังทำงานด้วย"
-          action={
-            <Button onClick={openCreate}>
-              <Plus className="h-4 w-4" /> เพิ่มผู้ติดต่อ
-            </Button>
-          }
-        />
-      ) : (
-        <div className="overflow-hidden rounded-lg border border-border bg-card shadow-sm">
-          <table className="w-full text-sm">
-            <DataTableHead
-              table={table}
-              sourceRows={contacts}
-              headClassName="uppercase tracking-wide"
+      {/* Around the toolbar and the list only: the dialog further down covers
+          the screen, and inside a container it would be fixed to this box. */}
+      <div className="@container">
+        <div className="mb-3 flex flex-wrap items-center gap-2">
+          <div className="relative w-full sm:min-w-[11rem] sm:max-w-xs sm:flex-1">
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+            <Input
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="ค้นหาผู้ติดต่อ…"
+              aria-label="ค้นหาผู้ติดต่อ"
+              enterKeyHint="search"
+              className="pl-9"
             />
-            <tbody>
-              {table.rows.map((c) => (
-                <tr
-                  key={c.id}
-                  className="group border-b border-border last:border-0 hover:bg-muted/30"
-                >
-                  <td className="px-4 py-3">
-                    <div className="flex items-center gap-3">
-                      <Avatar name={fullName(c)} />
-                      <div>
-                        <div className="font-medium">{fullName(c)}</div>
-                        {c.title ? (
-                          <div className="text-xs text-muted-foreground">
-                            {c.title}
-                          </div>
-                        ) : null}
-                      </div>
-                    </div>
-                  </td>
-                  <td className="px-4 py-3 text-muted-foreground">
-                    {companyName(c.company_id)}
-                  </td>
-                  <td className="px-4 py-3">
-                    {c.email ? (
-                      <a
-                        href={`mailto:${c.email}`}
-                        className="inline-flex items-center gap-1 text-primary hover:underline"
-                      >
-                        <Mail className="h-3.5 w-3.5" />
-                        {c.email}
-                      </a>
-                    ) : (
-                      <span className="text-muted-foreground">—</span>
-                    )}
-                  </td>
-                  <td className="px-4 py-3 text-muted-foreground">
-                    {c.phone ? (
-                      <span className="inline-flex items-center gap-1">
-                        <Phone className="h-3.5 w-3.5" />
-                        {c.phone}
-                      </span>
-                    ) : (
-                      "—"
-                    )}
-                  </td>
-                  <td className="px-4 py-3">
-                    <div className="flex justify-end gap-1 transition-opacity md:opacity-0 md:group-hover:opacity-100">
-                      <Button variant="ghost" size="icon" onClick={() => openEdit(c)}>
-                        <Pencil className="h-4 w-4" />
-                      </Button>
-                      <Button variant="ghost" size="icon" onClick={() => remove(c)}>
-                        <Trash2 className="h-4 w-4 text-destructive" />
-                      </Button>
-                    </div>
-                  </td>
-                </tr>
-              ))}
-              <DataTableNoMatch table={table} />
-            </tbody>
-          </table>
-          <DataTablePager table={table} />
+          </div>
+          <DataTableSortSelect table={table} />
+          <DataTableFilterToggle table={table} />
         </div>
-      )}
+
+        {contacts.length === 0 ? (
+          <EmptyState
+            icon={Users}
+            title="ยังไม่มีผู้ติดต่อ"
+            description="เพิ่มบุคคลที่คุณกำลังทำงานด้วย"
+            action={
+              <Button onClick={openCreate}>
+                <Plus className="h-4 w-4" /> เพิ่มผู้ติดต่อ
+              </Button>
+            }
+          />
+        ) : (
+          <>
+            <DataTableCardFilters table={table} sourceRows={contacts} />
+            {/* A contact has no page of its own: the card opens the form. */}
+            <div className={listCardsClass}>
+              {table.rows.map((c) => {
+                const about = [c.title, c.company_id ? companyName(c.company_id) : null]
+                  .filter(Boolean)
+                  .join(" · ");
+                return (
+                  <ListCard
+                    key={c.id}
+                    onClick={() => openEdit(c)}
+                    leading={<Avatar name={fullName(c)} />}
+                    title={fullName(c)}
+                    meta={
+                      about || c.email || c.phone ? (
+                        <>
+                          {about ? <span>{about}</span> : null}
+                          {c.email ? (
+                            <span className="flex min-w-0 items-center gap-1">
+                              <Mail className="h-3 w-3 shrink-0" />
+                              <span className="min-w-0 truncate">{c.email}</span>
+                            </span>
+                          ) : null}
+                          {c.phone ? (
+                            <span className="flex items-center gap-1">
+                              <Phone className="h-3 w-3 shrink-0" />
+                              {c.phone}
+                            </span>
+                          ) : null}
+                        </>
+                      ) : undefined
+                    }
+                    actions={
+                      <>
+                        {c.email ? (
+                          <a
+                            href={`mailto:${c.email}`}
+                            aria-label={`ส่งอีเมลถึง ${fullName(c)}`}
+                            title="ส่งอีเมล"
+                            className={ICON_LINK}
+                          >
+                            <Mail className="h-4 w-4" />
+                          </a>
+                        ) : null}
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          onClick={() => remove(c)}
+                          aria-label={`ลบ ${fullName(c)}`}
+                          title="ลบ"
+                        >
+                          <Trash2 className="h-4 w-4 text-destructive" />
+                        </Button>
+                      </>
+                    }
+                  />
+                );
+              })}
+              <DataTableCardsFooter table={table} />
+            </div>
+
+            <DataTableFrame table={table} className={listTableClass}>
+              <DataTableHead
+                table={table}
+                sourceRows={contacts}
+                headClassName="uppercase tracking-wide"
+              />
+              <tbody>
+                {table.rows.map((c) => (
+                  <tr
+                    key={c.id}
+                    className="group border-b border-border last:border-0 hover:bg-muted/30"
+                  >
+                    <td className="px-4 py-3">
+                      <div className="flex min-w-0 items-center gap-3">
+                        <Avatar name={fullName(c)} />
+                        <div className="min-w-0">
+                          <div className="break-words font-medium">{fullName(c)}</div>
+                          {c.title ? (
+                            <div className="break-words text-xs text-muted-foreground">
+                              {c.title}
+                            </div>
+                          ) : null}
+                        </div>
+                      </div>
+                    </td>
+                    <td className="px-4 py-3 text-muted-foreground">
+                      {companyName(c.company_id)}
+                    </td>
+                    <td className="px-4 py-3">
+                      {c.email ? (
+                        // The negative margin and matching padding make the
+                        // link as tall as the row under a thumb without
+                        // making the row any taller.
+                        <a
+                          href={`mailto:${c.email}`}
+                          className="inline-flex items-center gap-1 rounded-sm text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:-my-3 pointer-coarse:py-3"
+                        >
+                          <Mail className="h-3.5 w-3.5 shrink-0" />
+                          <span className="[overflow-wrap:anywhere]">{c.email}</span>
+                        </a>
+                      ) : (
+                        <span className="text-muted-foreground">—</span>
+                      )}
+                    </td>
+                    <td className="whitespace-nowrap px-4 py-3 text-muted-foreground">
+                      {c.phone ? (
+                        <span className="inline-flex items-center gap-1">
+                          <Phone className="h-3.5 w-3.5" />
+                          {c.phone}
+                        </span>
+                      ) : (
+                        "—"
+                      )}
+                    </td>
+                    <td className="px-4 py-2">
+                      <div className="row-actions flex justify-end gap-1">
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          onClick={() => openEdit(c)}
+                          aria-label={`แก้ไข ${fullName(c)}`}
+                          title="แก้ไข"
+                        >
+                          <Pencil className="h-4 w-4" />
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          onClick={() => remove(c)}
+                          aria-label={`ลบ ${fullName(c)}`}
+                          title="ลบ"
+                        >
+                          <Trash2 className="h-4 w-4 text-destructive" />
+                        </Button>
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+                <DataTableNoMatch table={table} />
+              </tbody>
+            </DataTableFrame>
+          </>
+        )}
+      </div>
 
       <Modal
         open={open}
         onClose={() => setOpen(false)}
         title={editing ? "แก้ไขผู้ติดต่อ" : "เพิ่มผู้ติดต่อ"}
+        size="lg"
       >
         <form onSubmit={submit} className="space-y-4">
-          {error ? (
-            <p className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">
-              {error}
-            </p>
-          ) : null}
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div>
               <Label htmlFor="first_name">ชื่อ *</Label>
               <Input
@@ -289,7 +381,7 @@ export function ContactsView({
               />
             </div>
           </div>
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div>
               <Label htmlFor="title">ตำแหน่ง</Label>
               <Input
@@ -309,7 +401,7 @@ export function ContactsView({
               />
             </div>
           </div>
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div>
               <Label htmlFor="email">อีเมล</Label>
               <Input
@@ -323,6 +415,9 @@ export function ContactsView({
               <Label htmlFor="phone">โทรศัพท์</Label>
               <Input
                 id="phone"
+                type="tel"
+                inputMode="tel"
+                autoComplete="tel"
                 value={form.phone}
                 onChange={(e) => setForm({ ...form, phone: e.target.value })}
               />
@@ -336,14 +431,19 @@ export function ContactsView({
               onChange={(e) => setForm({ ...form, notes: e.target.value })}
             />
           </div>
-          <div className="flex justify-end gap-2 pt-2">
+          <ModalFooter>
+            {error ? (
+              <p role="alert" className="text-destructive">
+                {error}
+              </p>
+            ) : null}
             <Button type="button" variant="secondary" onClick={() => setOpen(false)}>
               ยกเลิก
             </Button>
             <Button type="submit" disabled={pending}>
               {pending ? "กำลังบันทึก…" : editing ? "บันทึกการแก้ไข" : "เพิ่มผู้ติดต่อ"}
             </Button>
-          </div>
+          </ModalFooter>
         </form>
       </Modal>
     </div>

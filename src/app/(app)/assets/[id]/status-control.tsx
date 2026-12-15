@@ -3,6 +3,7 @@
 import { useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Badge } from "@/components/ui/badge";
+import { Select } from "@/components/ui/select";
 import { ASSET_STATUSES, assetStatusMeta, type AssetStatus } from "@/lib/asset-status";
 import { updateAssetStatus } from "../actions";
 
@@ -29,9 +30,11 @@ export function AssetStatusControl({
   if (!canOverride) return <Badge tone={meta.tone}>{meta.label}</Badge>;
 
   return (
-    <label className="inline-flex items-center gap-2">
+    <label className="inline-flex max-w-full items-center gap-2">
       <Badge tone={meta.tone}>{meta.label}</Badge>
-      <select
+      {/* The shared field, so it is a full control's height under a thumb;
+          w-auto keeps it as wide as its longest status, not the row. */}
+      <Select
         value={status}
         disabled={pending}
         onChange={(e) => {
@@ -47,7 +50,7 @@ export function AssetStatusControl({
             router.refresh();
           });
         }}
-        className="rounded-md border border-border bg-card px-2 py-1 text-xs"
+        className="w-auto"
         aria-label="ปรับสถานะเครื่อง"
       >
         {ASSET_STATUSES.filter((s) => canRetire || s.value !== "retired").map((s) => (
@@ -55,7 +58,7 @@ export function AssetStatusControl({
             {s.label}
           </option>
         ))}
-      </select>
+      </Select>
     </label>
   );
 }

@@ -20,31 +20,40 @@ export function RoleMultiSelect({
   disabled = false,
   className,
   placeholder = "— ยังไม่กำหนด —",
+  id,
 }: {
   value: string[];
   onChange: (roles: string[]) => void;
   disabled?: boolean;
   className?: string;
   placeholder?: string;
+  /** Goes on the button, for a <Label htmlFor>. */
+  id?: string;
 }) {
   const [open, setOpen] = useState(false);
-  const [pos, setPos] = useState<{ left: number; top?: number; bottom?: number } | null>(
-    null
-  );
+  const [pos, setPos] = useState<{
+    left: number;
+    top?: number;
+    bottom?: number;
+    maxHeight: number;
+  } | null>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
 
   function openPanel() {
     const r = buttonRef.current?.getBoundingClientRect();
     if (!r) return;
-    // Flip above the button when there isn't room for the panel below it.
-    const PANEL_HEIGHT = 380;
-    const below = window.innerHeight - r.bottom;
+    // What the list needs to show every role: its rows are taller under a thumb.
+    const wanted = window.matchMedia("(pointer: coarse)").matches ? 460 : 340;
+    const below = window.innerHeight - r.bottom - 12;
+    const above = r.top - 12;
     const left = Math.max(8, Math.min(r.left, window.innerWidth - 224 - 8));
+    // Flip above the button when there isn't room for the panel below it.
+    // Either way it is no taller than the room it was given, and scrolls.
     setPos(
-      below < PANEL_HEIGHT && r.top > below
-        ? { left, bottom: window.innerHeight - r.top + 4 }
-        : { left, top: r.bottom + 4 }
+      below < wanted && above > below
+        ? { left, bottom: window.innerHeight - r.top + 4, maxHeight: Math.max(160, above) }
+        : { left, top: r.bottom + 4, maxHeight: Math.max(160, below) }
     );
     setOpen(true);
   }
@@ -57,11 +66,18 @@ export function RoleMultiSelect({
       if (e.type === "scroll" && panelRef.current?.contains(e.target as Node)) return;
       setOpen(false);
     };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      setOpen(false);
+      buttonRef.current?.focus({ preventScroll: true });
+    };
     window.addEventListener("scroll", close, true);
     window.addEventListener("resize", close);
+    document.addEventListener("keydown", onKey);
     return () => {
       window.removeEventListener("scroll", close, true);
       window.removeEventListener("resize", close);
+      document.removeEventListener("keydown", onKey);
     };
   }, [open]);
 
@@ -74,16 +90,26 @@ export function RoleMultiSelect({
   }
 
   return (
-    <div className={cn("relative", className)}>
+    <div
+      className={cn("relative", className)}
+      // Here as well as on the panel: a dialog looks for an open list inside
+      // itself, and the panel is drawn outside it.
+      data-popover-open={open ? "" : undefined}
+    >
       <button
         ref={buttonRef}
         type="button"
+        id={id}
         disabled={disabled}
+        aria-haspopup="true"
+        aria-expanded={open}
         onClick={() => (open ? setOpen(false) : openPanel())}
         className={cn(
-          "flex w-full items-center gap-1.5 rounded-md border border-input bg-card px-2.5 py-2 text-left text-sm",
+          // At least a field's height, and taller when the roles wrap.
+          "flex min-h-(--control-h) w-full items-center gap-1.5 rounded-md border border-input bg-card px-2.5 py-1.5 text-left text-sm shadow-sm transition-colors",
+          "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:border-ring",
           "disabled:cursor-not-allowed disabled:opacity-50",
-          !disabled && "hover:bg-muted"
+          !disabled && "hover:bg-muted/40 active:bg-muted/70"
         )}
       >
         <span className="flex min-w-0 flex-1 flex-wrap gap-1">
@@ -110,7 +136,12 @@ export function RoleMultiSelect({
               <div className="fixed inset-0 z-40" onClick={() => setOpen(false)} />
               <div
                 ref={panelRef}
-                className="fixed z-50 max-h-[80vh] w-56 overflow-y-auto rounded-md border border-border bg-card p-1 shadow-lg"
+                role="group"
+                aria-label="บทบาท"
+                // Drawn outside whatever holds the button, so a dialog around
+                // it needs telling that Escape and Tab belong to this list.
+                data-popover-open=""
+                className="fixed z-50 w-56 overflow-y-auto overscroll-contain rounded-md border border-border bg-card p-1 shadow-lg"
                 style={pos}
               >
                 {USER_ROLES.map((r) => {
@@ -119,13 +150,15 @@ export function RoleMultiSelect({
                     <button
                       key={r}
                       type="button"
+                      role="checkbox"
+                      aria-checked={on}
                       onClick={() => toggle(r)}
-                      className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-sm hover:bg-muted"
+                      className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-sm transition-colors hover:bg-muted active:bg-border/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring pointer-coarse:min-h-11 pointer-coarse:px-3"
                     >
                       <span
                         className={cn(
                           "flex h-4 w-4 shrink-0 items-center justify-center rounded border",
-                          on ? "border-primary bg-primary text-white" : "border-input"
+                          on ? "border-primary bg-primary text-primary-foreground" : "border-input"
                         )}
                       >
                         {on ? <Check className="h-3 w-3" /> : null}

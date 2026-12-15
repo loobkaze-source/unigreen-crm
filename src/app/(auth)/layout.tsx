@@ -10,7 +10,9 @@ export default function AuthLayout({
   if (!isSupabaseConfigured()) redirect("/setup");
 
   return (
-    <div className="grid min-h-screen lg:grid-cols-2">
+    // dvh where there is one: 100vh is the screen with the browser's bars
+    // hidden, which on a phone left the page scrolling by the bar's height.
+    <div className="grid min-h-screen grid-cols-1 supports-[height:100dvh]:min-h-dvh lg:grid-cols-2">
       {/* Brand panel */}
       <div className="relative hidden flex-col justify-between overflow-hidden bg-sidebar p-12 text-white lg:flex">
         <Image
@@ -37,8 +39,10 @@ export default function AuthLayout({
         <div className="pointer-events-none absolute -bottom-24 right-10 h-72 w-72 rounded-full bg-brand-purple/20 blur-3xl" />
       </div>
 
-      {/* Form panel */}
-      <div className="flex items-center justify-center p-6 sm:p-12">
+      {/* Form panel. The page is drawn edge to edge (viewport-fit=cover) and
+          there is no app shell here to keep clear of the notch, so each side
+          is the usual padding or the safe area, whichever is wider. */}
+      <div className="flex min-w-0 items-center justify-center pt-[max(1.5rem,env(safe-area-inset-top))] pr-[max(1.5rem,env(safe-area-inset-right))] pb-[max(1.5rem,env(safe-area-inset-bottom))] pl-[max(1.5rem,env(safe-area-inset-left))] sm:pt-[max(3rem,env(safe-area-inset-top))] sm:pr-[max(3rem,env(safe-area-inset-right))] sm:pb-[max(3rem,env(safe-area-inset-bottom))] sm:pl-[max(3rem,env(safe-area-inset-left))]">
         <div className="w-full max-w-sm">
           <div className="mb-8 lg:hidden">
             <>

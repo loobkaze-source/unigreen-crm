@@ -3,39 +3,70 @@
 /* Class-based dark mode: `dark:` utilities apply under <html class="dark">. */
 @custom-variant dark (&:where(.dark, .dark *));
 
+/*
+ * `desk:` — the layout with the permanent sidebar. A mouse gets it from 1024px;
+ * a touch screen only from 1280px, so an iPad (portrait or landscape) keeps the
+ * full width for the page and opens the menu as a drawer.
+ */
+@custom-variant desk {
+  @media (min-width: 80rem), (min-width: 64rem) and (pointer: fine) {
+    @slot;
+  }
+}
+
+/* `can-hover:` — only where hovering exists (never a phone or a tablet). */
+@custom-variant can-hover {
+  @media (hover: hover) {
+    @slot;
+  }
+}
+
 /* ===========================================================================
    Unicloud — brand design tokens
    Brand palette (from logo): azure blue #2A72E0 · interactive #2563EB
+
+   Contrast is part of the palette: this app is read on a phone, outdoors.
+   Body text and muted text both clear 4.5:1 on every surface they sit on, in
+   both themes, and a filled button's label clears 4.5:1 on its fill.
    =========================================================================== */
 :root {
-  --background: #f5f8fd;
-  --foreground: #0f172a;
+  --background: #f3f5fa;
+  --foreground: #0b1220;
 
   --card: #ffffff;
-  --card-foreground: #0f172a;
+  --card-foreground: #0b1220;
 
-  --muted: #eef2f9;
-  --muted-foreground: #58657a;
+  --muted: #edf1f7;
+  --muted-foreground: #526079;
 
-  --border: #e3e9f2;
-  --input: #d8e1ef;
-  --ring: #2a72e0;
+  --border: #dfe5ef;
+  /* Field outlines are a step darker than dividers, so a field reads as a field. */
+  --input: #b6c2d4;
+  --ring: #2563eb;
 
   /* Interactive blue — deep enough for white text + readable links */
   --primary: #2563eb;
   --primary-foreground: #ffffff;
+  /* Blue as TEXT (links, the current tab). Same as the fill in the light theme. */
+  --primary-text: #2563eb;
 
-  --accent: #e7f0fe;
-  --accent-foreground: #1a4fbf;
+  --accent: #e6efff;
+  --accent-foreground: #1d4ed8;
 
-  --secondary: #eef2f9;
-  --secondary-foreground: #0f172a;
+  --secondary: #edf1f7;
+  --secondary-foreground: #0b1220;
 
   --destructive: #dc2626;
   --destructive-foreground: #ffffff;
 
-  --success: #16a34a;
-  --warning: #d97706;
+  --success: #15803d;
+  --warning: #b45309;
+
+  /*
+   * One height for every control — button, field, picker — so a row of them
+   * lines up. 36px for a mouse; 44px where the pointer is a thumb.
+   */
+  --control-h: 2.25rem;
 
   /* Brand accent colours (blue / indigo family) */
   --brand-mint: #60a5fa;
@@ -43,38 +74,50 @@
   --brand-purple: #818cf8;
   --brand-ink: #1e293b;
 
-  --sidebar: #0b1b33;
-  --sidebar-foreground: #b7c4d8;
-  --sidebar-accent: #15294a;
+  --sidebar: #0a1730;
+  --sidebar-foreground: #b4c2d9;
+  --sidebar-accent: #16294d;
 
-  --radius: 0.65rem;
+  --radius: 0.75rem;
 
   color-scheme: light;
 }
 
+@media (pointer: coarse) {
+  :root {
+    --control-h: 2.75rem;
+  }
+}
+
 /* Dark theme — same tokens, night values. Toggled by <html class="dark">. */
 .dark {
-  --background: #0b1220;
-  --foreground: #e2e8f0;
+  --background: #090f1b;
+  --foreground: #e6ebf5;
 
-  --card: #121b2e;
-  --card-foreground: #e2e8f0;
+  --card: #111a2c;
+  --card-foreground: #e6ebf5;
 
-  --muted: #1a2438;
-  --muted-foreground: #97a5bd;
+  --muted: #19233a;
+  --muted-foreground: #9fadc6;
 
-  --border: #243049;
-  --input: #2c3a58;
-  --ring: #3b82f6;
+  --border: #26324c;
+  --input: #3d4d73;
+  --ring: #5b93ff;
 
-  --primary: #3b82f6;
+  /*
+   * Two blues at night. No single blue can carry white text AND be read as
+   * text on a dark card, so the fill stays deep (white on it is 4.6:1) and
+   * blue text gets its own lighter value (7.9:1 on a card).
+   */
+  --primary: #2f6df2;
   --primary-foreground: #ffffff;
+  --primary-text: #7db0ff;
 
-  --accent: #1b2c4e;
-  --accent-foreground: #9dc0f9;
+  --accent: #172a52;
+  --accent-foreground: #a9c7ff;
 
-  --secondary: #1a2438;
-  --secondary-foreground: #e2e8f0;
+  --secondary: #19233a;
+  --secondary-foreground: #e6ebf5;
 
   --destructive: #ef4444;
   --destructive-foreground: #ffffff;
@@ -84,9 +127,9 @@
 
   --brand-ink: #cbd5e1;
 
-  --sidebar: #060d1a;
-  --sidebar-foreground: #b7c4d8;
-  --sidebar-accent: #132441;
+  --sidebar: #050b17;
+  --sidebar-foreground: #b4c2d9;
+  --sidebar-accent: #14254a;
 
   color-scheme: dark;
 }
@@ -103,6 +146,9 @@
   --color-ring: var(--ring);
   --color-primary: var(--primary);
   --color-primary-foreground: var(--primary-foreground);
+  /* `text-primary` (and hover:text-primary…) reads --primary-text; fills,
+     borders and rings keep --primary. */
+  --text-color-primary: var(--primary-text);
   --color-accent: var(--accent);
   --color-accent-foreground: var(--accent-foreground);
   --color-secondary: var(--secondary);
@@ -127,8 +173,18 @@
   --radius-sm: calc(var(--radius) - 0.35rem);
 }
 
-* {
-  border-color: var(--border);
+/*
+ * The default border colour. In the base layer on purpose: left unlayered it
+ * beat every Tailwind border-colour utility (border-primary, border-input,
+ * border-red-500, border-white/10…), so they all rendered as this grey.
+ */
+@layer base {
+  *,
+  ::before,
+  ::after,
+  ::file-selector-button {
+    border-color: var(--border);
+  }
 }
 
 html,
@@ -161,28 +217,42 @@ body {
   }
 }
 
-/* Subtle, modern scrollbars */
-::-webkit-scrollbar {
-  width: 10px;
-  height: 10px;
+/*
+ * Subtle, modern scrollbars — for a mouse only. On a touch screen a styled
+ * scrollbar replaces the overlay one with a permanent 10px strip that takes
+ * layout space down the page and under every sideways-scrolling row.
+ */
+@media (pointer: fine) {
+  ::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+  ::-webkit-scrollbar-thumb {
+    background: #c7d2e4;
+    border-radius: 9999px;
+    border: 2px solid transparent;
+    background-clip: padding-box;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background: #94a3be;
+    background-clip: padding-box;
+  }
+  .dark ::-webkit-scrollbar-thumb {
+    background: #33415c;
+    background-clip: padding-box;
+  }
+  .dark ::-webkit-scrollbar-thumb:hover {
+    background: #47587a;
+    background-clip: padding-box;
+  }
 }
-::-webkit-scrollbar-thumb {
-  background: #c7d2e4;
-  border-radius: 9999px;
-  border: 2px solid transparent;
-  background-clip: padding-box;
+
+/* A row that scrolls sideways under a thumb needs no bar at all. */
+.no-scrollbar {
+  scrollbar-width: none;
 }
-::-webkit-scrollbar-thumb:hover {
-  background: #94a3be;
-  background-clip: padding-box;
-}
-.dark ::-webkit-scrollbar-thumb {
-  background: #33415c;
-  background-clip: padding-box;
-}
-.dark ::-webkit-scrollbar-thumb:hover {
-  background: #47587a;
-  background-clip: padding-box;
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
 }
 
 /* Soft error banners used across forms (bg-red-50 text-red-700) */
@@ -191,6 +261,73 @@ body {
 }
 .dark .text-red-700 {
   color: #fca5a5;
+}
+/* …and their green and amber twins (saved / chosen / warned states). */
+.dark .bg-green-50 {
+  background-color: rgb(20 83 45 / 0.35);
+}
+.dark .text-green-700,
+.dark .text-green-800 {
+  color: #86efac;
+}
+.dark .bg-amber-50 {
+  background-color: rgb(120 53 15 / 0.35);
+}
+.dark .text-amber-700,
+.dark .text-amber-800 {
+  color: #fcd34d;
+}
+
+/*
+ * Row actions (edit / delete at the end of a table row or on a card).
+ * Hidden until the row is hovered — but only where hovering exists. On a touch
+ * screen they are simply always there; hiding them left a tablet with no way
+ * to edit or delete at all. In the components layer so a utility
+ * (md:opacity-100 while busy) still wins.
+ */
+@layer components {
+  @media (hover: hover) and (min-width: 48rem) {
+    .row-actions {
+      opacity: 0;
+      transition: opacity 150ms;
+    }
+    .group:hover .row-actions,
+    .row-actions:has(:focus-visible) {
+      opacity: 1;
+    }
+  }
+}
+
+/*
+ * A field under 16px makes iOS Safari zoom the page when it is focused — and
+ * pinch-zoom is off (below), so there is no way back out. Unlayered on purpose:
+ * it has to beat text-sm / text-xs on every field without touching each one.
+ * Touch screens only; the compact 12px filter row stays as it is for a mouse.
+ */
+@media screen and (pointer: coarse) {
+  input,
+  select,
+  textarea {
+    font-size: 16px;
+  }
+}
+
+/*
+ * The signature pad fills the screen. dvh/dvw are the visible area; plain
+ * vh/vw (the fallback) are the area with the browser bars hidden, which put
+ * the pad's buttons under the address bar.
+ */
+.sig-portrait {
+  width: 100vh;
+  width: 100dvh;
+  height: 100vw;
+  height: 100dvw;
+}
+.sig-landscape {
+  width: 100vw;
+  width: 100dvw;
+  height: 100vh;
+  height: 100dvh;
 }
 
 /*

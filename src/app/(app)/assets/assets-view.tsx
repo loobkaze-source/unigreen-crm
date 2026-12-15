@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
-import { Box, FolderKanban, Search, Wrench } from "lucide-react";
+import { Box, FolderKanban, MapPin, Search, Wrench } from "lucide-react";
 import type { Equipment } from "@/lib/database.types";
 import { PageHeader } from "@/components/app/page-header";
 import { Badge } from "@/components/ui/badge";
@@ -10,10 +10,16 @@ import { Input } from "@/components/ui/input";
 import { EmptyState } from "@/components/ui/empty-state";
 import {
   useDataTable,
-  DataTablePager,
+  DataTableCardFilters,
+  DataTableCardsFooter,
+  DataTableFrame,
   DataTableHead,
   DataTableNoMatch,
   DataTableFilterToggle,
+  DataTableSortSelect,
+  ListCard,
+  listCardsClass,
+  listTableClass,
   type ColumnDef,
 } from "@/components/ui/data-table";
 import { warrantyEnd, warrantyState } from "@/lib/warranty";
@@ -160,115 +166,208 @@ export function AssetsView({
         subtitle="เครื่อง/อุปกรณ์ทั้งหมด — กดที่รายการเพื่อดูประวัติ Lifetime"
       />
 
-      <div className="mb-4 flex flex-wrap items-center gap-2">
-        <div className="relative max-w-xs flex-1">
-          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-          <Input
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="ค้นหา Asset / รหัส / Serial / ไซต์…"
-            className="pl-9"
-          />
+      {/* What the list measures itself against: cards while it is narrow or
+          under a thumb, the table otherwise. */}
+      <div className="@container">
+        <div className="mb-4 flex flex-wrap items-center gap-2">
+          <div className="relative w-full sm:min-w-[11rem] sm:max-w-xs sm:flex-1">
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+            <Input
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="ค้นหา Asset / รหัส / Serial / ไซต์…"
+              aria-label="ค้นหา Asset"
+              enterKeyHint="search"
+              autoCapitalize="none"
+              autoCorrect="off"
+              spellCheck={false}
+              className="pl-9"
+            />
+          </div>
+          {equipment.length ? <DataTableSortSelect table={table} /> : null}
+          <DataTableFilterToggle table={table} />
         </div>
-        <DataTableFilterToggle table={table} />
-      </div>
 
-      {equipment.length === 0 ? (
-        <EmptyState
-          icon={Box}
-          title="ยังไม่มี Asset"
-          description="เพิ่ม Asset ได้จากหน้าไซต์งานของลูกค้า"
-        />
-      ) : (
-        <div className="overflow-hidden rounded-lg border border-border bg-card shadow-sm">
-          <table className="w-full text-sm">
-            <DataTableHead table={table} sourceRows={equipment} />
-            <tbody>
+        {equipment.length === 0 ? (
+          <EmptyState
+            icon={Box}
+            title="ยังไม่มี Asset"
+            description="เพิ่ม Asset ได้จากหน้าไซต์งานของลูกค้า"
+          />
+        ) : (
+          <>
+            <DataTableCardFilters table={table} sourceRows={equipment} />
+            <div className={listCardsClass}>
               {table.rows.map((eq) => {
                 const wEnd = warrantyEnd(eq.warranty_start, eq.warranty_months);
                 const wState = warrantyState(wEnd);
+                const status = assetStatusMeta(eq.status);
+                const makeModel = [eq.brand, eq.model].filter(Boolean).join(" ");
+                const where = [siteName(eq.site_id), groupName(eq.group_id)]
+                  .filter(Boolean)
+                  .join(" · ");
+                const TypeIcon = eq.asset_type === "project" ? FolderKanban : Box;
                 return (
-                  <tr
+                  <ListCard
                     key={eq.id}
-                    className="group border-b border-border last:border-0 hover:bg-muted/30"
-                  >
-                    <td className="px-4 py-3 font-mono text-xs text-muted-foreground">
-                      <Link href={`/assets/${eq.id}`} className="hover:text-primary">
-                        {assetCode(eq.code)}
-                      </Link>
-                    </td>
-                    <td className="px-4 py-3">
-                      <Link href={`/assets/${eq.id}`} className="block">
-                        <div className="flex items-center gap-2">
-                          {eq.asset_type === "project" ? (
-                            <FolderKanban className="h-4 w-4 text-muted-foreground" />
-                          ) : (
-                            <Box className="h-4 w-4 text-muted-foreground" />
-                          )}
-                          <span className="font-medium hover:text-primary">{eq.name}</span>
-                        </div>
-                        {eq.brand || eq.model ? (
-                          <div className="pl-6 text-xs text-muted-foreground">
-                            {[eq.brand, eq.model].filter(Boolean).join(" ")}
-                          </div>
-                        ) : null}
-                      </Link>
-                    </td>
-                    <td className="px-4 py-3 font-mono text-xs text-muted-foreground">
-                      {eq.asset_tag || "—"}
-                    </td>
-                    <td className="px-4 py-3">
-                      <div className="flex flex-wrap items-center gap-1">
-                        <Badge tone={assetStatusMeta(eq.status).tone}>
-                          {assetStatusMeta(eq.status).label}
-                        </Badge>
+                    href={`/assets/${eq.id}`}
+                    leading={<TypeIcon className="h-4 w-4 text-muted-foreground" />}
+                    // The number on the machine's own sticker rides with the
+                    // code: on site that is what is read off the casing.
+                    code={
+                      eq.asset_tag
+                        ? `${assetCode(eq.code)} · ครุภัณฑ์ ${eq.asset_tag}`
+                        : assetCode(eq.code)
+                    }
+                    title={eq.name}
+                    badges={
+                      <>
+                        <Badge tone={status.tone}>{status.label}</Badge>
                         {inService.has(eq.id) ? (
-                          <span
-                            className="inline-flex items-center gap-0.5 rounded-full bg-accent px-1.5 py-0.5 text-[10px] font-medium text-accent-foreground"
-                            title="มีใบสั่งงานที่ยังไม่เสร็จ"
-                          >
+                          <Badge tone="primary">
                             <Wrench className="h-3 w-3" /> มีงานค้าง
+                          </Badge>
+                        ) : null}
+                        {wState !== "none" ? (
+                          <Badge tone={wState === "active" ? "success" : "danger"}>
+                            {wState === "active" ? "ในประกันถึง " : "หมดประกัน "}
+                            {wEnd ? fmtDate(wEnd) : ""}
+                          </Badge>
+                        ) : null}
+                      </>
+                    }
+                    meta={
+                      <>
+                        {makeModel ? <span className="truncate">{makeModel}</span> : null}
+                        {where ? (
+                          <span className="flex min-w-0 items-center gap-1">
+                            <MapPin className="h-3.5 w-3.5 shrink-0" />
+                            <span className="truncate">{where}</span>
                           </span>
                         ) : null}
-                      </div>
-                    </td>
-                    <td className="px-4 py-3 text-muted-foreground">
-                      {eq.site_id ? (
-                        <Link href={`/sites/${eq.site_id}`} className="hover:text-primary">
-                          {siteName(eq.site_id) || "—"}
-                        </Link>
-                      ) : (
-                        "—"
-                      )}
-                    </td>
-                    <td className="px-4 py-3 text-muted-foreground">
-                      {groupName(eq.group_id) || "—"}
-                    </td>
-                    <td className="px-4 py-3 font-mono text-xs text-muted-foreground">
-                      {assetId(eq)}
-                    </td>
-                    <td className="px-4 py-3 text-xs text-muted-foreground">
-                      {eq.install_date ? fmtDate(eq.install_date) : "—"}
-                    </td>
-                    <td className="px-4 py-3">
-                      {wState === "none" ? (
-                        <span className="text-xs text-muted-foreground">—</span>
-                      ) : (
-                        <Badge tone={wState === "active" ? "success" : "danger"}>
-                          {wState === "active" ? "ในประกันถึง " : "หมดประกัน "}
-                          {wEnd ? fmtDate(wEnd) : ""}
-                        </Badge>
-                      )}
-                    </td>
-                  </tr>
+                        {assetId(eq) !== "—" ? (
+                          <span className="truncate">
+                            {eq.asset_type === "project" ? "เลขโครงการ " : "Serial "}
+                            <span className="font-mono">{assetId(eq)}</span>
+                          </span>
+                        ) : null}
+                        {eq.install_date ? (
+                          <span className="whitespace-nowrap">
+                            ส่งมอบวันแรก {fmtDate(eq.install_date)}
+                          </span>
+                        ) : null}
+                      </>
+                    }
+                  />
                 );
               })}
-              <DataTableNoMatch table={table} />
-            </tbody>
-          </table>
-          <DataTablePager table={table} />
-        </div>
-      )}
+              <DataTableCardsFooter table={table} />
+            </div>
+
+            <DataTableFrame
+              table={table}
+              className={listTableClass}
+              tableClassName="min-w-[58rem]"
+            >
+              <DataTableHead table={table} sourceRows={equipment} />
+              <tbody>
+                {table.rows.map((eq) => {
+                  const wEnd = warrantyEnd(eq.warranty_start, eq.warranty_months);
+                  const wState = warrantyState(wEnd);
+                  return (
+                    <tr
+                      key={eq.id}
+                      className="group border-b border-border last:border-0 hover:bg-muted/30"
+                    >
+                      {/* A wide tablet gets this table too. Under a thumb each
+                          link takes its cell's padding as well — the padding
+                          and the margin that undoes it leave the row as it
+                          is — so the target is the row's height, not a line. */}
+                      <td className="whitespace-nowrap px-4 py-3 font-mono text-xs text-muted-foreground">
+                        <Link
+                          href={`/assets/${eq.id}`}
+                          className="inline-block rounded-sm hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:-my-3.5 pointer-coarse:py-3.5"
+                        >
+                          {assetCode(eq.code)}
+                        </Link>
+                      </td>
+                      <td className="px-4 py-3">
+                        <Link
+                          href={`/assets/${eq.id}`}
+                          className="group/name block min-w-[10rem] rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:-my-3 pointer-coarse:py-3"
+                        >
+                          <div className="flex items-start gap-2">
+                            {eq.asset_type === "project" ? (
+                              <FolderKanban className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />
+                            ) : (
+                              <Box className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />
+                            )}
+                            <span className="min-w-0 break-words font-medium group-hover/name:text-primary">
+                              {eq.name}
+                            </span>
+                          </div>
+                          {eq.brand || eq.model ? (
+                            <div className="break-words pl-6 text-xs text-muted-foreground">
+                              {[eq.brand, eq.model].filter(Boolean).join(" ")}
+                            </div>
+                          ) : null}
+                        </Link>
+                      </td>
+                      <td className="break-words px-4 py-3 font-mono text-xs text-muted-foreground">
+                        {eq.asset_tag || "—"}
+                      </td>
+                      <td className="px-4 py-3">
+                        <div className="flex flex-wrap items-center gap-1">
+                          <Badge tone={assetStatusMeta(eq.status).tone}>
+                            {assetStatusMeta(eq.status).label}
+                          </Badge>
+                          {inService.has(eq.id) ? (
+                            <Badge tone="primary" title="มีใบสั่งงานที่ยังไม่เสร็จ">
+                              <Wrench className="h-3 w-3" /> มีงานค้าง
+                            </Badge>
+                          ) : null}
+                        </div>
+                      </td>
+                      <td className="px-4 py-3 text-muted-foreground">
+                        {eq.site_id ? (
+                          <Link
+                            href={`/sites/${eq.site_id}`}
+                            className="inline-block rounded-sm hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:-my-3 pointer-coarse:py-3"
+                          >
+                            {siteName(eq.site_id) || "—"}
+                          </Link>
+                        ) : (
+                          "—"
+                        )}
+                      </td>
+                      <td className="px-4 py-3 text-muted-foreground">
+                        {groupName(eq.group_id) || "—"}
+                      </td>
+                      <td className="break-words px-4 py-3 font-mono text-xs text-muted-foreground">
+                        {assetId(eq)}
+                      </td>
+                      <td className="whitespace-nowrap px-4 py-3 text-xs text-muted-foreground">
+                        {eq.install_date ? fmtDate(eq.install_date) : "—"}
+                      </td>
+                      <td className="px-4 py-3">
+                        {wState === "none" ? (
+                          <span className="text-xs text-muted-foreground">—</span>
+                        ) : (
+                          <Badge tone={wState === "active" ? "success" : "danger"}>
+                            {wState === "active" ? "ในประกันถึง " : "หมดประกัน "}
+                            {wEnd ? fmtDate(wEnd) : ""}
+                          </Badge>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
+                <DataTableNoMatch table={table} />
+              </tbody>
+            </DataTableFrame>
+          </>
+        )}
+      </div>
     </div>
   );
 }

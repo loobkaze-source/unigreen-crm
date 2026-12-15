@@ -7,6 +7,8 @@ import { bangkokDay, fmtDateTime } from "@/lib/format";
 import { MAX_JOB_HOURS, dmy, fmtMinutes, parsePeriod, periodLabel, periodQuery, periodSlug } from "@/lib/report-period";
 import { buildTechReport, loadPeriodData } from "@/lib/work-report";
 import { PageHeader } from "@/components/app/page-header";
+import { Badge } from "@/components/ui/badge";
+import { ListCard } from "@/components/ui/data-table";
 import { PeriodBar } from "@/components/app/work-report/period-bar";
 import { ExportButtons } from "@/components/app/work-report/export-buttons";
 import { ReportPrintStyles } from "@/components/app/work-report/tech-report-sheet";
@@ -15,6 +17,13 @@ import { sarabun } from "@/app/(app)/work-orders/[id]/print-styles";
 import { cn } from "@/lib/utils";
 
 export const metadata: Metadata = { title: "สรุปการทำงานช่าง" };
+
+/**
+ * The name column stays put while the figures scroll under it: between a
+ * tablet and a wide laptop the ten columns are wider than the page. On screen
+ * only — on paper nothing scrolls, and the cell is the plain one it always was.
+ */
+const NAME_COLUMN = "sticky left-0 bg-card print:static print:bg-transparent";
 
 /**
  * Every technician's period on one table — days, jobs, hours, accepts and
@@ -50,7 +59,9 @@ export default async function TeamWorkReportPage({
       <ReportPrintStyles />
       <Link
         href="/technicians"
-        className="mb-4 inline-flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground print:hidden"
+        // A line of text for a mouse; under a thumb a full-height target, with
+        // the margin below it given up to that height.
+        className="-ml-1 mb-4 inline-flex items-center gap-2 rounded-md px-1 text-sm text-muted-foreground transition-colors hover:text-foreground active:bg-muted/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring print:hidden pointer-coarse:mb-1.5 pointer-coarse:min-h-(--control-h)"
       >
         <ArrowLeft className="h-4 w-4" /> กลับไปกองช่าง
       </Link>
@@ -81,12 +92,81 @@ export default async function TeamWorkReportPage({
             {periodLabel(period)} ({dmy(period.from)} ถึง {dmy(period.to)}) · ออกรายงาน {fmtDateTime(generatedAt)}
           </div>
         </div>
-        <div className="overflow-x-auto rounded-lg border border-border bg-card print:overflow-visible">
+        {/*
+          A phone's screen only. The table below is ten columns, some 840px
+          before the last of them is on screen, so under md each person is a
+          card that opens their report. Paper never sees this: it is
+          print:hidden, and the table is print:block whatever the width.
+          The two say the same things, so a change to one belongs in the other.
+        */}
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 md:hidden print:hidden">
+          {reports.length === 0 ? (
+            <p className="col-span-full rounded-lg border border-dashed border-border px-4 py-8 text-center text-sm text-muted-foreground">
+              ไม่มีช่างในช่วงนี้
+            </p>
+          ) : null}
+          {reports.map(({ tech: t, summary: s }) => (
+            <ListCard
+              key={t.id}
+              href={`/technicians/${t.id}/report?${qs}`}
+              title={
+                <>
+                  {t.name}
+                  {t.nickname ? (
+                    <span className="font-normal text-muted-foreground"> ({t.nickname})</span>
+                  ) : null}
+                </>
+              }
+              badges={t.active ? undefined : <Badge tone="muted">ไม่ใช้งาน</Badge>}
+              meta={
+                <>
+                  <span className="my-1 grid grid-cols-3 gap-2">
+                    {[
+                      { label: "วันทำงาน", value: s.daysWorked },
+                      { label: "งาน", value: s.jobs },
+                      { label: "ชั่วโมง", value: fmtMinutes(s.minutes) || "—" },
+                    ].map((f) => (
+                      <span key={f.label} className="block min-w-0">
+                        <span className="block truncate">{f.label}</span>
+                        <span className="block whitespace-nowrap text-base font-semibold tabular-nums text-foreground">
+                          {f.value}
+                        </span>
+                      </span>
+                    ))}
+                  </span>
+                  <span>
+                    ส-อา {s.weekendDaysWorked || "—"} · วันหยุด/ลา* {s.dayOffDaysWorked || "—"} / {s.daysOff}
+                  </span>
+                  <span>
+                    เสร็จ {s.completed} · หัวหน้า/ผู้ช่วย {s.lead} / {s.helper} · CM/PM {s.cm} / {s.pm}
+                  </span>
+                  <span>
+                    รับ/ปฏิเสธ {s.accepted} /{" "}
+                    <span className={s.declined ? "text-destructive" : undefined}>{s.declined}</span>
+                  </span>
+                  {s.suspectTimeJobs ? (
+                    <span className="text-warning">
+                      มีงานช่วงเวลาเกิน {MAX_JOB_HOURS} ชม. ยังไม่นับรวม รอตรวจสอบ
+                    </span>
+                  ) : null}
+                </>
+              }
+            />
+          ))}
+        </div>
+
+        <div className="hidden overflow-x-auto rounded-lg border border-border bg-card md:block print:block print:overflow-visible">
           <table className="w-full text-sm">
             <thead className="border-b border-border text-left text-xs text-muted-foreground">
               <tr>
                 {head.map((h, i) => (
-                  <th key={h} className={cn("whitespace-nowrap px-3 py-2 font-medium", i > 0 && "text-right")}>
+                  <th
+                    key={h}
+                    className={cn(
+                      "whitespace-nowrap px-3 py-2 font-medium",
+                      i > 0 ? "text-right" : NAME_COLUMN
+                    )}
+                  >
                     {h}
                   </th>
                 ))}
@@ -94,11 +174,21 @@ export default async function TeamWorkReportPage({
             </thead>
             <tbody>
               {reports.map(({ tech: t, summary: s }) => (
-                <tr key={t.id} className="border-b border-border last:border-0 hover:bg-muted/30">
-                  <td className="whitespace-nowrap px-3 py-2">
+                <tr key={t.id} className="group border-b border-border last:border-0 hover:bg-muted/30">
+                  <td
+                    className={cn(
+                      "whitespace-nowrap px-3 py-2",
+                      NAME_COLUMN,
+                      // The row's own hover tint, made opaque: a see-through
+                      // one would show the figures sliding underneath.
+                      "group-hover:bg-[color-mix(in_oklab,var(--muted)_30%,var(--card))]"
+                    )}
+                  >
                     <Link
                       href={`/technicians/${t.id}/report?${qs}`}
-                      className="font-medium hover:text-primary hover:underline"
+                      // A tablet gets this table too: there the target is the
+                      // row's height, as an unseen margin that moves nothing.
+                      className="relative rounded-sm font-medium hover:text-primary hover:underline active:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:after:absolute pointer-coarse:after:inset-x-0 pointer-coarse:after:-inset-y-2"
                     >
                       {t.name}
                     </Link>

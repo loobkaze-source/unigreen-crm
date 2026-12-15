@@ -54,11 +54,15 @@ export function WorkOrderModalLoader(props: LoaderProps) {
       open
       onClose={props.onClose}
       title={props.editing ? "แก้ไขใบสั่งงาน" : "สร้างใบสั่งงาน"}
-      size="lg"
+      // The same size as the form it stands in for, so the dialog does not
+      // change width when the options arrive.
+      size="xl"
     >
       {error ? (
         <div className="space-y-3 py-4 text-sm">
-          <p className="text-destructive">โหลดข้อมูลฟอร์มไม่สำเร็จ: {error}</p>
+          <p role="alert" className="break-words text-destructive">
+            โหลดข้อมูลฟอร์มไม่สำเร็จ: {error}
+          </p>
           <Button
             variant="outline"
             onClick={() => {
@@ -70,7 +74,7 @@ export function WorkOrderModalLoader(props: LoaderProps) {
           </Button>
         </div>
       ) : (
-        <div className="flex items-center gap-2 py-8 text-sm text-muted-foreground">
+        <div role="status" className="flex items-center gap-2 py-8 text-sm text-muted-foreground">
           <Loader2 className="h-4 w-4 animate-spin" /> กำลังโหลดข้อมูลฟอร์ม…
         </div>
       )}

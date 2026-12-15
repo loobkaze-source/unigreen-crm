@@ -1,10 +1,9 @@
-import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getSessionContext } from "@/lib/data";
 import { loadAudit, TABLE_LABELS } from "@/lib/audit";
 import { PageHeader } from "@/components/app/page-header";
 import { ChangeLog } from "@/components/app/change-log";
-import { cn } from "@/lib/utils";
+import { Chip, ChipRow } from "@/components/ui/chip";
 
 /**
  * Everything that changed, newest first, across the whole org.
@@ -32,22 +31,17 @@ export default async function AuditLogPage({
         title="ประวัติการเปลี่ยนแปลง"
         subtitle="ใครแก้อะไร เมื่อไหร่ จากอะไรเป็นอะไร — ทุกตารางหลักของระบบ"
       />
-      <div className="mb-4 flex flex-wrap gap-1">
+      <ChipRow className="mb-4" aria-label="ตาราง">
         {[["", "ทั้งหมด"], ...Object.entries(TABLE_LABELS)].map(([key, label]) => (
-          <Link
+          <Chip
             key={key}
             href={key ? `/audit-log?table=${key}` : "/audit-log"}
-            className={cn(
-              "rounded-full border px-3 py-1 text-xs font-medium transition-colors",
-              (chosen ?? "") === key
-                ? "border-primary bg-primary text-white"
-                : "border-border bg-card text-muted-foreground hover:bg-muted"
-            )}
+            active={(chosen ?? "") === key}
           >
             {label}
-          </Link>
+          </Chip>
         ))}
-      </div>
+      </ChipRow>
       <ChangeLog
         entries={entries}
         showRecord

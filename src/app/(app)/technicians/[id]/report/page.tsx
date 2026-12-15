@@ -42,14 +42,20 @@ export default async function TechnicianWorkReportPage({
   return (
     <div className="max-w-5xl pb-4">
       <ReportPrintStyles />
-      <div className="mb-4 flex flex-wrap gap-x-5 gap-y-2 text-sm print:hidden">
+      {/* Two ways out, each a control's height so it is a thumb's target on a
+          tablet; the negative margin keeps the arrow on the page's left edge
+          despite the padding. */}
+      <div className="-ml-2 mb-2 flex flex-wrap items-center gap-x-1 text-sm print:hidden">
         <Link
           href={`/technicians/report?${periodQuery(period)}`}
-          className="inline-flex items-center gap-2 text-muted-foreground hover:text-foreground"
+          className="inline-flex h-(--control-h) items-center gap-2 whitespace-nowrap rounded-md px-2 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground active:bg-muted/70 active:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
           <ArrowLeft className="h-4 w-4" /> สรุปช่างทุกคน
         </Link>
-        <Link href={`/technicians/${tech.id}`} className="text-muted-foreground hover:text-foreground">
+        <Link
+          href={`/technicians/${tech.id}`}
+          className="inline-flex h-(--control-h) items-center whitespace-nowrap rounded-md px-2 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground active:bg-muted/70 active:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        >
           ประวัติรับ/ปฏิเสธงาน
         </Link>
       </div>

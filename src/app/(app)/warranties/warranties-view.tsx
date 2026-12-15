@@ -9,19 +9,26 @@ import { PageHeader } from "@/components/app/page-header";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Chip } from "@/components/ui/chip";
+import { Chip, ChipRow } from "@/components/ui/chip";
 import { Label } from "@/components/ui/label";
 import { Select } from "@/components/ui/select";
 import { Combobox } from "@/components/ui/combobox";
+import { DatePicker } from "@/components/ui/date-picker";
 import { Textarea } from "@/components/ui/textarea";
-import { Modal } from "@/components/ui/modal";
+import { Modal, ModalFooter } from "@/components/ui/modal";
 import { EmptyState } from "@/components/ui/empty-state";
 import {
   useDataTable,
-  DataTablePager,
+  DataTableCardFilters,
+  DataTableCardsFooter,
+  DataTableFrame,
   DataTableHead,
   DataTableNoMatch,
   DataTableFilterToggle,
+  DataTableSortSelect,
+  ListCard,
+  listCardsClass,
+  listTableClass,
   type ColumnDef,
 } from "@/components/ui/data-table";
 import { cn } from "@/lib/utils";
@@ -54,6 +61,13 @@ function quickOf(w: Warranty, today: string): Exclude<Quick, "all"> {
   return "active";
 }
 const kindLabel = (v: WarrantyKind) => KINDS.find((k) => k.value === v)?.label ?? v;
+/** The short name, for a chip or a badge. */
+const kindShort = (v: WarrantyKind) => (v === "project" ? "โครงการ" : "อุปกรณ์");
+
+// The calendar speaks datetime-local; a warranty's dates are days with no
+// time on them. Midnight local going in, the day alone coming out.
+const toPicker = (day: string) => (day ? `${day.slice(0, 10)}T00:00` : "");
+const dayOf = (picked: string) => picked.slice(0, 10);
 
 export function WarrantiesView({
   warranties,
@@ -75,6 +89,9 @@ export function WarrantiesView({
   const [editing, setEditing] = useState<Warranty | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
+  // The warranty a delete has been asked for, until it is confirmed or let go.
+  const [deleting, setDeleting] = useState<Warranty | null>(null);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
 
   const companyName = useMemo(() => {
     const m = new Map(companies.map((c) => [c.id, c.name]));
@@ -115,13 +132,16 @@ export function WarrantiesView({
       if (kindFilter !== "all" && w.kind !== kindFilter) return false;
       if (quick !== "all" && quickOf(w, today) !== quick) return false;
       if (!q) return true;
+      // The customer too, so the one box can be asked for a customer's
+      // warranties by the customer's name.
       return (
         w.title.toLowerCase().includes(q) ||
         (w.serial_number || "").toLowerCase().includes(q) ||
-        (w.provider || "").toLowerCase().includes(q)
+        (w.provider || "").toLowerCase().includes(q) ||
+        (companyName(w.company_id) || "").toLowerCase().includes(q)
       );
     });
-  }, [warranties, query, kindFilter, scopeSite, quick, today]);
+  }, [warranties, query, kindFilter, scopeSite, quick, today, companyName]);
 
   const columns = useMemo<ColumnDef<Warranty>[]>(
     () => [
@@ -210,25 +230,39 @@ export function WarrantiesView({
     });
   }
   function remove(w: Warranty) {
-    if (!confirm(`ลบการรับประกัน "${w.title}"?`)) return;
+    setDeleteError(null);
+    setDeleting(w);
+  }
+  function confirmRemove() {
+    if (!deleting) return;
+    const target = deleting;
+    setDeleteError(null);
     startTransition(async () => {
-      const res = await deleteWarranty(w.id);
-      if (!res.ok) alert(res.error);
-      else router.refresh();
+      const res = await deleteWarranty(target.id);
+      // Said in the dialog that asked, where the reader still is.
+      if (!res.ok) return setDeleteError(res.error);
+      setDeleting(null);
+      router.refresh();
     });
+  }
+  // Not while the delete is on its way: closed then, a failure would come
+  // back to a dialog that is no longer there to say so.
+  function closeDelete() {
+    if (!pending) setDeleting(null);
   }
 
   function expiryBadge(w: Warranty) {
     if (!w.end_date) return <span className="text-muted-foreground">—</span>;
     const expired = w.end_date < today;
     return (
-      <span className={cn("text-sm", expired ? "font-medium text-destructive" : "")}>
+      <span
+        className={cn(
+          "inline-flex flex-wrap items-center gap-x-2 gap-y-1 whitespace-nowrap text-sm",
+          expired ? "font-medium text-destructive" : ""
+        )}
+      >
         {fmtDate(w.end_date)}
-        {expired ? (
-          <Badge tone="danger" className="ml-2">
-            หมดอายุ
-          </Badge>
-        ) : null}
+        {expired ? <Badge tone="danger">หมดอายุ</Badge> : null}
       </span>
     );
   }
@@ -239,130 +273,223 @@ export function WarrantiesView({
         title="การรับประกัน"
         subtitle="ประกันงานติดตั้งทั้งโครงการ และประกันอุปกรณ์รายชิ้นตาม Serial number"
       >
-        <Button onClick={openCreate}>
-          <Plus className="h-4 w-4" /> เพิ่มการรับประกัน
+        {/* The short word on a phone, so the button stays on the title's row. */}
+        <Button onClick={openCreate} aria-label="เพิ่มการรับประกัน">
+          <Plus className="h-4 w-4" />
+          <span className="sm:hidden">เพิ่ม</span>
+          <span className="hidden sm:inline">เพิ่มการรับประกัน</span>
         </Button>
       </PageHeader>
       {scopeSite ? <ScopeBanner siteName={scopeSite.name} allHref="/warranties" /> : null}
 
-      <div className="mb-4 flex flex-wrap items-center gap-2">
-        <div className="relative max-w-xs flex-1">
-          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-          <Input
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="ค้นหา / Serial / ผู้รับประกัน…"
-            className="pl-9"
-          />
-        </div>
-        <div className="flex flex-wrap gap-1">
-          <Chip active={kindFilter === "all"} onClick={() => setKindFilter("all")}>
-            ทั้งหมด
-          </Chip>
-          {KINDS.map((k) => (
-            <Chip
-              key={k.value}
-              active={kindFilter === k.value}
-              onClick={() => setKindFilter(k.value)}
-            >
-              {k.value === "project" ? "โครงการ" : "อุปกรณ์"}
-            </Chip>
-          ))}
-        </div>
-        {/* In force or not — the question a warranty exists to answer. */}
-        <div className="flex flex-wrap gap-1 border-l border-border pl-2">
-          {QUICK.map((f) => (
-            <Chip
-              key={f.value}
-              active={quick === f.value}
-              onClick={() => setQuick(f.value)}
-              count={counts[f.value]}
-            >
-              {f.label}
-            </Chip>
-          ))}
-        </div>
-        <DataTableFilterToggle table={table} />
-      </div>
-
-      {warranties.length === 0 ? (
-        <EmptyState
-          icon={ShieldCheck}
-          title="ยังไม่มีการรับประกัน"
-          description="บันทึกการรับประกันโครงการหรืออุปกรณ์ เพื่อติดตามวันหมดอายุ"
-          action={
-            <Button onClick={openCreate}>
-              <Plus className="h-4 w-4" /> เพิ่มการรับประกัน
-            </Button>
-          }
-        />
-      ) : (
-        <div className="overflow-hidden rounded-lg border border-border bg-card shadow-sm">
-          <table className="w-full text-sm">
-            <DataTableHead
-              table={table}
-              sourceRows={warranties}
-              headClassName="uppercase tracking-wide"
+      {/* The container the list measures itself against: cards while it is
+          narrow, the table once there is room. Around the toolbar and the
+          list only — the dialogs are fixed to the screen and stay outside. */}
+      <div className="@container">
+        <div className="mb-3 flex flex-wrap items-center gap-2">
+          {/* The search has the line to itself on a phone; the sort picker and
+              the filter button share the one under it. */}
+          <div className="relative w-full sm:min-w-[11rem] sm:max-w-xs sm:flex-1">
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+            <Input
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="ค้นหา / Serial / ผู้รับประกัน…"
+              aria-label="ค้นหาการรับประกัน"
+              enterKeyHint="search"
+              className="pl-9"
             />
-            <tbody>
-              {table.rows.map((w) => (
-                <tr
-                  key={w.id}
-                  className="group border-b border-border last:border-0 hover:bg-muted/30"
-                >
-                  <td className="px-4 py-3">
-                    <div className="font-medium">{w.title}</div>
-                    <div className="text-xs text-muted-foreground">
-                      {[companyName(w.company_id), w.provider].filter(Boolean).join(" · ") || "—"}
-                    </div>
-                  </td>
-                  <td className="px-4 py-3">
-                    <div className="flex flex-wrap gap-1">
-                      <Badge tone={w.kind === "project" ? "info" : "primary"}>
-                        {w.kind === "project" ? "โครงการ" : "อุปกรณ์"}
-                      </Badge>
-                      {/* A copy of the asset's own warranty fields. It says so,
-                          because editing it here would be undone the next time
-                          the asset is saved. */}
-                      {w.mirrored ? <Badge tone="muted">จาก Asset</Badge> : null}
-                    </div>
-                  </td>
-                  <td className="px-4 py-3 font-mono text-xs text-muted-foreground">
-                    {w.serial_number || "—"}
-                  </td>
-                  <td className="px-4 py-3">{expiryBadge(w)}</td>
-                  <td className="px-4 py-3">
-                    <div className="flex justify-end gap-1 transition-opacity md:opacity-0 md:group-hover:opacity-100">
-                      {w.mirrored && w.equipment_id ? (
-                        // The asset is where this is written; the pencil goes there.
-                        <Link
-                          href={`/assets/${w.equipment_id}`}
-                          aria-label="แก้ที่ Asset"
-                          title="แก้ไขได้ที่หน้า Asset"
-                          className="inline-flex h-9 w-9 items-center justify-center rounded-md hover:bg-muted"
-                        >
-                          <Pencil className="h-4 w-4" />
-                        </Link>
-                      ) : (
-                        <>
-                          <Button variant="ghost" size="icon" onClick={() => openEdit(w)}>
-                            <Pencil className="h-4 w-4" />
-                          </Button>
-                          <Button variant="ghost" size="icon" onClick={() => remove(w)}>
-                            <Trash2 className="h-4 w-4 text-destructive" />
-                          </Button>
-                        </>
-                      )}
-                    </div>
-                  </td>
-                </tr>
-              ))}
-              <DataTableNoMatch table={table} />
-            </tbody>
-          </table>
-          <DataTablePager table={table} />
+          </div>
+          <DataTableSortSelect table={table} />
+          <DataTableFilterToggle table={table} />
         </div>
-      )}
+        {/* Two questions, each a row with its name on it: which kind, and —
+            the one a warranty exists to answer — in force or not. */}
+        <div className="mb-3 flex flex-wrap items-center gap-x-5 gap-y-2">
+          <ChipRow label="ประเภท">
+            <Chip active={kindFilter === "all"} onClick={() => setKindFilter("all")}>
+              ทั้งหมด
+            </Chip>
+            {KINDS.map((k) => (
+              <Chip
+                key={k.value}
+                active={kindFilter === k.value}
+                onClick={() => setKindFilter(k.value)}
+              >
+                {kindShort(k.value)}
+              </Chip>
+            ))}
+          </ChipRow>
+          <ChipRow label="สถานะ">
+            {QUICK.map((f) => (
+              <Chip
+                key={f.value}
+                active={quick === f.value}
+                onClick={() => setQuick(f.value)}
+                count={counts[f.value]}
+              >
+                {f.label}
+              </Chip>
+            ))}
+          </ChipRow>
+        </div>
+
+        {warranties.length === 0 ? (
+          <EmptyState
+            icon={ShieldCheck}
+            title="ยังไม่มีการรับประกัน"
+            description="บันทึกการรับประกันโครงการหรืออุปกรณ์ เพื่อติดตามวันหมดอายุ"
+            action={
+              <Button onClick={openCreate}>
+                <Plus className="h-4 w-4" /> เพิ่มการรับประกัน
+              </Button>
+            }
+          />
+        ) : (
+          <>
+            <DataTableCardFilters table={table} sourceRows={warranties} />
+            <div className={listCardsClass}>
+              {table.rows.map((w) => {
+                const expired = !!w.end_date && w.end_date < today;
+                // The asset is where a mirrored warranty is written, so its
+                // card goes there; any other opens its own form.
+                const atAsset = w.mirrored && w.equipment_id;
+                const owner = [companyName(w.company_id), w.provider].filter(Boolean).join(" · ");
+                return (
+                  <ListCard
+                    key={w.id}
+                    href={atAsset ? `/assets/${w.equipment_id}` : undefined}
+                    onClick={atAsset ? undefined : () => openEdit(w)}
+                    title={w.title}
+                    badges={
+                      <>
+                        <Badge tone={w.kind === "project" ? "info" : "primary"}>
+                          {kindShort(w.kind)}
+                        </Badge>
+                        {w.mirrored ? <Badge tone="muted">จาก Asset</Badge> : null}
+                        {expired ? <Badge tone="danger">หมดอายุ</Badge> : null}
+                      </>
+                    }
+                    meta={
+                      <>
+                        {owner ? <span>{owner}</span> : null}
+                        {w.serial_number ? (
+                          <span className="font-mono [overflow-wrap:anywhere]">
+                            {w.serial_number}
+                          </span>
+                        ) : null}
+                        <span>
+                          หมดอายุ{" "}
+                          <span
+                            className={cn(
+                              "whitespace-nowrap",
+                              expired && "font-medium text-destructive"
+                            )}
+                          >
+                            {w.end_date ? fmtDate(w.end_date) : "—"}
+                          </span>
+                        </span>
+                        {atAsset ? <span>แก้ไขได้ที่หน้า Asset</span> : null}
+                      </>
+                    }
+                    actions={
+                      atAsset ? undefined : (
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          aria-label={`ลบการรับประกัน ${w.title}`}
+                          title="ลบ"
+                          className="hover:bg-destructive/10"
+                          onClick={() => remove(w)}
+                        >
+                          <Trash2 className="h-4 w-4 text-destructive" />
+                        </Button>
+                      )
+                    }
+                  />
+                );
+              })}
+              <DataTableCardsFooter table={table} />
+            </div>
+
+            <DataTableFrame table={table} className={listTableClass} tableClassName="min-w-[44rem]">
+              <DataTableHead
+                table={table}
+                sourceRows={warranties}
+                headClassName="uppercase tracking-wide"
+              />
+              <tbody>
+                {table.rows.map((w) => (
+                  <tr
+                    key={w.id}
+                    className="group border-b border-border last:border-0 hover:bg-muted/30"
+                  >
+                    <td className="px-4 py-3">
+                      <div className="min-w-[12rem] break-words font-medium">{w.title}</div>
+                      <div className="break-words text-xs text-muted-foreground">
+                        {[companyName(w.company_id), w.provider].filter(Boolean).join(" · ") || "—"}
+                      </div>
+                    </td>
+                    <td className="px-4 py-3">
+                      <div className="flex flex-wrap gap-1">
+                        <Badge tone={w.kind === "project" ? "info" : "primary"}>
+                          {kindShort(w.kind)}
+                        </Badge>
+                        {/* A copy of the asset's own warranty fields. It says so,
+                            because editing it here would be undone the next time
+                            the asset is saved. */}
+                        {w.mirrored ? <Badge tone="muted">จาก Asset</Badge> : null}
+                      </div>
+                    </td>
+                    <td className="px-4 py-3 font-mono text-xs text-muted-foreground [overflow-wrap:anywhere]">
+                      {w.serial_number || "—"}
+                    </td>
+                    <td className="px-4 py-3">{expiryBadge(w)}</td>
+                    <td className="px-4 py-3">
+                      <div className="row-actions flex justify-end gap-1">
+                        {w.mirrored && w.equipment_id ? (
+                          // The asset is where this is written; the pencil goes there.
+                          <Link
+                            href={`/assets/${w.equipment_id}`}
+                            aria-label="แก้ที่ Asset"
+                            title="แก้ไขได้ที่หน้า Asset"
+                            className="inline-flex h-(--control-h) w-(--control-h) shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground active:bg-border/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                          >
+                            <Pencil className="h-4 w-4" />
+                          </Link>
+                        ) : (
+                          <>
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              aria-label={`แก้ไขการรับประกัน ${w.title}`}
+                              title="แก้ไข"
+                              onClick={() => openEdit(w)}
+                            >
+                              <Pencil className="h-4 w-4" />
+                            </Button>
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              aria-label={`ลบการรับประกัน ${w.title}`}
+                              title="ลบ"
+                              className="hover:bg-destructive/10"
+                              onClick={() => remove(w)}
+                            >
+                              <Trash2 className="h-4 w-4 text-destructive" />
+                            </Button>
+                          </>
+                        )}
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+                <DataTableNoMatch table={table} />
+              </tbody>
+            </DataTableFrame>
+          </>
+        )}
+      </div>
 
       <Modal
         open={open}
@@ -371,10 +498,7 @@ export function WarrantiesView({
         size="lg"
       >
         <form onSubmit={submit} className="space-y-4">
-          {error ? (
-            <p className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>
-          ) : null}
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div>
               <Label htmlFor="kind">ประเภทการรับประกัน</Label>
               <Select
@@ -421,10 +545,15 @@ export function WarrantiesView({
                 id="serial_number"
                 value={form.serial_number}
                 onChange={(e) => setForm({ ...form, serial_number: e.target.value })}
+                // A serial is copied off a nameplate, letter for letter: the
+                // keyboard must not capitalise or correct it.
+                autoCapitalize="none"
+                autoCorrect="off"
+                spellCheck={false}
               />
             </div>
           ) : null}
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div>
               <Label htmlFor="company_id">นิติบุคคล (ลูกค้า)</Label>
               <Combobox
@@ -451,23 +580,23 @@ export function WarrantiesView({
               />
             </div>
           </div>
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div>
               <Label htmlFor="start_date">เริ่มคุ้มครอง</Label>
-              <Input
+              <DatePicker
                 id="start_date"
-                type="date"
-                value={form.start_date}
-                onChange={(e) => setForm({ ...form, start_date: e.target.value })}
+                withTime={false}
+                value={toPicker(form.start_date)}
+                onChange={(v) => setForm({ ...form, start_date: dayOf(v) })}
               />
             </div>
             <div>
               <Label htmlFor="end_date">หมดอายุ</Label>
-              <Input
+              <DatePicker
                 id="end_date"
-                type="date"
-                value={form.end_date}
-                onChange={(e) => setForm({ ...form, end_date: e.target.value })}
+                withTime={false}
+                value={toPicker(form.end_date)}
+                onChange={(v) => setForm({ ...form, end_date: dayOf(v) })}
               />
             </div>
           </div>
@@ -479,15 +608,42 @@ export function WarrantiesView({
               onChange={(e) => setForm({ ...form, terms: e.target.value })}
             />
           </div>
-          <div className="flex justify-end gap-2 pt-2">
+          <ModalFooter>
+            {error ? (
+              <p role="alert" className="text-destructive">
+                {error}
+              </p>
+            ) : null}
             <Button type="button" variant="secondary" onClick={() => setOpen(false)}>
               ยกเลิก
             </Button>
             <Button type="submit" disabled={pending}>
               {pending ? "กำลังบันทึก…" : editing ? "บันทึกการแก้ไข" : "เพิ่มการรับประกัน"}
             </Button>
-          </div>
+          </ModalFooter>
         </form>
+      </Modal>
+
+      <Modal
+        open={deleting !== null}
+        onClose={closeDelete}
+        title="ลบการรับประกัน"
+        size="sm"
+      >
+        <p className="break-words text-sm">ลบการรับประกัน &quot;{deleting?.title}&quot;?</p>
+        <ModalFooter>
+          {deleteError ? (
+            <p role="alert" className="text-destructive">
+              {deleteError}
+            </p>
+          ) : null}
+          <Button type="button" variant="secondary" disabled={pending} onClick={closeDelete}>
+            ยกเลิก
+          </Button>
+          <Button type="button" variant="destructive" disabled={pending} onClick={confirmRemove}>
+            {pending ? "กำลังลบ…" : "ลบ"}
+          </Button>
+        </ModalFooter>
       </Modal>
     </div>
   );

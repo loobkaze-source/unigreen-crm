@@ -30,26 +30,41 @@ export function SetPasswordForm({ email }: { email: string }) {
   }
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-background px-6">
-      <div className="w-full max-w-sm rounded-xl border border-border bg-card p-8 shadow-sm">
+    // This page stands outside the app shell, edge to edge (viewport-fit=cover):
+    // its own padding is what keeps the card clear of the notch and the home
+    // indicator. dvh where there is one — 100vh is taller than the screen a
+    // phone actually shows.
+    <div className="flex min-h-screen items-center justify-center bg-background pt-[max(1.5rem,env(safe-area-inset-top))] pr-[max(1.5rem,env(safe-area-inset-right))] pb-[max(1.5rem,env(safe-area-inset-bottom))] pl-[max(1.5rem,env(safe-area-inset-left))] supports-[height:100dvh]:min-h-dvh">
+      <div className="w-full max-w-sm rounded-xl border border-border bg-card p-6 shadow-sm sm:p-8">
+        {/* The wordmark is dark ink on light, or light on dark: one of each. */}
         <Image
           src="/brand/logo-light.png"
           alt="Unicloud"
           width={140}
           height={44}
           priority
-          className="mb-6"
+          className="mb-6 dark:hidden"
         />
-        <div className="mb-1 flex items-center gap-2 text-lg font-bold">
-          <KeyRound className="h-5 w-5 text-primary" /> ตั้งรหัสผ่านใหม่
-        </div>
-        <p className="mb-5 text-sm text-muted-foreground">
+        <Image
+          src="/brand/logo-dark.png"
+          alt="Unicloud"
+          width={140}
+          height={44}
+          priority
+          className="mb-6 hidden dark:block"
+        />
+        <h1 className="mb-1 flex items-center gap-2 text-lg font-bold">
+          <KeyRound className="h-5 w-5 shrink-0 text-primary" /> ตั้งรหัสผ่านใหม่
+        </h1>
+        <p className="mb-5 break-words text-sm text-muted-foreground">
           ยินดีต้อนรับ {email} — เพื่อความปลอดภัย กรุณาตั้งรหัสผ่านของคุณเองก่อนเริ่มใช้งาน
         </p>
 
         <form onSubmit={submit} className="space-y-4">
           {error ? (
-            <p className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>
+            <p role="alert" className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">
+              {error}
+            </p>
           ) : null}
           <div>
             <Label htmlFor="next">รหัสผ่านใหม่</Label>
@@ -60,6 +75,7 @@ export function SetPasswordForm({ email }: { email: string }) {
               placeholder="อย่างน้อย 6 ตัวอักษร"
               value={next}
               onChange={(e) => setNext(e.target.value)}
+              enterKeyHint="next"
               required
               autoFocus
             />
@@ -72,6 +88,7 @@ export function SetPasswordForm({ email }: { email: string }) {
               autoComplete="new-password"
               value={confirm}
               onChange={(e) => setConfirm(e.target.value)}
+              enterKeyHint="go"
               required
             />
           </div>
@@ -80,8 +97,11 @@ export function SetPasswordForm({ email }: { email: string }) {
           </Button>
         </form>
 
-        <form action="/auth/signout" method="post" className="mt-4 text-center">
-          <button type="submit" className="text-xs text-muted-foreground hover:text-foreground">
+        <form action="/auth/signout" method="post" className="mt-2 text-center">
+          <button
+            type="submit"
+            className="inline-flex min-h-(--control-h) items-center rounded-md px-3 text-xs text-muted-foreground transition-colors hover:text-foreground active:bg-muted/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
             ออกจากระบบ
           </button>
         </form>

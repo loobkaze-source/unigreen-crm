@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { usePathname, useRouter } from "next/navigation";
@@ -31,6 +31,7 @@ import {
   Workflow,
   Wrench,
   X,
+  type LucideIcon,
 } from "lucide-react";
 import { cn, initials } from "@/lib/utils";
 import { ThemeToggle } from "@/components/app/theme-toggle";
@@ -41,32 +42,117 @@ import {
   TECH_ROUTES,
   TECH_HOME,
   TECH_CALENDAR,
+  TECH_REPORT,
   isTechnicianAllowed,
   routeMatches,
 } from "@/lib/nav-access";
 import { canUseDeals, isTechnicianOnly } from "@/lib/roles";
-import { saveSidebarCollapsed } from "@/lib/sidebar-state";
+import { DESK_QUERY, saveSidebarCollapsed } from "@/lib/sidebar-state";
 
-const NAV = [
-  { href: "/my-jobs", label: "งานของฉัน", icon: ClipboardCheck },
-  { href: "/my-jobs/calendar", label: "ปฏิทินของฉัน", icon: CalendarDays },
-  // The technician's own week or month, for เบี้ยเลี้ยง — work-report.ts.
-  { href: "/my-jobs/report", label: "รายงานการทำงานของฉัน", icon: FileBarChart },
-  // แดชบอร์ด is hidden for now; /dashboard sends people to the Service Board.
-  { href: "/companies", label: "ลูกค้า", icon: Building2 },
-  { href: "/contacts", label: "ผู้ติดต่อ", icon: Users },
-  { href: "/deals", label: "ดีล", icon: Handshake },
-  { href: "/sites", label: "ไซต์งาน", icon: MapPin },
-  { href: "/assets", label: "Asset", icon: Box },
-  { href: "/service-board", label: "Service Board", icon: ClipboardList },
-  { href: "/cases", label: "เคส (แจ้งซ่อม)", icon: LifeBuoy },
-  { href: "/work-orders", label: "ใบงาน (แจกงานซ่อม/บริการ)", icon: Wrench },
-  { href: "/service-contracts", label: "สัญญาบริการ", icon: Repeat },
-  { href: "/warranties", label: "การรับประกัน", icon: ShieldCheck },
-  { href: "/technicians", label: "กองช่าง", icon: HardHat },
-  { href: "/products", label: "สินค้า", icon: Package },
-  { href: "/activities", label: "กิจกรรม", icon: ListChecks },
-] as const;
+type NavItem = {
+  href: string;
+  label: string;
+  /** Short name for the bottom tab bar, where the full label cannot fit. */
+  tab?: string;
+  icon: LucideIcon;
+};
+
+// The sidebar, in sections: fifteen rows in one run cannot be scanned, four
+// short groups can. The first group has no heading — it is the technician's
+// own work and sits at the top by itself.
+const NAV_SECTIONS: { label: string | null; items: NavItem[] }[] = [
+  {
+    label: null,
+    items: [
+      { href: TECH_HOME, label: "งานของฉัน", tab: "งาน", icon: ClipboardCheck },
+      { href: TECH_CALENDAR, label: "ปฏิทินของฉัน", tab: "ปฏิทิน", icon: CalendarDays },
+      // The technician's own week or month, for เบี้ยเลี้ยง — work-report.ts.
+      { href: TECH_REPORT, label: "รายงานการทำงานของฉัน", tab: "รายงาน", icon: FileBarChart },
+    ],
+  },
+  {
+    // แดชบอร์ด is hidden for now; /dashboard sends people to the Service Board.
+    label: "ลูกค้า",
+    items: [
+      { href: "/companies", label: "ลูกค้า", tab: "ลูกค้า", icon: Building2 },
+      { href: "/contacts", label: "ผู้ติดต่อ", icon: Users },
+      { href: "/deals", label: "ดีล", icon: Handshake },
+      { href: "/sites", label: "ไซต์งาน", icon: MapPin },
+      { href: "/assets", label: "Asset", icon: Box },
+    ],
+  },
+  {
+    label: "งานบริการ",
+    items: [
+      { href: "/service-board", label: "Service Board", tab: "บอร์ด", icon: ClipboardList },
+      { href: "/cases", label: "เคส (แจ้งซ่อม)", tab: "เคส", icon: LifeBuoy },
+      { href: "/work-orders", label: "ใบงาน (แจกงานซ่อม/บริการ)", tab: "ใบงาน", icon: Wrench },
+      { href: "/service-contracts", label: "สัญญาบริการ", icon: Repeat },
+      { href: "/warranties", label: "การรับประกัน", icon: ShieldCheck },
+    ],
+  },
+  {
+    label: "ทีมและคลัง",
+    items: [
+      { href: "/technicians", label: "กองช่าง", icon: HardHat },
+      { href: "/products", label: "สินค้า", icon: Package },
+      { href: "/activities", label: "กิจกรรม", icon: ListChecks },
+    ],
+  },
+];
+
+const NAV = NAV_SECTIONS.flatMap((s) => s.items);
+
+// The bottom tab bar (below the sidebar layout): the screens each kind of user
+// opens most, in this order. Whatever the role rules hide is dropped from it,
+// so the bar never offers a page the sidebar would not.
+const TABS_TECHNICIAN = [TECH_HOME, TECH_CALENDAR, TECH_REPORT];
+const TABS_TECHNICIAN_PLUS = [TECH_HOME, TECH_CALENDAR, "/work-orders", "/cases"];
+const TABS_OFFICE = ["/service-board", "/cases", "/work-orders", "/companies"];
+
+// Whether the sidebar layout (`desk:`) is what is on screen. Read through
+// useSyncExternalStore so nothing touches matchMedia during render; the server
+// answers "yes", which leaves the sidebar it renders fully usable.
+function subscribeDesk(onChange: () => void) {
+  const mq = window.matchMedia(DESK_QUERY);
+  mq.addEventListener("change", onChange);
+  return () => mq.removeEventListener("change", onChange);
+}
+const getIsDesk = () => window.matchMedia(DESK_QUERY).matches;
+const getIsDeskOnServer = () => true;
+
+const SIDEBAR_ID = "app-sidebar";
+
+// One row of the sidebar. 44px under a thumb, 36px for a mouse on the desktop.
+const NAV_ROW =
+  "flex min-h-11 items-center gap-3 rounded-md px-3 py-2 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 desk:pointer-fine:min-h-9";
+const NAV_ROW_ACTIVE = "bg-primary text-white";
+const NAV_ROW_IDLE =
+  "text-slate-300 hover:bg-sidebar-accent hover:text-white active:bg-sidebar-accent/70";
+
+// Icon buttons on the dark sidebar (close, fold, theme, account, sign out).
+const SIDEBAR_ICON_BUTTON =
+  "items-center justify-center rounded-md text-slate-400 hover:bg-sidebar-accent hover:text-white active:bg-sidebar-accent/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70";
+
+// One tab of the bottom bar: a 20px icon over an 11px label, filling its
+// column. The current tab is told apart by more than its colour — a pill
+// behind the icon, a bar on the top edge, a heavier label — because outdoors,
+// and in the dark theme, two blues and a grey are easy to confuse.
+const TAB =
+  "group relative flex min-w-0 flex-col items-center justify-center gap-0.5 px-1 text-center text-[11px] leading-4 transition-colors active:bg-muted/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring";
+const TAB_ACTIVE = "font-semibold text-primary";
+const TAB_IDLE = "font-medium text-muted-foreground hover:text-foreground";
+const TAB_ICON = "flex h-7 w-12 items-center justify-center rounded-full transition-colors";
+const TAB_MARK = "absolute left-1/2 top-0 h-0.5 w-8 -translate-x-1/2 rounded-b-full bg-primary";
+
+// The sidebar footer's buttons: 44px, except for a mouse on the desktop, where
+// three of them share the row with the account name.
+const FOOTER_BUTTON_SIZE =
+  "h-11 w-11 shrink-0 desk:pointer-fine:h-7 desk:pointer-fine:w-7";
+
+// Icon buttons on the light top bar: a 44px target around a 20px icon.
+const TOP_BAR_BUTTON =
+  "flex h-11 w-11 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-muted active:bg-muted/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
 
 /**
  * Whether a top-level item is the current page. The most specific item wins:
@@ -113,10 +199,27 @@ export function AppShell({
 }) {
   const [open, setOpen] = useState(false);
   // Desktop only: fold the sidebar to an icon rail. Every class it drives is
-  // lg:-prefixed, so the phone/tablet drawer always shows full labels.
+  // desk:-prefixed, so the phone/tablet drawer always shows full labels.
   const [collapsed, setCollapsed] = useState(initialCollapsed);
   const pathname = usePathname();
   const router = useRouter();
+
+  // For behaviour only (inert, the drawer's state) — never for layout, which
+  // is all CSS so the server's markup is already right.
+  const isDesk = useSyncExternalStore(subscribeDesk, getIsDesk, getIsDeskOnServer);
+  // There is no drawer in the sidebar layout. A tablet turned to landscape, or
+  // a window dragged wider, with the drawer open must not stay "open" — the
+  // page behind would be left scroll-locked with nothing on screen to close.
+  if (open && isDesk) setOpen(false);
+  const closeButton = useRef<HTMLButtonElement>(null);
+  // Whichever button opened the drawer (the hamburger or the เมนู tab), so
+  // focus can go back to it. Noted at the click: by the time an effect runs,
+  // the page behind is inert and has already dropped the focus.
+  const opener = useRef<HTMLElement | null>(null);
+  function openDrawer(e: React.MouseEvent<HTMLElement>) {
+    opener.current = e.currentTarget;
+    setOpen(true);
+  }
 
   // Only a pure field technician gets the reduced nav — someone who is also
   // Sales or Safety still needs the rest of the app.
@@ -125,28 +228,32 @@ export function AppShell({
   const isFieldTech = appRoles.includes("Technician");
   const dealsAllowed = canUseDeals(isAdmin, appRoles);
 
-  const visibleNav = NAV.filter((item) => {
+  const isVisible = (item: NavItem) => {
     // "งานของฉัน" only means something for someone on the technician roster.
     if (
-      (item.href === TECH_HOME || item.href === TECH_CALENDAR || item.href === "/my-jobs/report") &&
+      (item.href === TECH_HOME || item.href === TECH_CALENDAR || item.href === TECH_REPORT) &&
       !isFieldTech
     )
       return false;
     // Deals / the sales pipeline are for Sales only.
     if (item.href === "/deals" && !dealsAllowed) return false;
     return !isTechnician || TECH_ROUTES.some((r) => routeMatches(item.href, r));
-  });
+  };
+  // A section none of whose rows this user may see is dropped, heading and all.
+  const visibleSections = NAV_SECTIONS.map((s) => ({
+    label: s.label,
+    items: s.items.filter(isVisible),
+  })).filter((s) => s.items.length > 0);
 
-  // Phone/tablet shortcut bar for field technicians: the handful of screens
-  // they use on site, one tap away instead of behind the hamburger. A pure
-  // technician only has /my-jobs, so the bar would be a single tab — not worth
-  // the screen space, hence the length check.
-  const tabCandidates = isFieldTech
-    ? visibleNav.filter((i) =>
-        [TECH_HOME, TECH_CALENDAR, "/work-orders", "/assets", "/cases"].includes(i.href)
-      )
-    : [];
-  const tabBar = tabCandidates.length > 1 ? tabCandidates : [];
+  // Phone/tablet tab bar: the few screens this user lives in, one tap away,
+  // plus เมนู for everything else. Picked by role, then passed through the
+  // same visibility rules as the sidebar.
+  const tabHrefs = isTechnician
+    ? TABS_TECHNICIAN
+    : isFieldTech
+      ? TABS_TECHNICIAN_PLUS
+      : TABS_OFFICE;
+  const tabBar = tabHrefs.flatMap((href) => NAV.find((i) => i.href === href && isVisible(i)) ?? []);
 
   const inSettings = pathname.startsWith("/users") || pathname.startsWith("/settings");
   // Any settings page, audit log included — lights the folded settings icon.
@@ -177,9 +284,9 @@ export function AppShell({
 
   // A group (กองช่าง, ตั้งค่า) can't unfold inside the rail, so a click there
   // widens the sidebar and opens the group. On a phone the cookie may still say
-  // "collapsed" from the desktop, hence the width check.
+  // "collapsed" from the desktop, hence the layout check.
   function openGroup(toggle: () => void, setGroupOpen: (v: boolean) => void) {
-    if (collapsed && window.matchMedia("(min-width: 1024px)").matches) {
+    if (collapsed && isDesk) {
       toggleCollapsed();
       setGroupOpen(true);
     } else {
@@ -188,44 +295,105 @@ export function AppShell({
   }
 
   // Shared bits for every row in the rail: centre the icon, hide the text.
-  const rowRail = collapsed && "lg:justify-center lg:px-0";
-  const hideInRail = collapsed && "lg:hidden";
+  const rowRail = collapsed && "desk:justify-center desk:px-0";
+  const hideInRail = collapsed && "desk:hidden";
 
   useEffect(() => {
     if (blocked) router.replace(TECH_HOME);
   }, [blocked, router]);
 
+  // While the drawer is open it is a dialog in all but name: the page behind
+  // must not scroll under the thumb, Escape closes it, and focus goes into it
+  // and comes back to whatever opened it.
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setOpen(false);
+    };
+    document.addEventListener("keydown", onKey);
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    closeButton.current?.focus({ preventScroll: true });
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      document.body.style.overflow = prevOverflow;
+      opener.current?.focus({ preventScroll: true });
+    };
+  }, [open]);
+
+  // Closed, the drawer is only slid off screen — without this its links would
+  // still take Tab stops and be read out by a screen reader.
+  const drawerHidden = !open && !isDesk;
+
+  const subNav = (items: { href: string; label: string; icon: LucideIcon; active: boolean }[]) => (
+    <div className={cn("mt-1 space-y-1 border-l border-white/10 pl-3", hideInRail)}>
+      {items.map((sub) => (
+        <Link
+          key={sub.href}
+          href={sub.href}
+          onClick={() => setOpen(false)}
+          aria-current={sub.active ? "page" : undefined}
+          className={cn(NAV_ROW, sub.active ? NAV_ROW_ACTIVE : NAV_ROW_IDLE)}
+        >
+          <sub.icon className="h-4 w-4 shrink-0" />
+          <span className="truncate">{sub.label}</span>
+        </Link>
+      ))}
+    </div>
+  );
+
   return (
     <div
       className={cn(
-        "min-h-screen lg:grid lg:transition-[grid-template-columns] print:block",
-        collapsed ? "lg:grid-cols-[64px_1fr]" : "lg:grid-cols-[256px_1fr]"
+        // dvh: the height that is actually visible on a phone. With plain
+        // 100vh a short page still scrolled by the height of the browser bar.
+        // desk:print:block — desk: is emitted after print:, so a sheet wide
+        // enough to match it would otherwise print as the sidebar grid.
+        "min-h-screen supports-[height:100dvh]:min-h-dvh desk:grid desk:transition-[grid-template-columns] print:block desk:print:block",
+        collapsed ? "desk:grid-cols-[64px_1fr]" : "desk:grid-cols-[256px_1fr]"
       )}
     >
       {/* Mobile backdrop */}
       {open ? (
         <div
-          className="fixed inset-0 z-30 bg-slate-900/40 lg:hidden"
+          className="fixed inset-0 z-30 bg-slate-900/40 desk:hidden"
           onClick={() => setOpen(false)}
         />
       ) : null}
 
-      {/* Sidebar */}
+      {/* Sidebar — a drawer below desk:, where it also pads itself clear of a
+          notch. `invisible` does the hiding in CSS, so a closed drawer is out
+          of reach even before the script has loaded. Visibility joins the
+          transition only on the way out, so the slide-out is still seen; on
+          the way in it has to flip at once, or the drawer could not take
+          focus as it opens. */}
       <aside
+        id={SIDEBAR_ID}
+        inert={drawerHidden}
+        aria-hidden={drawerHidden || undefined}
         className={cn(
-          "fixed inset-y-0 left-0 z-40 flex w-64 flex-col bg-sidebar text-sidebar-foreground transition-[transform,width] print:hidden",
-          "lg:sticky lg:top-0 lg:h-screen lg:translate-x-0",
-          collapsed && "lg:w-16",
-          open ? "translate-x-0" : "-translate-x-full"
+          "fixed inset-y-0 left-0 z-40 flex w-[calc(16rem+env(safe-area-inset-left))] flex-col bg-sidebar pl-[env(safe-area-inset-left)] pt-[env(safe-area-inset-top)] text-sidebar-foreground transition-[transform,width] print:hidden",
+          "desk:visible desk:sticky desk:top-0 desk:h-screen desk:w-64 desk:translate-x-0 desk:pl-0 supports-[height:100dvh]:desk:h-dvh",
+          collapsed && "desk:w-16",
+          open
+            ? "translate-x-0"
+            : "invisible -translate-x-full transition-[transform,width,visibility]"
         )}
       >
         <div
           className={cn(
-            "flex h-16 items-center justify-between px-5",
-            collapsed && "lg:justify-center lg:px-0"
+            "flex h-14 shrink-0 items-center justify-between pl-5 pr-3 desk:h-16 desk:px-5",
+            collapsed && "desk:justify-center desk:px-0"
           )}
         >
-          <Link href="/" className={cn("flex items-center", hideInRail)}>
+          <Link
+            href="/"
+            onClick={() => setOpen(false)}
+            className={cn(
+              "flex items-center rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70",
+              hideInRail
+            )}
+          >
             <Image
               src="/brand/logo-dark.png"
               alt="Unicloud"
@@ -235,14 +403,17 @@ export function AppShell({
             />
           </Link>
           <button
-            className="rounded-md p-1 text-slate-400 hover:text-white lg:hidden"
+            ref={closeButton}
+            type="button"
+            className={cn(SIDEBAR_ICON_BUTTON, "flex h-11 w-11 shrink-0 desk:hidden")}
             onClick={() => setOpen(false)}
             aria-label="ปิดเมนู"
           >
             <X className="h-5 w-5" />
           </button>
           <button
-            className="hidden rounded-md p-1.5 text-slate-400 hover:bg-sidebar-accent hover:text-white lg:inline-flex"
+            type="button"
+            className={cn(SIDEBAR_ICON_BUTTON, "hidden h-(--control-h) w-(--control-h) shrink-0 desk:inline-flex")}
             onClick={toggleCollapsed}
             aria-label={collapsed ? "ขยายเมนู" : "ย่อเมนู"}
             title={collapsed ? "ขยายเมนู" : "ย่อเมนู"}
@@ -262,157 +433,163 @@ export function AppShell({
           </div>
         </div>
 
+        {/* overscroll-contain: reaching the end of the menu must not start
+            dragging the page behind it. */}
         <nav
+          aria-label="เมนูหลัก"
           className={cn(
-            "min-h-0 flex-1 space-y-1 overflow-y-auto px-3 py-2",
-            collapsed && "lg:px-2"
+            "min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 py-2",
+            collapsed && "desk:px-2"
           )}
         >
-          {visibleNav.map((item) => {
-            if (item.href === TECHNICIANS_HREF) {
-              return (
-                <div key={item.href}>
-                  <button
-                    onClick={() =>
-                      openGroup(() => setTechniciansOpen((o) => !o), setTechniciansOpen)
-                    }
-                    aria-expanded={techniciansOpen}
+          {visibleSections.map((section, index) => (
+            <div
+              key={section.label ?? "mine"}
+              role="group"
+              aria-label={section.label ?? undefined}
+              className="space-y-1"
+            >
+              {section.label ? (
+                <div
+                  aria-hidden
+                  className={cn(
+                    "px-3 pb-1 pt-4 text-[11px] font-semibold tracking-wide text-sidebar-foreground/70",
+                    // Nothing above the first heading to stand clear of.
+                    index === 0 && "pt-1",
+                    hideInRail
+                  )}
+                >
+                  {section.label}
+                </div>
+              ) : null}
+              {/* In the rail there is no room for a heading: a hairline marks
+                  where one group ends and the next begins. */}
+              {collapsed && index > 0 ? (
+                <div className="mx-2 my-2 hidden border-t border-white/10 desk:block" />
+              ) : null}
+              {section.items.map((item) => {
+                if (item.href === TECHNICIANS_HREF) {
+                  return (
+                    <div key={item.href}>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          openGroup(() => setTechniciansOpen((o) => !o), setTechniciansOpen)
+                        }
+                        aria-expanded={techniciansOpen}
+                        title={collapsed ? item.label : undefined}
+                        className={cn(
+                          NAV_ROW,
+                          "w-full hover:bg-sidebar-accent hover:text-white active:bg-sidebar-accent/70",
+                          inTechnicians ? "text-white" : "text-slate-300",
+                          rowRail,
+                          collapsed && inTechnicians && "desk:bg-primary"
+                        )}
+                      >
+                        <item.icon className="h-4.5 w-4.5 shrink-0" />
+                        <span className={cn("truncate", hideInRail)}>{item.label}</span>
+                        <ChevronDown
+                          className={cn(
+                            "ml-auto h-4 w-4 shrink-0 transition-transform",
+                            techniciansOpen && "rotate-180",
+                            hideInRail
+                          )}
+                        />
+                      </button>
+                      {techniciansOpen
+                        ? subNav(
+                            TECHNICIANS_NAV.filter((sub) => isAdmin || !("adminOnly" in sub)).map(
+                              (sub) => ({
+                                ...sub,
+                                active: sub.exact
+                                  ? pathname === sub.href
+                                  : routeMatches(pathname, sub.href),
+                              })
+                            )
+                          )
+                        : null}
+                    </div>
+                  );
+                }
+                const active = navActive(pathname, item.href);
+                return (
+                  <Link
+                    key={item.href}
+                    href={item.href}
+                    onClick={() => setOpen(false)}
                     title={collapsed ? item.label : undefined}
-                    className={cn(
-                      "flex w-full items-center gap-3 rounded-md px-3 py-2 text-sm font-medium transition-colors hover:bg-sidebar-accent hover:text-white",
-                      inTechnicians ? "text-white" : "text-slate-300",
-                      rowRail,
-                      collapsed && inTechnicians && "lg:bg-primary"
-                    )}
+                    aria-current={active ? "page" : undefined}
+                    className={cn(NAV_ROW, active ? NAV_ROW_ACTIVE : NAV_ROW_IDLE, rowRail)}
                   >
                     <item.icon className="h-4.5 w-4.5 shrink-0" />
                     <span className={cn("truncate", hideInRail)}>{item.label}</span>
-                    <ChevronDown
-                      className={cn(
-                        "ml-auto h-4 w-4 transition-transform",
-                        techniciansOpen && "rotate-180",
-                        hideInRail
-                      )}
-                    />
-                  </button>
-                  {techniciansOpen ? (
-                    <div
-                      className={cn(
-                        "mt-1 space-y-1 border-l border-white/10 pl-3",
-                        hideInRail
-                      )}
-                    >
-                      {TECHNICIANS_NAV.filter((sub) => isAdmin || !("adminOnly" in sub)).map((sub) => {
-                        const active = sub.exact
-                          ? pathname === sub.href
-                          : routeMatches(pathname, sub.href);
-                        return (
-                          <Link
-                            key={sub.href}
-                            href={sub.href}
-                            onClick={() => setOpen(false)}
-                            className={cn(
-                              "flex items-center gap-3 rounded-md px-3 py-2 text-sm font-medium transition-colors",
-                              active
-                                ? "bg-primary text-white"
-                                : "text-slate-300 hover:bg-sidebar-accent hover:text-white"
-                            )}
-                          >
-                            <sub.icon className="h-4 w-4" />
-                            {sub.label}
-                          </Link>
-                        );
-                      })}
-                    </div>
-                  ) : null}
-                </div>
-              );
-            }
-            const active = navActive(pathname, item.href);
-            return (
-              <Link
-                key={item.href}
-                href={item.href}
-                onClick={() => setOpen(false)}
-                title={collapsed ? item.label : undefined}
-                className={cn(
-                  "flex items-center gap-3 rounded-md px-3 py-2 text-sm font-medium transition-colors",
-                  active
-                    ? "bg-primary text-white"
-                    : "text-slate-300 hover:bg-sidebar-accent hover:text-white",
-                  rowRail
-                )}
-              >
-                <item.icon className="h-4.5 w-4.5 shrink-0" />
-                <span className={cn("truncate", hideInRail)}>{item.label}</span>
-              </Link>
-            );
-          })}
+                  </Link>
+                );
+              })}
+            </div>
+          ))}
 
           {isAdmin ? (
-            <div className="pt-1">
+            // Set apart by a hairline: it belongs to none of the groups above.
+            <div className="mt-3 border-t border-white/10 pt-3">
               <button
+                type="button"
                 onClick={() => openGroup(() => setSettingsOpen((o) => !o), setSettingsOpen)}
                 aria-expanded={settingsOpen}
                 title={collapsed ? "ตั้งค่า" : undefined}
                 className={cn(
-                  "flex w-full items-center gap-3 rounded-md px-3 py-2 text-sm font-medium text-slate-300 transition-colors hover:bg-sidebar-accent hover:text-white",
+                  NAV_ROW,
+                  NAV_ROW_IDLE,
+                  "w-full",
                   rowRail,
-                  collapsed && inSettingsGroup && "lg:bg-primary lg:text-white"
+                  collapsed && inSettingsGroup && "desk:bg-primary desk:text-white"
                 )}
               >
                 <Settings className="h-4.5 w-4.5 shrink-0" />
                 <span className={cn("truncate", hideInRail)}>ตั้งค่า</span>
                 <ChevronDown
                   className={cn(
-                    "ml-auto h-4 w-4 transition-transform",
+                    "ml-auto h-4 w-4 shrink-0 transition-transform",
                     settingsOpen && "rotate-180",
                     hideInRail
                   )}
                 />
               </button>
-              {settingsOpen ? (
-                <div
-                  className={cn("mt-1 space-y-1 border-l border-white/10 pl-3", hideInRail)}
-                >
-                  {SETTINGS_NAV.map((item) => {
-                    const active = routeMatches(pathname, item.href);
-                    return (
-                      <Link
-                        key={item.href}
-                        href={item.href}
-                        onClick={() => setOpen(false)}
-                        className={cn(
-                          "flex items-center gap-3 rounded-md px-3 py-2 text-sm font-medium transition-colors",
-                          active
-                            ? "bg-primary text-white"
-                            : "text-slate-300 hover:bg-sidebar-accent hover:text-white"
-                        )}
-                      >
-                        <item.icon className="h-4 w-4" />
-                        {item.label}
-                      </Link>
-                    );
-                  })}
-                </div>
-              ) : null}
+              {settingsOpen
+                ? subNav(
+                    SETTINGS_NAV.map((sub) => ({
+                      ...sub,
+                      active: routeMatches(pathname, sub.href),
+                    }))
+                  )
+                : null}
             </div>
           ) : null}
         </nav>
 
-        <div className={cn("border-t border-white/10 p-3", collapsed && "lg:px-2")}>
+        {/* In the drawer this is the account and, set apart at the far end,
+            sign-out — nothing else. The theme toggle is in the top bar there,
+            and the gear repeats the account link, so both are sidebar-only:
+            three small buttons in a row under a thumb is how a technician
+            gets signed out on site by accident. */}
+        <div
+          className={cn(
+            "shrink-0 border-t border-white/10 p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]",
+            collapsed && "desk:px-2"
+          )}
+        >
           <div
             className={cn(
               "flex items-center gap-2 px-2 py-1.5",
-              collapsed && "lg:flex-col lg:px-0"
+              collapsed && "desk:flex-col desk:px-0"
             )}
           >
             <Link
               href="/account"
               onClick={() => setOpen(false)}
               className={cn(
-                "flex min-w-0 flex-1 items-center gap-3 rounded-md p-1 hover:bg-sidebar-accent",
-                collapsed && "lg:flex-none"
+                "flex min-w-0 flex-1 items-center gap-3 rounded-md p-1 hover:bg-sidebar-accent active:bg-sidebar-accent/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70",
+                collapsed && "desk:flex-none"
               )}
               title="บัญชีของฉัน"
             >
@@ -436,23 +613,35 @@ export function AppShell({
                 <div className="truncate text-xs text-slate-400">{user.email}</div>
               </div>
             </Link>
-            <ThemeToggle className="rounded-md p-1.5 text-slate-400 hover:bg-sidebar-accent hover:text-white" />
+            <ThemeToggle
+              className={cn(SIDEBAR_ICON_BUTTON, "hidden desk:inline-flex", FOOTER_BUTTON_SIZE)}
+            />
+            {/* Mouse only, and not in the rail: beside two 44px buttons there
+                is no room left for the name. */}
             <Link
               href="/account"
               onClick={() => setOpen(false)}
               className={cn(
-                "rounded-md p-1.5 text-slate-400 hover:bg-sidebar-accent hover:text-white",
-                hideInRail
+                SIDEBAR_ICON_BUTTON,
+                "hidden h-7 w-7 shrink-0",
+                !collapsed && "desk:pointer-fine:inline-flex"
               )}
               title="ตั้งค่าบัญชี"
               aria-label="ตั้งค่าบัญชี"
             >
               <Settings className="h-4 w-4" />
             </Link>
-            <form action="/auth/signout" method="post">
+            <form
+              action="/auth/signout"
+              method="post"
+              // Asked only in the drawer, where it is one slip of a thumb away.
+              onSubmit={(e) => {
+                if (!isDesk && !window.confirm("ออกจากระบบ?")) e.preventDefault();
+              }}
+            >
               <button
                 type="submit"
-                className="rounded-md p-1.5 text-slate-400 hover:bg-sidebar-accent hover:text-white"
+                className={cn(SIDEBAR_ICON_BUTTON, "flex", FOOTER_BUTTON_SIZE)}
                 title="ออกจากระบบ"
                 aria-label="ออกจากระบบ"
               >
@@ -469,72 +658,122 @@ export function AppShell({
           carrying the page header and its buttons out of reach. With min-w-0
           the column stays viewport-width and inner overflow-x-auto containers
           do the scrolling themselves. */}
-      <div className="flex min-h-screen min-w-0 flex-col">
-        {/* Mobile top bar */}
-        <div className="flex h-16 items-center gap-3 border-b border-border bg-card px-4 lg:hidden print:hidden">
+      {/* inert while the drawer is open: it is behind the backdrop, so Tab must
+          not wander into it. */}
+      <div
+        inert={open}
+        className="flex min-h-screen min-w-0 flex-col supports-[height:100dvh]:min-h-dvh"
+      >
+        {/* Top bar, below desk: only. It stays put while the page scrolls, so
+            the menu is never a long scroll away — except on a phone held
+            sideways, where two fixed bars would leave too little of a ~390px
+            tall screen for the page; there it scrolls off and the tab bar
+            carries the menu. Under the drawer's backdrop (z-30). */}
+        <header className="sticky top-0 z-20 flex h-[calc(3.5rem+env(safe-area-inset-top))] shrink-0 items-center gap-2 border-b border-border bg-card pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))] pt-[env(safe-area-inset-top)] desk:hidden print:hidden [@media(max-height:28rem)]:static">
+          {/* The negative margins put the icons, not their 44px targets, on
+              the bar's 16px gutter. */}
           <button
-            onClick={() => setOpen(true)}
-            className="rounded-md p-2 text-muted-foreground hover:bg-muted"
+            type="button"
+            onClick={openDrawer}
+            className={cn(TOP_BAR_BUTTON, "-ml-3")}
             aria-label="เปิดเมนู"
+            aria-expanded={open}
+            aria-controls={SIDEBAR_ID}
           >
             <Menu className="h-5 w-5" />
           </button>
-          <Image
-            src="/brand/logo-light.png"
-            alt="Unicloud"
-            width={120}
-            height={38}
-            className="dark:hidden"
-          />
-          <Image
-            src="/brand/logo-dark.png"
-            alt="Unicloud"
-            width={120}
-            height={38}
-            className="hidden dark:block"
-          />
-          <ThemeToggle className="ml-auto rounded-md p-2 text-muted-foreground hover:bg-muted" />
-        </div>
+          <Link
+            href="/"
+            className="flex shrink-0 items-center rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            <Image
+              src="/brand/logo-light.png"
+              alt="Unicloud"
+              width={120}
+              height={38}
+              className="dark:hidden"
+            />
+            <Image
+              src="/brand/logo-dark.png"
+              alt="Unicloud"
+              width={120}
+              height={38}
+              className="hidden dark:block"
+            />
+          </Link>
+          <ThemeToggle className={cn(TOP_BAR_BUTTON, "-mr-3 ml-auto")} iconClassName="h-5 w-5" />
+        </header>
 
         <OpenRecordsInTabs />
         <main
           className={cn(
-            "min-w-0 flex-1 px-4 py-6 sm:px-6 lg:px-8 print:p-0",
-            // Room for the fixed tab bar so the last row is never covered.
-            tabBar.length > 0 && "pb-24 lg:pb-6"
+            "min-w-0 flex-1 pt-4 sm:pt-6",
+            // The usual gutter, or the notch's width where that is wider: with
+            // viewport-fit=cover iOS no longer insets a landscape page itself.
+            "pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))]",
+            "sm:pl-[max(1.5rem,env(safe-area-inset-left))] sm:pr-[max(1.5rem,env(safe-area-inset-right))]",
+            "desk:px-8",
+            // Room for the fixed tab bar (3.5rem + the home indicator) and a
+            // gap above it, so the last row is never covered.
+            "pb-[calc(4.5rem+env(safe-area-inset-bottom))] desk:pb-6",
+            // desk: is emitted after print:, so on a sheet wide enough to match
+            // it the paddings above would come back without the second class.
+            "print:p-0 desk:print:p-0"
           )}
         >
-          {blocked ? <LoadingScreen label="กำลังเปลี่ยนหน้า…" /> : children}
+          {/* Capped and centred: on a very wide monitor, text lines and
+              two-column forms would otherwise run the whole width. */}
+          <div className="mx-auto w-full max-w-[1600px]">
+            {blocked ? <LoadingScreen label="กำลังเปลี่ยนหน้า…" /> : children}
+          </div>
         </main>
       </div>
 
-      {/* Field-technician tab bar — phones and tablets only. */}
-      {tabBar.length > 0 ? (
-        <nav
-          className="fixed inset-x-0 bottom-0 z-30 grid border-t border-border bg-card pb-[env(safe-area-inset-bottom)] lg:hidden print:hidden"
-          style={{ gridTemplateColumns: `repeat(${tabBar.length}, minmax(0, 1fr))` }}
-        >
-          {tabBar.map((item) => {
-            const active = navActive(pathname, item.href);
-            return (
-              <Link
-                key={item.href}
-                href={item.href}
-                className={cn(
-                  "flex flex-col items-center gap-0.5 py-2.5 text-[11px] font-medium active:bg-muted",
-                  active ? "text-primary" : "text-muted-foreground"
-                )}
-              >
+      {/* Tab bar — everyone, below desk:. Exactly 3.5rem tall plus the home
+          indicator: pages place their own bottom bars against that number.
+          z-20, so the drawer's backdrop dims it along with the page. */}
+      <nav
+        aria-label="เมนูลัด"
+        inert={open}
+        className="fixed inset-x-0 bottom-0 z-20 grid h-[calc(3.5rem+env(safe-area-inset-bottom))] border-t border-border bg-card pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] desk:hidden print:hidden"
+        style={{ gridTemplateColumns: `repeat(${tabBar.length + 1}, minmax(0, 1fr))` }}
+      >
+        {tabBar.map((item) => {
+          const active = navActive(pathname, item.href);
+          return (
+            <Link
+              key={item.href}
+              href={item.href}
+              title={item.label}
+              aria-current={active ? "page" : undefined}
+              className={cn(TAB, active ? TAB_ACTIVE : TAB_IDLE)}
+            >
+              {active ? <span aria-hidden className={TAB_MARK} /> : null}
+              <span className={cn(TAB_ICON, active ? "bg-accent" : "group-hover:bg-muted")}>
                 {/* Spins while this tab is still loading. */}
                 <LinkPending className="h-5 w-5">
                   <item.icon className="h-5 w-5" />
                 </LinkPending>
-                {item.label}
-              </Link>
-            );
-          })}
-        </nav>
-      ) : null}
+              </span>
+              <span className="max-w-full truncate">{item.tab ?? item.label}</span>
+            </Link>
+          );
+        })}
+        {/* Everything the tabs leave out. Lit while the drawer is open. */}
+        <button
+          type="button"
+          onClick={openDrawer}
+          aria-expanded={open}
+          aria-controls={SIDEBAR_ID}
+          className={cn(TAB, open ? TAB_ACTIVE : TAB_IDLE)}
+        >
+          {open ? <span aria-hidden className={TAB_MARK} /> : null}
+          <span className={cn(TAB_ICON, open ? "bg-accent" : "group-hover:bg-muted")}>
+            <Menu className="h-5 w-5" />
+          </span>
+          <span className="max-w-full truncate">เมนู</span>
+        </button>
+      </nav>
     </div>
   );
 }

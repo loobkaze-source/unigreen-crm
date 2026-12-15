@@ -1,12 +1,13 @@
 import Link from "next/link";
 import { CalendarX2 } from "lucide-react";
-import type { TechReport } from "@/lib/work-report";
+import type { ReportJob, TechReport } from "@/lib/work-report";
 import { LONG_JOB_NOTE, MAX_JOB_HOURS, TH_WEEKDAYS_SHORT, dmy, fmtMinutes, periodLabel, weekday, type Period } from "@/lib/report-period";
 import { fmtDateTime, fmtTime } from "@/lib/format";
 import { statusMeta, woCode } from "@/app/(app)/work-orders/constants";
 import type { WorkOrderStatus } from "@/lib/database.types";
 import { sarabun } from "@/app/(app)/work-orders/[id]/print-styles";
 import { Badge } from "@/components/ui/badge";
+import { LinkPendingLabel } from "@/components/ui/link-pending";
 import { cn } from "@/lib/utils";
 import { finishText, roleLabel, techName } from "./csv";
 
@@ -22,6 +23,72 @@ export function ReportPrintStyles() {
         .work-report tr { break-inside: avoid; }
       }
     `}</style>
+  );
+}
+
+/**
+ * One job in the phone list: what the table says across six columns, stacked.
+ * The hours sit top right and the status bottom right, where the eye checks
+ * them down a day; the whole block is the link when the job can be opened.
+ */
+function JobLines({ job: j, linked }: { job: ReportJob; linked: boolean }) {
+  const status = statusMeta(j.status as WorkOrderStatus);
+  const hours = fmtMinutes(j.minutes);
+  const lines = (
+    <>
+      <div className="flex items-start gap-2">
+        <div className="min-w-0 flex-1">
+          {linked ? (
+            <LinkPendingLabel className="whitespace-nowrap font-medium text-primary">{woCode(j)}</LinkPendingLabel>
+          ) : (
+            <span className="whitespace-nowrap font-medium">{woCode(j)}</span>
+          )}
+          {j.urgent ? <Badge tone="danger" className="ml-1.5">ด่วน</Badge> : null}
+        </div>
+        <div className="shrink-0 whitespace-nowrap text-right font-semibold tabular-nums">
+          {j.suspectTime ? (
+            <span className="text-xs font-normal text-warning" title={LONG_JOB_NOTE}>
+              รอตรวจสอบ
+            </span>
+          ) : hours ? (
+            `${hours} ชม.`
+          ) : (
+            <span className="font-normal text-muted-foreground">—</span>
+          )}
+        </div>
+      </div>
+      <div className="break-words text-muted-foreground">
+        {j.jobClass ? `${j.jobClass} · ` : ""}
+        {j.title}
+      </div>
+      <div className="mt-1 break-words">
+        {j.company ?? "—"}
+        {j.site ? <span className="text-muted-foreground"> · {j.site}</span> : null}
+      </div>
+      <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
+        <span className="whitespace-nowrap">{roleLabel(j.role)}</span>
+        <span className="whitespace-nowrap">
+          {j.startedAt ? `${fmtTime(j.startedAt)}–${finishText(j) || "?"}` : `นัด ${fmtTime(j.scheduledStart)}`}
+        </span>
+        {j.km != null ? <span className="whitespace-nowrap">{j.km} กม.</span> : null}
+        <Badge tone={status.tone} className="ml-auto">
+          {status.label}
+        </Badge>
+      </div>
+      {j.others.length ? (
+        <div className="mt-0.5 break-words text-xs text-muted-foreground">กับ {j.others.join(", ")}</div>
+      ) : null}
+    </>
+  );
+  return linked ? (
+    <Link
+      href={`/work-orders/${j.id}`}
+      className="block px-3 py-2.5 text-sm hover:bg-muted/50 active:bg-muted/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+    >
+      {lines}
+    </Link>
+  ) : (
+    <div className="px-3 py-2.5 text-sm">{lines}</div>
   );
 }
 
@@ -81,7 +148,41 @@ export function TechReportSheet({
           ไม่มีงานในช่วงนี้
         </div>
       ) : (
-        <div className="overflow-x-auto rounded-lg border border-border bg-card print:overflow-visible print:rounded-none">
+        <>
+        {/*
+          A phone's screen only. The table below needs some 690px before the
+          hours and the status — the two figures a claim is checked against —
+          stop being off the side of a 360px screen, so under md each day is a
+          card and each job a few lines in it. Paper never sees this: it is
+          print:hidden, and the table is print:block whatever the width.
+          The two say the same things, so a change to one belongs in the other.
+        */}
+        <div className="space-y-3 md:hidden print:hidden">
+          {report.days.map((d) => (
+            <section key={d.day} className="overflow-hidden rounded-lg border border-border bg-card shadow-sm">
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-1 bg-muted/50 px-3 py-2">
+                <h3 className="whitespace-nowrap text-sm font-semibold">
+                  {TH_WEEKDAYS_SHORT[weekday(d.day)]} {dmy(d.day)}
+                </h3>
+                {d.weekend ? <span className="text-xs text-muted-foreground">เสาร์-อาทิตย์</span> : null}
+                {d.dayOff ? <Badge tone="warning">{d.dayOff}</Badge> : null}
+                <span className="ml-auto whitespace-nowrap text-xs text-muted-foreground">{d.jobs.length} งาน</span>
+                <span className="whitespace-nowrap text-sm font-semibold tabular-nums">
+                  {fmtMinutes(d.minutes)} ชม.
+                </span>
+              </div>
+              <ul className="divide-y divide-border">
+                {d.jobs.map((j) => (
+                  <li key={j.id}>
+                    <JobLines job={j} linked={j.role === "lead" || linkHelperJobs} />
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ))}
+        </div>
+
+        <div className="hidden overflow-x-auto rounded-lg border border-border bg-card md:block print:block print:overflow-visible print:rounded-none">
           <table className="w-full text-sm print:text-[10.5px]">
             <thead className="border-b border-border text-left text-xs text-muted-foreground">
               <tr>
@@ -160,6 +261,7 @@ export function TechReportSheet({
             ))}
           </table>
         </div>
+        </>
       )}
 
       <p className="mt-3 text-xs text-muted-foreground">

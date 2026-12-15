@@ -11,14 +11,20 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
-import { Modal } from "@/components/ui/modal";
+import { Modal, ModalFooter } from "@/components/ui/modal";
 import { EmptyState } from "@/components/ui/empty-state";
 import {
   useDataTable,
-  DataTablePager,
+  DataTableCardFilters,
+  DataTableCardsFooter,
+  DataTableFilterToggle,
+  DataTableFrame,
   DataTableHead,
   DataTableNoMatch,
-  DataTableFilterToggle,
+  DataTableSortSelect,
+  ListCard,
+  listCardsClass,
+  listTableClass,
   type ColumnDef,
 } from "@/components/ui/data-table";
 import { formatCurrency } from "@/lib/utils";
@@ -36,6 +42,10 @@ const EMPTY = {
   description: "",
   active: "true",
 };
+
+/** What is in stock, with its unit ("12 EA"); a dash when it is not counted. */
+const stock = (p: Product) =>
+  p.quantity != null ? `${p.quantity} ${p.unit || ""}`.trim() : "—";
 
 export function ProductsView({ products }: { products: Product[] }) {
   const router = useRouter();
@@ -159,79 +169,160 @@ export function ProductsView({ products }: { products: Product[] }) {
         </Button>
       </PageHeader>
 
-      <div className="mb-3 flex flex-wrap items-center gap-2">
-        <div className="relative max-w-xs flex-1">
-          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-          <Input
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="ค้นหาสินค้า / SKU…"
-            className="pl-9"
-          />
-        </div>
-        <DataTableFilterToggle table={table} />
-      </div>
-
-      {products.length === 0 ? (
-        <EmptyState
-          icon={Package}
-          title="ยังไม่มีสินค้า"
-          description="เพิ่มสินค้าเข้าแคตตาล็อก"
-          action={
-            <Button onClick={openCreate}>
-              <Plus className="h-4 w-4" /> เพิ่มสินค้า
-            </Button>
-          }
-        />
-      ) : (
-        <div className="overflow-hidden rounded-lg border border-border bg-card shadow-sm">
-          <table className="w-full text-sm">
-            <DataTableHead
-              table={table}
-              sourceRows={products}
-              headClassName="uppercase tracking-wide"
+      {/* Around the toolbar and the list only: the dialog further down covers
+          the screen, and inside a container it would be fixed to this box. */}
+      <div className="@container">
+        <div className="mb-3 flex flex-wrap items-center gap-2">
+          <div className="relative w-full sm:min-w-[11rem] sm:max-w-xs sm:flex-1">
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+            <Input
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="ค้นหาสินค้า / SKU…"
+              aria-label="ค้นหาสินค้า"
+              enterKeyHint="search"
+              className="pl-9"
             />
-            <tbody>
-              {table.rows.map((p) => (
-                <tr
-                  key={p.id}
-                  className="group border-b border-border last:border-0 hover:bg-muted/30"
-                >
-                  <td className="px-4 py-3">
-                    <div className="flex items-center gap-2">
-                      <span className="font-medium">{p.name}</span>
-                      {!p.active ? <Badge tone="muted">ปิดขาย</Badge> : null}
-                    </div>
-                    {p.sku ? (
-                      <div className="font-mono text-xs text-muted-foreground">{p.sku}</div>
-                    ) : null}
-                  </td>
-                  <td className="px-4 py-3 text-muted-foreground">{p.category || "—"}</td>
-                  <td className="px-4 py-3 text-right text-muted-foreground">
-                    {formatCurrency(p.cost)}
-                  </td>
-                  <td className="px-4 py-3 text-right font-medium">{formatCurrency(p.price)}</td>
-                  <td className="px-4 py-3 text-right text-muted-foreground">
-                    {p.quantity != null ? `${p.quantity} ${p.unit || ""}`.trim() : "—"}
-                  </td>
-                  <td className="px-4 py-3">
-                    <div className="flex justify-end gap-1 transition-opacity md:opacity-0 md:group-hover:opacity-100">
-                      <Button variant="ghost" size="icon" onClick={() => openEdit(p)}>
-                        <Pencil className="h-4 w-4" />
-                      </Button>
-                      <Button variant="ghost" size="icon" onClick={() => remove(p)}>
-                        <Trash2 className="h-4 w-4 text-destructive" />
-                      </Button>
-                    </div>
-                  </td>
-                </tr>
-              ))}
-              <DataTableNoMatch table={table} />
-            </tbody>
-          </table>
-          <DataTablePager table={table} />
+          </div>
+          <DataTableSortSelect table={table} />
+          <DataTableFilterToggle table={table} />
         </div>
-      )}
+
+        {products.length === 0 ? (
+          <EmptyState
+            icon={Package}
+            title="ยังไม่มีสินค้า"
+            description="เพิ่มสินค้าเข้าแคตตาล็อก"
+            action={
+              <Button onClick={openCreate}>
+                <Plus className="h-4 w-4" /> เพิ่มสินค้า
+              </Button>
+            }
+          />
+        ) : (
+          <>
+            <DataTableCardFilters table={table} sourceRows={products} />
+            {/* A product has no page of its own: the card opens the form. */}
+            <div className={listCardsClass}>
+              {table.rows.map((p) => (
+                <ListCard
+                  key={p.id}
+                  onClick={() => openEdit(p)}
+                  code={p.sku || undefined}
+                  title={p.name}
+                  badges={!p.active ? <Badge tone="muted">ปิดขาย</Badge> : undefined}
+                  meta={
+                    p.category || p.cost != null || p.quantity != null ? (
+                      <>
+                        {p.category ? <span>{p.category}</span> : null}
+                        {p.cost != null || p.quantity != null ? (
+                          <span className="tabular-nums">
+                            {[
+                              p.cost != null ? `ทุน ${formatCurrency(p.cost)}` : null,
+                              p.quantity != null ? `คงเหลือ ${stock(p)}` : null,
+                            ]
+                              .filter(Boolean)
+                              .join(" · ")}
+                          </span>
+                        ) : null}
+                      </>
+                    ) : undefined
+                  }
+                  footer={
+                    p.price != null ? (
+                      <>
+                        ราคาขาย{" "}
+                        <span className="whitespace-nowrap text-sm font-medium tabular-nums text-foreground">
+                          {formatCurrency(p.price)}
+                        </span>
+                      </>
+                    ) : undefined
+                  }
+                  actions={
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      onClick={() => remove(p)}
+                      aria-label={`ลบ ${p.name}`}
+                      title="ลบ"
+                    >
+                      <Trash2 className="h-4 w-4 text-destructive" />
+                    </Button>
+                  }
+                />
+              ))}
+              <DataTableCardsFooter table={table} />
+            </div>
+
+            <DataTableFrame
+              table={table}
+              className={listTableClass}
+              tableClassName="min-w-[44rem]"
+            >
+              <DataTableHead
+                table={table}
+                sourceRows={products}
+                headClassName="uppercase tracking-wide"
+              />
+              <tbody>
+                {table.rows.map((p) => (
+                  <tr
+                    key={p.id}
+                    className="group border-b border-border last:border-0 hover:bg-muted/30"
+                  >
+                    <td className="px-4 py-3">
+                      <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+                        <span className="min-w-0 break-words font-medium">{p.name}</span>
+                        {!p.active ? <Badge tone="muted">ปิดขาย</Badge> : null}
+                      </div>
+                      {p.sku ? (
+                        <div className="font-mono text-xs text-muted-foreground [overflow-wrap:anywhere]">
+                          {p.sku}
+                        </div>
+                      ) : null}
+                    </td>
+                    <td className="break-words px-4 py-3 text-muted-foreground">
+                      {p.category || "—"}
+                    </td>
+                    <td className="whitespace-nowrap px-4 py-3 text-right tabular-nums text-muted-foreground">
+                      {formatCurrency(p.cost)}
+                    </td>
+                    <td className="whitespace-nowrap px-4 py-3 text-right font-medium tabular-nums">
+                      {formatCurrency(p.price)}
+                    </td>
+                    <td className="whitespace-nowrap px-4 py-3 text-right tabular-nums text-muted-foreground">
+                      {stock(p)}
+                    </td>
+                    <td className="px-4 py-2">
+                      <div className="row-actions flex justify-end gap-1">
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          onClick={() => openEdit(p)}
+                          aria-label={`แก้ไข ${p.name}`}
+                          title="แก้ไข"
+                        >
+                          <Pencil className="h-4 w-4" />
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          onClick={() => remove(p)}
+                          aria-label={`ลบ ${p.name}`}
+                          title="ลบ"
+                        >
+                          <Trash2 className="h-4 w-4 text-destructive" />
+                        </Button>
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+                <DataTableNoMatch table={table} />
+              </tbody>
+            </DataTableFrame>
+          </>
+        )}
+      </div>
 
       <Modal
         open={open}
@@ -240,10 +331,7 @@ export function ProductsView({ products }: { products: Product[] }) {
         size="lg"
       >
         <form onSubmit={submit} className="space-y-4">
-          {error ? (
-            <p className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>
-          ) : null}
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div>
               <Label htmlFor="name">ชื่อสินค้า *</Label>
               <Input
@@ -260,10 +348,12 @@ export function ProductsView({ products }: { products: Product[] }) {
                 id="sku"
                 value={form.sku}
                 onChange={(e) => setForm({ ...form, sku: e.target.value })}
+                autoCorrect="off"
+                spellCheck={false}
               />
             </div>
           </div>
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div>
               <Label htmlFor="category">หมวดหมู่</Label>
               <Input
@@ -278,15 +368,20 @@ export function ProductsView({ products }: { products: Product[] }) {
                 id="barcode"
                 value={form.barcode}
                 onChange={(e) => setForm({ ...form, barcode: e.target.value })}
+                autoCorrect="off"
+                spellCheck={false}
               />
             </div>
           </div>
-          <div className="grid grid-cols-4 gap-3">
+          {/* Four short fields: two to a row still fit a phone. The number
+              fields take whole numbers only (no step), hence the digit pad. */}
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
             <div>
               <Label htmlFor="cost">ทุน</Label>
               <Input
                 id="cost"
                 type="number"
+                inputMode="numeric"
                 value={form.cost}
                 onChange={(e) => setForm({ ...form, cost: e.target.value })}
               />
@@ -296,6 +391,7 @@ export function ProductsView({ products }: { products: Product[] }) {
               <Input
                 id="price"
                 type="number"
+                inputMode="numeric"
                 value={form.price}
                 onChange={(e) => setForm({ ...form, price: e.target.value })}
               />
@@ -305,6 +401,7 @@ export function ProductsView({ products }: { products: Product[] }) {
               <Input
                 id="quantity"
                 type="number"
+                inputMode="numeric"
                 value={form.quantity}
                 onChange={(e) => setForm({ ...form, quantity: e.target.value })}
               />
@@ -338,14 +435,19 @@ export function ProductsView({ products }: { products: Product[] }) {
               <option value="false">ปิดขาย</option>
             </Select>
           </div>
-          <div className="flex justify-end gap-2 pt-2">
+          <ModalFooter>
+            {error ? (
+              <p role="alert" className="text-destructive">
+                {error}
+              </p>
+            ) : null}
             <Button type="button" variant="secondary" onClick={() => setOpen(false)}>
               ยกเลิก
             </Button>
             <Button type="submit" disabled={pending}>
               {pending ? "กำลังบันทึก…" : editing ? "บันทึกการแก้ไข" : "เพิ่มสินค้า"}
             </Button>
-          </div>
+          </ModalFooter>
         </form>
       </Modal>
     </div>

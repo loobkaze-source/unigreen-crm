@@ -23,13 +23,15 @@ export function LoginForm({ redirectTo }: { redirectTo: string }) {
         <input type="hidden" name="redirectTo" value={redirectTo} />
 
         {state.error ? (
-          <p className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">
+          <p role="alert" className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">
             {state.error}
           </p>
         ) : null}
 
         <div>
           <Label htmlFor="identifier">ชื่อผู้ใช้ หรือ อีเมล</Label>
+          {/* A username is not a word: a phone's keyboard must not capitalise
+              it or "correct" it into one. */}
           <Input
             id="identifier"
             name="identifier"
@@ -37,13 +39,16 @@ export function LoginForm({ redirectTo }: { redirectTo: string }) {
             placeholder="เช่น somchai"
             autoComplete="username"
             autoCapitalize="none"
+            autoCorrect="off"
+            spellCheck={false}
+            enterKeyHint="next"
             required
           />
         </div>
         <div>
-          <div className="flex items-center justify-between">
+          <div className="flex flex-wrap items-baseline justify-between gap-x-3">
             <Label htmlFor="password">รหัสผ่าน</Label>
-            <span className="text-xs text-muted-foreground">
+            <span className="mb-1.5 text-xs text-muted-foreground">
               ลืมรหัส? ติดต่อผู้ดูแลระบบ
             </span>
           </div>
@@ -53,6 +58,7 @@ export function LoginForm({ redirectTo }: { redirectTo: string }) {
             type="password"
             placeholder="••••••••"
             autoComplete="current-password"
+            enterKeyHint="go"
             required
           />
         </div>

@@ -10,8 +10,10 @@ import {
   Building2,
   CalendarClock,
   CheckCircle2,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
+  ChevronUp,
   ImagePlus,
   LifeBuoy,
   Loader2,
@@ -20,6 +22,7 @@ import {
   Repeat,
   MapPin,
   Pencil,
+  Phone,
   Plus,
   Images,
   Trash2,
@@ -37,6 +40,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { clampPopover } from "@/components/ui/combobox";
 import { Select } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { PhotoViewer } from "@/components/ui/photo-viewer";
@@ -84,6 +88,52 @@ import {
 } from "../actions";
 
 type PhotoWithUrl = WorkOrderPhoto & { url: string };
+
+/** The focus ring the hand-rolled links and buttons on this page share — the
+ *  same one <Button> draws. */
+const FOCUS_RING =
+  "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-background";
+
+/** …and the one a hand-rolled field shares with <Input>. */
+const FIELD_FOCUS =
+  "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:border-ring";
+
+/**
+ * A link dressed as the secondary <Button>: its height (44px under a thumb),
+ * its hover, pressed and focus states. For the header actions that navigate
+ * rather than act, so they line up with the real buttons beside them.
+ */
+const LINK_BUTTON = cn(
+  "inline-flex h-(--control-h) shrink-0 items-center gap-2 whitespace-nowrap rounded-md border border-border bg-card px-4 text-sm font-medium shadow-sm transition-colors hover:bg-muted active:bg-border/70",
+  FOCUS_RING
+);
+
+/**
+ * The two things done from the details card on the way to site — ring the
+ * contact, open the map — as controls a thumb can hit rather than text links.
+ * A block of its own under the text it belongs to, only as wide as its label.
+ */
+const INFO_ACTION = cn(
+  "mt-1.5 flex h-(--control-h) w-fit max-w-full items-center gap-1.5 rounded-md border border-border bg-card px-3 text-sm font-medium text-primary shadow-sm transition-colors hover:bg-muted active:bg-border/70",
+  FOCUS_RING
+);
+
+/** A machine on the job, as a pill. `anywhere`: a serial number has no spaces
+ *  to wrap at, and a pill does not shrink below its longest word otherwise. */
+const ASSET_PILL =
+  "inline-flex max-w-full items-center gap-1 rounded-full bg-accent px-2.5 py-1 text-xs text-accent-foreground [overflow-wrap:anywhere]";
+
+/**
+ * A control laid over a photo tile. 36px to look at, so three of them leave
+ * most of the photo showing; under a thumb the tap area reaches 4px further
+ * on every side (44px, out to the tile's own edge), so a tap meant for the
+ * control does not open the photo underneath it.
+ */
+const TILE_BUTTON = cn(
+  "relative flex h-7 w-7 items-center justify-center rounded-md bg-black/55 pointer-coarse:h-9 pointer-coarse:w-9 text-white transition-colors hover:bg-black/70 active:bg-black/80",
+  "pointer-coarse:before:absolute pointer-coarse:before:-inset-1 pointer-coarse:before:content-['']",
+  "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+);
 
 /**
  * What a heading is usually called. "เพิ่มหัวข้อ" hands over the first one not
@@ -373,6 +423,21 @@ export function WorkOrderDetail({
   }, [arrangement, draftSections]);
 
   const dragId = useRef<string | null>(null);
+  /** The photo in the air, dimmed where it came from. */
+  const [draggingId, setDraggingId] = useState<string | null>(null);
+  /**
+   * Where it would land if let go now: the heading lit up, and the photo it
+   * would take the place of ringed — `tile` null means the end of that heading.
+   */
+  const [dropAt, setDropAt] = useState<{ group: number; tile: string | null } | null>(null);
+  function endDrag() {
+    dragId.current = null;
+    setDraggingId(null);
+    setDropAt(null);
+  }
+  /** The photo tile under the pointer, if it is over one rather than a gap. */
+  const tileUnder = (target: EventTarget) =>
+    (target as HTMLElement).closest<HTMLElement>("[data-photo-id]")?.dataset.photoId ?? null;
 
   function saveArrangement(next: { id: string; section: string }[]) {
     // Pull equal headings together before saving, so a photo dropped under a
@@ -464,6 +529,24 @@ export function WorkOrderDetail({
   }
 
   /**
+   * Swap a heading with the one above or below it, its photos travelling with
+   * it — "Picture before Work" belongs ahead of "Picture of Work Complete" on
+   * the report. A heading's place is where its first photo sits, so only
+   * headings with photos can move; an empty one has no place to save yet and
+   * waits at the bottom until something is put in it.
+   */
+  function moveSection(from: number, to: number) {
+    if (from === to) return;
+    if (!groups[from]?.ids.length || !groups[to]?.ids.length) return;
+    const next = [...groups];
+    const [moved] = next.splice(from, 1);
+    next.splice(to, 0, moved);
+    saveArrangement(
+      next.flatMap((g) => g.ids.map((photoId) => ({ id: photoId, section: g.name })))
+    );
+  }
+
+  /**
    * A new heading, named for you. Handing over an empty box would ask a
    * technician on a roof to think of a word; the first unused suggestion is
    * almost always the word they wanted, and it is one tap to change.
@@ -522,22 +605,29 @@ export function WorkOrderDetail({
           and a muted text link was easy to miss. */}
       <Link
         href={backHref}
-        className="mb-4 inline-flex items-center gap-2 rounded-lg border border-border bg-card px-4 py-2.5 text-sm font-semibold shadow-sm transition-colors hover:border-primary hover:text-primary active:bg-muted"
+        className={cn(
+          "mb-4 inline-flex h-11 items-center gap-2 rounded-lg border border-border bg-card px-4 text-sm font-semibold shadow-sm transition-colors hover:border-primary hover:text-primary active:bg-muted",
+          FOCUS_RING
+        )}
       >
-        <ArrowLeft className="h-4.5 w-4.5" /> {backLabel}
+        <LinkPending className="h-4.5 w-4.5">
+          <ArrowLeft className="h-4.5 w-4.5" />
+        </LinkPending>
+        {backLabel}
       </Link>
 
-      {/* Header */}
-      <div className="mb-5 flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-        <div>
-          <div className="flex items-center gap-2">
-            <span className="font-mono text-sm text-muted-foreground">
+      {/* Header. One column until lg: the actions are a status box and up to
+          four buttons, and beside the title on a tablet they left it a sliver. */}
+      <div className="mb-5 flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
+        <div className="min-w-0 lg:flex-1">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="whitespace-nowrap font-mono text-sm text-muted-foreground">
               {woCode(workOrder)}
             </span>
             <Badge tone={s.tone}>{s.label}</Badge>
             <Badge tone={p.tone}>{p.label}</Badge>
           </div>
-          <h1 className="mt-1 text-xl font-bold tracking-tight">
+          <h1 className="mt-1 break-words text-xl font-bold tracking-tight">
             {workOrder.title}
           </h1>
           {workOrder.technician_id ? (
@@ -551,18 +641,20 @@ export function WorkOrderDetail({
               on arriving from a notification, so it sits above everything. */}
           {canAccept &&
           (["new", "scheduled", "on_hold"] as string[]).includes(workOrder.status) ? (
+            // Taller and larger under a thumb than any other button here: it
+            // is answered one-handed, in sunlight, straight off a notification.
             <div className="mt-3 flex gap-2">
               {!workOrder.accepted_at ? (
                 <Button
                   size="lg"
                   onClick={accept}
                   disabled={busy("accept")}
-                  className="flex-[2] sm:flex-none"
+                  className="flex-[2] sm:flex-none pointer-coarse:h-12 pointer-coarse:text-base"
                 >
                   {busy("accept") ? (
-                    <Loader2 className="h-4 w-4 animate-spin" />
+                    <Loader2 className="h-5 w-5 animate-spin" />
                   ) : (
-                    <ThumbsUp className="h-4 w-4" />
+                    <ThumbsUp className="h-5 w-5" />
                   )}
                   {busy("accept") ? "กำลังบันทึก…" : "รับงาน"}
                 </Button>
@@ -572,19 +664,20 @@ export function WorkOrderDetail({
                 size="lg"
                 variant="secondary"
                 onClick={() => setDeclining(true)}
-                className="flex-1 text-destructive sm:flex-none"
+                className="flex-1 text-destructive sm:flex-none pointer-coarse:h-12 pointer-coarse:text-base"
               >
-                <ThumbsDown className="h-4 w-4" />
+                <ThumbsDown className="h-5 w-5" />
                 ปฏิเสธ
               </Button>
             </div>
           ) : null}
           {declined ? (
             <div className="mt-3 rounded-md border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm">
-              <div className="font-medium text-destructive">
-                {declined.by} ปฏิเสธงาน · {fmtDateTime(declined.at)}
+              <div className="break-words font-medium text-destructive">
+                {declined.by} ปฏิเสธงาน ·{" "}
+                <span className="whitespace-nowrap">{fmtDateTime(declined.at)}</span>
               </div>
-              <div className="mt-0.5">เหตุผล: {declined.reason}</div>
+              <div className="mt-0.5 break-words">เหตุผล: {declined.reason}</div>
               <div className="mt-0.5 text-xs text-muted-foreground">ต้องมอบหมายช่างคนใหม่</div>
             </div>
           ) : null}
@@ -597,12 +690,14 @@ export function WorkOrderDetail({
         </div>
         {/* flex-wrap: on a phone this row is a status box and two or three
             buttons, and squeezing them into one line is what broke the print
-            button's label across two. They drop to the next line instead. */}
-        <div className="flex flex-wrap items-center gap-2">
+            button's label across two. They drop to the next line instead.
+            The status box takes the first line to itself there. */}
+        <div className="flex flex-wrap items-center gap-2 lg:max-w-[60%] lg:justify-end">
           <Select
             value={workOrder.status}
             onChange={(e) => changeStatus(e.target.value)}
-            className="w-44"
+            aria-label="สถานะใบงาน"
+            className="w-full sm:w-44"
           >
             {WO_STATUSES.map((st) => (
               <option key={st.value} value={st.value}>
@@ -614,7 +709,7 @@ export function WorkOrderDetail({
             // ?print=1 opens the browser's save sheet as soon as the sheet has
             // rendered, so this is one tap from here to a PDF rather than three.
             href={`/work-orders/${workOrder.id}/report?print=1`}
-            className="inline-flex h-9 shrink-0 items-center gap-2 whitespace-nowrap rounded-md border border-input bg-card px-4 text-sm font-medium shadow-sm hover:bg-muted"
+            className={LINK_BUTTON}
           >
             <LinkPending>
               <Printer className="h-4 w-4" />
@@ -635,6 +730,8 @@ export function WorkOrderDetail({
                 size="icon"
                 onClick={removeWorkOrder}
                 disabled={busy("delete")}
+                aria-label="ลบใบสั่งงาน"
+                title="ลบใบสั่งงาน"
               >
                 {busy("delete") ? (
                   <Loader2 className="h-4 w-4 animate-spin" />
@@ -648,8 +745,8 @@ export function WorkOrderDetail({
       </div>
 
       {/* Details */}
-      <Card className="mb-6">
-        <CardContent className="grid gap-x-8 gap-y-4 p-5 sm:grid-cols-2">
+      <Card className="mb-4 sm:mb-6">
+        <CardContent className="grid grid-cols-1 gap-x-8 gap-y-4 p-(--card-pad) sm:grid-cols-2">
           <Info icon={Wrench} label="ประเภทงาน" value={typeLabel(workOrder.type)} />
           <Info icon={User} label="ช่างผู้รับผิดชอบ" value={technicianName || "ยังไม่มอบหมาย"} />
           <Info icon={Building2} label="ลูกค้า" value={companyName || "—"} />
@@ -674,10 +771,14 @@ export function WorkOrderDetail({
               contactName ? (
                 <>
                   {contactName}
-                  {/* Dimmer than the name: on site the name is what identifies
-                      the person and the number is what you do about it. */}
+                  {/* The name is what identifies the person; the number is
+                      what you do about it, so it is a button that rings them
+                      rather than digits to copy out with one hand. */}
                   {contactPhone ? (
-                    <span className="text-muted-foreground"> · {contactPhone}</span>
+                    <a href={`tel:${contactPhone}`} className={INFO_ACTION}>
+                      <Phone className="h-4 w-4 shrink-0" />
+                      <span className="whitespace-nowrap">{contactPhone}</span>
+                    </a>
                   ) : null}
                 </>
               ) : (
@@ -705,7 +806,16 @@ export function WorkOrderDetail({
                 <div className="break-words text-sm">
                   {/* Field technicians can't open the site's own page. */}
                   {canEdit ? (
-                    <Link href={`/sites/${site.id}`} className="text-primary hover:underline">
+                    <Link
+                      href={`/sites/${site.id}`}
+                      // A 44px target under a thumb. The negative margin takes
+                      // back part of the padding, so the name does not drift
+                      // away from its label and the address under it.
+                      className={cn(
+                        "rounded-sm text-primary hover:underline active:opacity-70 pointer-coarse:-my-1.5 pointer-coarse:inline-block pointer-coarse:py-3",
+                        FOCUS_RING
+                      )}
+                    >
                       {site.name}
                     </Link>
                   ) : (
@@ -726,12 +836,8 @@ export function WorkOrderDetail({
                 <div className="text-sm">—</div>
               )}
               {mapHref ? (
-                <a
-                  href={mapHref}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="text-xs font-medium text-primary hover:underline"
-                >
+                <a href={mapHref} target="_blank" rel="noreferrer" className={INFO_ACTION}>
+                  <MapPin className="h-4 w-4 shrink-0" />
                   เปิดแผนที่
                 </a>
               ) : null}
@@ -741,27 +847,42 @@ export function WorkOrderDetail({
               raised it, and a technician who cannot see them here has to open
               the edit form to find out what they are going to. */}
           {linkedAssets.length ? (
-            <div className="sm:col-span-2">
+            <div className="min-w-0 sm:col-span-2">
               <div className="flex items-center gap-2 text-xs text-muted-foreground">
-                <Box className="h-4 w-4" /> เครื่องที่มีปัญหา ({linkedAssets.length})
+                <Box className="h-4 w-4 shrink-0" /> เครื่องที่มีปัญหา ({linkedAssets.length})
               </div>
-              <div className="mt-1.5 flex flex-wrap gap-1.5">
-                {linkedAssets.map((a) => (
-                  <Link
-                    key={a.id}
-                    href={`/assets/${a.id}`}
-                    className="inline-flex max-w-full items-center gap-1 break-words rounded-full bg-accent px-2.5 py-1 text-xs text-accent-foreground hover:bg-muted"
-                  >
-                    {a.name}
-                  </Link>
-                ))}
+              <div className="mt-1.5 flex flex-wrap gap-1.5 pointer-coarse:gap-2">
+                {linkedAssets.map((a) =>
+                  // Field technicians can't open the asset's own page (it
+                  // sends them back to their job list), so for them the
+                  // machine is a name, not a link.
+                  canEdit ? (
+                    <Link
+                      key={a.id}
+                      href={`/assets/${a.id}`}
+                      className={cn(
+                        ASSET_PILL,
+                        "transition-colors hover:bg-muted active:bg-border/70 pointer-coarse:min-h-10 pointer-coarse:px-3.5 pointer-coarse:text-sm",
+                        FOCUS_RING
+                      )}
+                    >
+                      {a.name}
+                    </Link>
+                  ) : (
+                    <span key={a.id} className={ASSET_PILL}>
+                      {a.name}
+                    </span>
+                  )
+                )}
               </div>
             </div>
           ) : null}
           {workOrder.description ? (
-            <div className="sm:col-span-2">
+            // min-w-0 + break-words: a pasted map or Drive link has nowhere to
+            // wrap, and one of them here widens the card past the phone screen.
+            <div className="min-w-0 sm:col-span-2">
               <div className="text-xs text-muted-foreground">รายละเอียด</div>
-              <p className="mt-0.5 whitespace-pre-wrap text-sm">
+              <p className="mt-0.5 whitespace-pre-wrap break-words text-sm">
                 {workOrder.description}
               </p>
             </div>
@@ -776,8 +897,16 @@ export function WorkOrderDetail({
             <div className="font-medium">ช่างถูกจองซ้อนกันในวันเดียวกัน</div>
             <ul className="mt-0.5 space-y-0.5 text-xs">
               {clashes.map((c) => (
-                <li key={c.href + c.label} className="truncate">
-                  <Link href={c.href} className="hover:underline">
+                <li key={c.href + c.label}>
+                  {/* Underlined at rest: in a block of red text nothing else
+                      says these lines can be opened. */}
+                  <Link
+                    href={c.href}
+                    className={cn(
+                      "block truncate rounded-sm underline underline-offset-2 hover:no-underline active:opacity-70 pointer-coarse:py-3.5",
+                      FOCUS_RING
+                    )}
+                  >
                     {c.label}
                   </Link>
                 </li>
@@ -787,7 +916,7 @@ export function WorkOrderDetail({
         </div>
       ) : null}
 
-      <div className="grid gap-6 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 sm:gap-6 lg:grid-cols-2">
         {/* The paper report's own head: its number, the customer's, and the
             boxes ticked down items 6–14. */}
         <ServiceReportCard workOrder={workOrder} onSaved={() => router.refresh()} />
@@ -875,7 +1004,7 @@ export function WorkOrderDetail({
 
         {/* Photos, gathered under the headings they print under. */}
         <Card>
-          <CardHeader className="flex-row items-center justify-between">
+          <CardHeader className="flex-row items-center justify-between gap-3">
             <CardTitle>รูปหน้างาน</CardTitle>
             <Button variant="secondary" size="sm" onClick={addSection}>
               <Plus className="h-4 w-4" /> เพิ่มหัวข้อ
@@ -895,28 +1024,93 @@ export function WorkOrderDetail({
             {groups.map((g, gi) => (
               <section
                 key={g.name || `--untitled-${gi}`}
-                className="space-y-2"
+                // The negative margin gives the drop highlight room to show
+                // without shifting anything when it switches on.
+                className={cn(
+                  "-m-1.5 space-y-2 rounded-lg p-1.5 transition-colors",
+                  dropAt?.group === gi && "bg-primary/5 ring-2 ring-primary/40"
+                )}
                 // The whole heading takes a drop, so a photo can be dragged
                 // into one that has nothing in it yet — there is no thumbnail
-                // to aim at there.
-                onDragOver={(e) => e.preventDefault()}
-                onDrop={() => dropInSection(gi)}
+                // to aim at there. One handler for the heading and its tiles:
+                // the tile under the pointer, if any, is where it lands.
+                onDragOver={(e) => {
+                  // Only our own photos: a file dragged in from the desktop
+                  // is left to the browser, as before.
+                  if (!dragId.current) return;
+                  e.preventDefault();
+                  e.dataTransfer.dropEffect = "move";
+                  const tile = tileUnder(e.target);
+                  if (dropAt?.group !== gi || dropAt.tile !== tile) {
+                    setDropAt({ group: gi, tile });
+                  }
+                }}
+                onDragLeave={(e) => {
+                  if (e.currentTarget.contains(e.relatedTarget as Node | null)) return;
+                  setDropAt((d) => (d?.group === gi ? null : d));
+                }}
+                onDrop={(e) => {
+                  if (!dragId.current) return;
+                  e.preventDefault();
+                  const tile = tileUnder(e.target);
+                  if (tile) dropOn(tile);
+                  else dropInSection(gi);
+                  endDrag();
+                }}
               >
-                <div className="flex items-center gap-2">
-                  <span className="text-sm font-semibold text-muted-foreground">
-                    {gi + 1}.
-                  </span>
-                  <SectionHeading
-                    name={g.name}
-                    onRename={(to) => renameSection(g.name, to)}
-                  />
+                {/* Wraps: on a phone the heading keeps a line to itself and
+                    its buttons drop under it, to the right. Squeezed onto one
+                    line the box showed the first word of its own heading, and
+                    less while "กำลังอัปโหลด 3/12" was in the button. */}
+                <div className="flex flex-wrap items-center justify-end gap-2">
+                  <div className="flex min-w-[min(100%,15rem)] flex-1 items-center gap-2">
+                    <span className="text-sm font-semibold text-muted-foreground">
+                      {gi + 1}.
+                    </span>
+                    <SectionHeading
+                      name={g.name}
+                      onRename={(to) => renameSection(g.name, to)}
+                    />
+                  </div>
+                  {/* Move the whole heading, photos and all. Shown only when
+                      there is more than one heading with photos to swap. */}
+                  {groups.filter((x) => x.ids.length).length > 1 && g.ids.length ? (
+                    <div className="flex">
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        onClick={() => moveSection(gi, gi - 1)}
+                        disabled={gi === 0 || busy("photoOrder")}
+                        aria-label="เลื่อนหัวข้อขึ้น"
+                        title="เลื่อนหัวข้อขึ้น"
+                        className="h-8 w-8 pointer-coarse:h-10 pointer-coarse:w-10"
+                      >
+                        <ChevronUp className="h-4 w-4" />
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        onClick={() => moveSection(gi, gi + 1)}
+                        disabled={!groups[gi + 1]?.ids.length || busy("photoOrder")}
+                        aria-label="เลื่อนหัวข้อลง"
+                        title="เลื่อนหัวข้อลง"
+                        className="h-8 w-8 pointer-coarse:h-10 pointer-coarse:w-10"
+                      >
+                        <ChevronDown className="h-4 w-4" />
+                      </Button>
+                    </div>
+                  ) : null}
+                  {/* Not filled: there is one of these under every heading,
+                      and the page's filled buttons are รับงาน and ปิดงาน. */}
                   <Button
                     size="sm"
+                    variant="secondary"
                     disabled={uploading}
                     onClick={() => {
                       pendingSection.current = g.name;
                       fileRef.current?.click();
                     }}
+                    className="text-primary"
                   >
                     {uploadingTo === g.name ? (
                       <Loader2 className="h-4 w-4 animate-spin" />
@@ -926,27 +1120,34 @@ export function WorkOrderDetail({
                     {uploadingTo === g.name ? uploadNote || "กำลังอัปโหลด…" : "เพิ่มรูป"}
                   </Button>
                   {g.ids.length === 0 && draftSections.includes(g.name) ? (
-                    <button
-                      type="button"
+                    <Button
+                      variant="ghost"
+                      size="icon"
                       onClick={() =>
                         setDraftSections((d) => d.filter((n) => n !== g.name))
                       }
                       aria-label="ลบหัวข้อ"
-                      className="rounded-md p-1.5 text-muted-foreground hover:text-destructive"
+                      title="ลบหัวข้อ"
+                      // The height of the sm button beside it, on both pointers.
+                      className="h-8 w-8 hover:text-destructive pointer-coarse:h-10 pointer-coarse:w-10"
                     >
                       <Trash2 className="h-4 w-4" />
-                    </button>
+                    </Button>
                   ) : null}
                 </div>
 
                 {g.ids.length === 0 ? (
-                  <p className="rounded-md border border-dashed border-border py-4 text-center text-sm text-muted-foreground">
+                  <p className="rounded-md border border-dashed border-border px-3 py-4 text-center text-sm text-muted-foreground">
                     {photos.length === 0
                       ? "ยังไม่มีรูป — กด “เพิ่มรูป” เพื่ออัปโหลดภาพหน้างาน"
                       : "ลากรูปมาวางที่นี่ หรือกด “เพิ่มรูป” · บนมือถือใช้ปุ่ม ▶ ที่รูปสุดท้ายของหัวข้อก่อนหน้า"}
                   </p>
                 ) : (
-                  <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+                  // Small tiles, as many to a row as fit: three on a phone,
+                  // six or seven on a desktop, so the next heading is on
+                  // screen to drag into. Not below 5.75rem — the ◀ ▶ pair
+                  // along the bottom needs that much to fit side by side.
+                  <div className="grid grid-cols-[repeat(auto-fill,minmax(5.75rem,1fr))] gap-2">
                     {g.ids.map((id, idx) => {
                       const ph = byId.get(id);
                       if (!ph) return null;
@@ -958,66 +1159,111 @@ export function WorkOrderDetail({
                       return (
                         <div
                           key={ph.id}
+                          data-photo-id={ph.id}
                           draggable
-                          onDragStart={() => (dragId.current = ph.id)}
-                          onDragOver={(e) => e.preventDefault()}
-                          onDrop={(e) => {
-                            // Or the heading behind it would take the drop too.
-                            e.stopPropagation();
-                            dropOn(ph.id);
+                          onDragStart={(e) => {
+                            dragId.current = ph.id;
+                            e.dataTransfer.effectAllowed = "move";
+                            // Firefox starts no drag without some data set.
+                            e.dataTransfer.setData("text/plain", ph.id);
+                            // The picture follows the pointer, not the
+                            // picture with its caption box hanging under it.
+                            const square = e.currentTarget.firstElementChild;
+                            if (square instanceof HTMLElement) {
+                              e.dataTransfer.setDragImage(
+                                square,
+                                square.offsetWidth / 2,
+                                square.offsetHeight / 2
+                              );
+                            }
+                            setDraggingId(ph.id);
                           }}
-                          onDragEnd={() => (dragId.current = null)}
+                          onDragEnd={endDrag}
+                          className={cn(
+                            "min-w-0 transition-opacity",
+                            draggingId === ph.id && "opacity-40"
+                          )}
                         >
-                          <div className="group relative aspect-square cursor-move overflow-hidden rounded-md border border-border bg-muted">
-                            <button
-                              type="button"
+                          <div
+                            className={cn(
+                              "group relative aspect-square cursor-move overflow-hidden rounded-md border border-border bg-muted",
+                              // Where the dragged photo would land: here,
+                              // and this one moves along one place.
+                              dropAt?.tile === ph.id &&
+                                draggingId !== ph.id &&
+                                "ring-2 ring-primary ring-offset-2 ring-offset-card"
+                            )}
+                          >
+                            {/* Not a <button>: Firefox will not start a drag
+                                from inside one, and the whole tile is the
+                                handle. */}
+                            <div
+                              role="button"
+                              tabIndex={0}
                               onClick={() => setViewerId(ph.id)}
-                              className="absolute inset-0"
+                              onKeyDown={(e) => {
+                                if (e.key === "Enter" || e.key === " ") {
+                                  e.preventDefault();
+                                  setViewerId(ph.id);
+                                }
+                              }}
+                              className="absolute inset-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
                               aria-label="เปิดดูรูป"
                             >
                               <Image
                                 src={ph.url}
                                 alt={ph.caption || "รูปหน้างาน"}
                                 fill
-                                sizes="(max-width: 640px) 33vw, 200px"
+                                draggable={false}
+                                sizes="(max-width: 640px) 34vw, 128px"
                                 className="object-cover"
                               />
-                            </button>
-                            <button
-                              onClick={() => removePhoto(ph)}
-                              disabled={busy(`photo-${ph.id}`)}
+                            </div>
+                            {/* row-actions: shown on hover under a mouse and
+                                always on a touch screen, a tablet included,
+                                where there is no hover to show them. */}
+                            <div
                               className={cn(
-                                "absolute right-1 top-1 rounded-md bg-black/50 p-1 text-white transition-opacity md:opacity-0 md:group-hover:opacity-100",
+                                "row-actions absolute right-1 top-1",
                                 busy(`photo-${ph.id}`) && "md:opacity-100"
                               )}
-                              aria-label="ลบรูป"
                             >
-                              {busy(`photo-${ph.id}`) ? (
-                                <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                              ) : (
-                                <Trash2 className="h-3.5 w-3.5" />
-                              )}
-                            </button>
+                              <button
+                                type="button"
+                                onClick={() => removePhoto(ph)}
+                                disabled={busy(`photo-${ph.id}`)}
+                                className={TILE_BUTTON}
+                                aria-label="ลบรูป"
+                              >
+                                {busy(`photo-${ph.id}`) ? (
+                                  <Loader2 className="h-4 w-4 animate-spin" />
+                                ) : (
+                                  <Trash2 className="h-4 w-4" />
+                                )}
+                              </button>
+                            </div>
                             {/* Dragging is a mouse; these are for the phone the
-                                photographs were taken on. */}
-                            <div className="absolute inset-x-1 bottom-1 flex justify-between opacity-0 transition-opacity group-hover:opacity-100 max-md:opacity-100">
+                                photographs were taken on. The strip itself lets
+                                a tap through, so the gap between the two arrows
+                                still opens the photo. */}
+                            <div className="row-actions pointer-events-none absolute inset-x-1 bottom-1 flex justify-between">
                               <button
                                 type="button"
                                 onClick={() => nudge(ph.id, -1)}
                                 disabled={atStart || busy("photoOrder")}
                                 aria-label="ย้ายไปก่อนหน้า"
-                                className="rounded-md bg-black/50 p-1 text-white disabled:opacity-30"
+                                className={cn(TILE_BUTTON, "pointer-events-auto disabled:opacity-30")}
                               >
-                                <ChevronLeft className="h-3.5 w-3.5" />
+                                <ChevronLeft className="h-4 w-4" />
                               </button>
                               <button
                                 type="button"
                                 onClick={() => nudge(ph.id, 1)}
                                 disabled={atEnd || busy("photoOrder")}
                                 aria-label="ย้ายไปถัดไป"
-                                className="rounded-md bg-black/50 p-1 text-white disabled:opacity-30"
+                                className={cn(TILE_BUTTON, "pointer-events-auto disabled:opacity-30")}
                               >
-                                <ChevronRight className="h-3.5 w-3.5" />
+                                <ChevronRight className="h-4 w-4" />
                               </button>
                             </div>
                           </div>
@@ -1039,7 +1285,7 @@ export function WorkOrderDetail({
         {/* Customer sign-off. Captured on site from งานของฉัน, and here too —
             a technician finishing a job is as likely to be on this page. */}
         <Card>
-          <CardHeader className="flex-row items-center justify-between">
+          <CardHeader className="flex-row items-center justify-between gap-3">
             <CardTitle>ลายเซ็นลูกค้า</CardTitle>
             <Button variant="secondary" size="sm" onClick={() => setSigning(true)}>
               <PenLine className="h-4 w-4" /> {signatureUrl ? "เซ็นใหม่" : "ขอลายเซ็น"}
@@ -1054,12 +1300,12 @@ export function WorkOrderDetail({
                   width={320}
                   height={120}
                   unoptimized
-                  className="h-24 w-auto rounded-md border border-border bg-white object-contain"
+                  className="h-24 w-auto max-w-full rounded-md border border-border bg-white object-contain"
                 />
-                <div className="text-sm">
-                  <div className="font-medium">{workOrder.signed_by || "—"}</div>
+                <div className="min-w-0 text-sm">
+                  <div className="break-words font-medium">{workOrder.signed_by || "—"}</div>
                   {workOrder.signed_at ? (
-                    <div className="text-muted-foreground">
+                    <div className="whitespace-nowrap text-muted-foreground">
                       {fmtDateTime(workOrder.signed_at)}
                     </div>
                   ) : null}
@@ -1085,10 +1331,13 @@ export function WorkOrderDetail({
             workOrder.signature_path ? changeStatus("completed") : setSigning(true)
           }
           className={cn(
-            "mt-6 flex w-full items-center justify-center gap-2 rounded-lg py-4 text-base font-semibold text-white shadow-sm disabled:opacity-50",
+            "mt-4 flex w-full items-center justify-center gap-2 rounded-lg py-4 text-base font-semibold text-white shadow-sm transition-colors disabled:opacity-50 sm:mt-6",
+            FOCUS_RING,
+            // A step deeper than emerald-600: white on that is 3.8:1, short
+            // of what a label needs to be read outdoors.
             workOrder.signature_path
-              ? "bg-emerald-600 active:bg-emerald-700 hover:bg-emerald-700"
-              : "bg-slate-500 active:bg-slate-600 hover:bg-slate-600"
+              ? "bg-emerald-700 hover:bg-emerald-800 active:bg-emerald-900"
+              : "bg-slate-500 hover:bg-slate-600 active:bg-slate-700"
           )}
         >
           {busy("status") ? (
@@ -1158,24 +1407,21 @@ function PhotoFileButton({
   workOrderId: string;
   groups: { name: string; ids: string[] }[];
 }) {
-  const [open, setOpen] = useState(false);
+  // Where the list of headings hangs, measured as it opens (null = closed).
+  // The button wraps to a different place on every screen width, so a list
+  // pinned to one of its edges ran off the side of a phone; it is slid back
+  // inside the page instead.
+  const [place, setPlace] = useState<{ left: number; width: number } | null>(null);
+  const anchor = useRef<HTMLDivElement>(null);
   if (groups.length === 0) return null;
 
   const href = (name: string) =>
     `/work-orders/${workOrderId}/photos?section=${encodeURIComponent(name)}&print=1`;
   const label = (name: string) => name || "รูปหน้างาน (ไม่มีหัวข้อ)";
 
-  const face = (
-    <>
-      <Images className="h-4 w-4" /> บันทึกไฟล์รูปหน้างาน
-    </>
-  );
-  const shell =
-    "inline-flex h-9 shrink-0 items-center gap-2 whitespace-nowrap rounded-md border border-input bg-card px-4 text-sm font-medium shadow-sm hover:bg-muted";
-
   if (groups.length === 1) {
     return (
-      <Link href={href(groups[0].name)} className={shell}>
+      <Link href={href(groups[0].name)} className={LINK_BUTTON}>
         <LinkPending>
           <Images className="h-4 w-4" />
         </LinkPending>
@@ -1184,21 +1430,43 @@ function PhotoFileButton({
     );
   }
 
+  const close = () => setPlace(null);
+  function toggle() {
+    if (place || !anchor.current) return close();
+    setPlace(clampPopover(anchor.current, (room) => Math.min(288, room), "right"));
+  }
+
   return (
-    <div className="relative">
-      <button type="button" onClick={() => setOpen((v) => !v)} className={shell}>
-        {face}
+    <div
+      ref={anchor}
+      className="relative"
+      onKeyDown={(e) => {
+        if (e.key === "Escape") close();
+      }}
+    >
+      <button
+        type="button"
+        onClick={toggle}
+        aria-haspopup="true"
+        aria-expanded={place !== null}
+        className={LINK_BUTTON}
+      >
+        <Images className="h-4 w-4" /> บันทึกไฟล์รูปหน้างาน
       </button>
-      {open ? (
+      {place ? (
         <>
           {/* Anywhere else closes it. */}
           <button
             type="button"
             aria-label="ปิดเมนู"
-            onClick={() => setOpen(false)}
+            tabIndex={-1}
+            onClick={close}
             className="fixed inset-0 z-30 cursor-default"
           />
-          <div className="absolute right-0 z-40 mt-1 w-72 max-w-[calc(100vw-3rem)] rounded-md border border-border bg-card p-1 shadow-lg">
+          <div
+            style={{ left: place.left, width: place.width }}
+            className="absolute z-40 mt-1 rounded-md border border-border bg-card p-1 shadow-lg"
+          >
             <div className="px-2 py-1.5 text-xs text-muted-foreground">
               เลือกหัวข้อ — ได้ 1 ไฟล์ต่อ 1 หัวข้อ
             </div>
@@ -1206,11 +1474,11 @@ function PhotoFileButton({
               <Link
                 key={g.name || "--untitled"}
                 href={href(g.name)}
-                onClick={() => setOpen(false)}
-                className="flex items-center justify-between gap-3 rounded-md px-2 py-2 text-sm hover:bg-muted"
+                onClick={close}
+                className="flex min-h-(--control-h) items-center justify-between gap-3 rounded-md px-2 py-2 text-sm hover:bg-muted active:bg-border/70 focus-visible:bg-muted focus-visible:outline-none"
               >
                 <span className="min-w-0 truncate">{label(g.name)}</span>
-                <span className="shrink-0 text-xs text-muted-foreground">
+                <span className="shrink-0 whitespace-nowrap text-xs text-muted-foreground">
                   {g.ids.length} รูป
                 </span>
               </Link>
@@ -1258,7 +1526,13 @@ function SectionHeading({
         }}
         list={listId}
         placeholder="หัวข้อรูป เช่น Picture before Work"
-        className="min-w-0 flex-1 rounded-md border border-border bg-background px-2 py-1 text-sm font-medium"
+        aria-label="หัวข้อรูป"
+        // The height of the sm button beside it. On touch that is also what
+        // the 16px text a field gets there needs.
+        className={cn(
+          "h-8 min-w-0 flex-1 rounded-md border border-input bg-background px-2 text-sm font-medium placeholder:font-normal placeholder:text-muted-foreground pointer-coarse:h-10",
+          FIELD_FOCUS
+        )}
       />
       <datalist id={listId}>
         {SECTION_IDEAS.map((n) => (
@@ -1316,7 +1590,13 @@ function PhotoCaption({
       }}
       disabled={saving}
       placeholder="คำบรรยาย…"
-      className="mt-1 w-full rounded-md border border-border bg-background px-2 py-1 text-xs disabled:opacity-50"
+      aria-label="คำบรรยายรูป"
+      // Taller on touch: a field's text is 16px there, and the box is tapped
+      // with a thumb between two photos.
+      className={cn(
+        "mt-1 h-7 w-full min-w-0 rounded-md border border-input bg-background px-2 text-xs placeholder:text-muted-foreground disabled:opacity-50 pointer-coarse:h-10",
+        FIELD_FOCUS
+      )}
     />
   );
 }
@@ -1328,7 +1608,7 @@ function Info({
 }: {
   icon: React.ComponentType<{ className?: string }>;
   label: string;
-  /** A node, not a string: some rows carry a second, quieter half. */
+  /** A node, not a string: the contact row carries a button under the name. */
   value: React.ReactNode;
 }) {
   return (
@@ -1423,13 +1703,31 @@ function PartsCard({
     });
   }
 
+  // The add form is three rows, open or not. An empty card on a phone keeps it
+  // folded behind "เพิ่มรายการ": three empty cards of open form stood between
+  // the diagnosis and the notes, photos and signature a technician is reaching
+  // for. Once the card has a line, or from sm up, it is simply there. Decided
+  // in CSS, so the server and the phone draw the same thing.
+  const [adding, setAdding] = useState(false);
+  const formOpen = adding || parts.length > 0;
+
   return (
     <Card>
-      <CardHeader>
+      <CardHeader className="flex-row items-center justify-between gap-3">
         <CardTitle>
           {title}{" "}
           <span className="text-sm font-normal text-muted-foreground">({parts.length})</span>
         </CardTitle>
+        {formOpen ? null : (
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={() => setAdding(true)}
+            className="sm:hidden"
+          >
+            <Plus className="h-4 w-4" /> เพิ่มรายการ
+          </Button>
+        )}
       </CardHeader>
       <CardContent>
         <div className="space-y-1">
@@ -1440,7 +1738,10 @@ function PartsCard({
                 key={part.id}
                 className="group flex items-center gap-2 rounded-md px-1 py-1.5 hover:bg-muted/40"
               >
-                <span className="flex-1 text-sm">
+                {/* min-w-0 + break-words: a part number has no spaces to wrap
+                    at, and one of them pushed the price and the delete
+                    button off the side of the card. */}
+                <span className="min-w-0 flex-1 break-words text-sm">
                   {part.name}{" "}
                   <span className="text-muted-foreground">
                     ×{Number(part.qty)}
@@ -1458,21 +1759,29 @@ function PartsCard({
                     {formatCurrency(Number(part.qty) * Number(part.unit_price))}
                   </span>
                 ) : null}
-                <button
-                  onClick={() => remove(part)}
-                  disabled={busy(`part-${part.id}`)}
+                <div
                   className={cn(
-                    "transition-opacity md:opacity-0 md:group-hover:opacity-100",
+                    "row-actions -my-1 -mr-1 shrink-0",
                     busy(`part-${part.id}`) && "md:opacity-100"
                   )}
-                  aria-label="ลบ"
                 >
-                  {busy(`part-${part.id}`) ? (
-                    <Loader2 className="h-3.5 w-3.5 animate-spin text-muted-foreground" />
-                  ) : (
-                    <Trash2 className="h-3.5 w-3.5 text-destructive" />
-                  )}
-                </button>
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    onClick={() => remove(part)}
+                    disabled={busy(`part-${part.id}`)}
+                    aria-label={`ลบ ${part.name}`}
+                    title="ลบ"
+                    // 32px in a mouse's compact row; the full 44px on touch.
+                    className="h-8 w-8 pointer-coarse:h-11 pointer-coarse:w-11"
+                  >
+                    {busy(`part-${part.id}`) ? (
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                    ) : (
+                      <Trash2 className="h-4 w-4 text-destructive" />
+                    )}
+                  </Button>
+                </div>
               </div>
             );
           })}
@@ -1482,10 +1791,10 @@ function PartsCard({
         </div>
 
         {parts.length > 0 ? (
-          <div className="mt-2 flex items-center justify-between border-t border-border pt-2">
+          <div className="mt-2 flex items-center justify-between gap-3 border-t border-border pt-2">
             <span className="text-sm font-medium">รวม</span>
-            <div className="text-right">
-              <div className="text-base font-bold">{formatCurrency(total)}</div>
+            <div className="min-w-0 text-right">
+              <div className="whitespace-nowrap text-base font-bold">{formatCurrency(total)}</div>
               {priceless > 0 ? (
                 <div className="text-xs text-muted-foreground">
                   ยังไม่ได้ระบุราคา {priceless} รายการ
@@ -1495,20 +1804,25 @@ function PartsCard({
           </div>
         ) : null}
 
-        <form onSubmit={add} className="mt-3 space-y-2">
+        <form
+          onSubmit={add}
+          className={cn("mt-3 space-y-2", formOpen ? null : "hidden sm:block")}
+        >
           <div className="flex gap-2">
             <Input
               value={draft.name}
               onChange={(e) => setDraft({ ...draft, name: e.target.value })}
+              aria-label="ชื่อรายการ"
               placeholder={namePlaceholder}
             />
             <Input
               type="number"
+              inputMode="numeric"
               min="1"
               step="1"
               value={draft.qty}
               onChange={(e) => setDraft({ ...draft, qty: e.target.value })}
-              className="w-20"
+              className="w-20 shrink-0"
               aria-label="จำนวน"
               placeholder={qtyPlaceholder}
             />
@@ -1517,12 +1831,13 @@ function PartsCard({
             <Input
               value={draft.unit}
               onChange={(e) => setDraft({ ...draft, unit: e.target.value })}
-              className="w-28"
+              className="w-28 shrink-0"
               aria-label="หน่วย"
               placeholder={unitPlaceholder}
             />
             <Input
               type="number"
+              inputMode="decimal"
               min="0"
               step="0.01"
               value={draft.unit_price}
@@ -1544,7 +1859,14 @@ function PartsCard({
                 </option>
               ))}
             </Select>
-            <Button type="submit" disabled={busy("add")}>
+            {/* Not filled: there are three of these cards, and the page's
+                filled buttons are รับงาน and ปิดงาน. */}
+            <Button
+              type="submit"
+              variant="secondary"
+              disabled={busy("add")}
+              className="shrink-0 text-primary"
+            >
               {busy("add") ? (
                 <Loader2 className="h-4 w-4 animate-spin" />
               ) : (

@@ -34,3 +34,26 @@ export function LinkPending({
     </span>
   );
 }
+
+/**
+ * The same answer for a <Link> that is only words — a tab, a segment of a
+ * switch — where there is no icon to swap and a spinner would shove the label
+ * sideways: the label pulses while its page is on the way. Nothing changes
+ * size, so nothing around it moves.
+ *
+ * Must be rendered inside the <Link>, like LinkPending.
+ */
+export function LinkPendingLabel({
+  children,
+  className,
+}: {
+  children: React.ReactNode;
+  className?: string;
+}) {
+  const { pending } = useLinkStatus();
+  return (
+    <span className={cn(pending && "animate-pulse", className)} aria-busy={pending || undefined}>
+      {children}
+    </span>
+  );
+}

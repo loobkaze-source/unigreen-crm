@@ -16,7 +16,10 @@ export default function manifest(): MetadataRoute.Manifest {
     scope: "/",
     display: "standalone",
     background_color: "#ffffff",
-    theme_color: "#2563eb",
+    // The colour of the app's own top bar, so the status bar above it reads as
+    // one surface. Once the app is running, the theme-color meta in the root
+    // layout takes over and follows the light/dark toggle.
+    theme_color: "#ffffff",
     lang: "th",
     icons: [
       { src: "/pwa-192.png", sizes: "192x192", type: "image/png", purpose: "any" },

@@ -24,6 +24,7 @@ import type { WorkOrderPriority, WorkOrderStatus, WorkOrderType } from "@/lib/da
 import { PageHeader } from "@/components/app/page-header";
 import { PushToggle } from "@/components/app/push-toggle";
 import { Badge } from "@/components/ui/badge";
+import { Chip, ChipRow } from "@/components/ui/chip";
 import { EmptyState } from "@/components/ui/empty-state";
 import { LinkPending } from "@/components/ui/link-pending";
 import { cn } from "@/lib/utils";
@@ -295,117 +296,118 @@ export function MyJobsView({
             : `ค้างอยู่ ${openCount} งาน`
         }
       >
-        {/* The week or month's work, to download or print for เบี้ยเลี้ยง. */}
+        {/* The week or month's work, to download or print for เบี้ยเลี้ยง.
+            The label is one word on a phone, so the button always fits on
+            the title's row instead of taking a row of its own above the jobs. */}
         <Link
           href="/my-jobs/report"
-          className="inline-flex h-9 items-center gap-2 rounded-md border border-border bg-card px-3 text-sm font-medium shadow-sm hover:bg-muted"
+          aria-label="รายงานการทำงาน"
+          className="inline-flex h-(--control-h) items-center gap-2 whitespace-nowrap rounded-md border border-border bg-card px-3 text-sm font-medium shadow-sm transition-colors hover:bg-muted active:bg-muted/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-background"
         >
-          <FileBarChart className="h-4 w-4 text-primary" />
-          รายงานการทำงาน
+          <LinkPending>
+            <FileBarChart className="h-4 w-4 text-primary" />
+          </LinkPending>
+          <span className="sm:hidden">รายงาน</span>
+          <span className="hidden sm:inline">รายงานการทำงาน</span>
         </Link>
       </PageHeader>
 
       {/* Until this phone takes notifications; gone once it does. */}
       <PushToggle compact />
 
-      {/* สังกัดงาน — same thumb-sized chips as the buckets below. */}
-      <div className="mb-3 flex flex-wrap items-center gap-2">
-        <span className="text-xs font-medium text-muted-foreground">สังกัดงาน</span>
-        {[
-          { key: "all", label: "ทั้งหมด", n: jobs.length },
-          ...SERVICE_BOARDS.map((b) => ({
-            key: b.value as string,
-            label: b.label as string,
-            n: boardCounts.get(b.value) ?? 0,
-          })),
-          ...(boardCounts.get(NO_BOARD)
-            ? [{ key: NO_BOARD, label: "ไม่ระบุ", n: boardCounts.get(NO_BOARD)! }]
-            : []),
-        ].map((b) => {
-          const on = board === b.key;
-          return (
-            <button
-              key={b.key}
-              type="button"
-              onClick={() => setBoardFilter(b.key)}
-              aria-pressed={on}
-              className={cn(
-                "rounded-full border px-3.5 py-1.5 text-sm font-medium transition-colors",
-                on
-                  ? "border-primary bg-primary text-white"
-                  : "border-border bg-card text-muted-foreground"
-              )}
-            >
-              {b.label}
-              <span className={cn("ml-1.5", on ? "text-white/80" : "text-muted-foreground")}>
-                {b.n}
-              </span>
-            </button>
-          );
-        })}
-      </div>
+      {/* The filters and the list size themselves by the room this column
+          has, not by the screen: beside the sidebar a laptop has less of it
+          than a tablet does. Only they sit in here — a container holds
+          whatever is fixed inside it, and the decline dialog and the
+          signature pad below have to cover the whole screen. */}
+      <div className="@container">
+        {/* One line each under a thumb (they swipe sideways), so the first
+            job starts as high up the screen as it can. */}
+        <div className="mb-4 flex flex-col gap-2 @4xl:flex-row @4xl:flex-wrap @4xl:items-center @4xl:gap-x-6">
+          <ChipRow label="สังกัดงาน">
+            {[
+              { key: "all", label: "ทั้งหมด", n: jobs.length },
+              ...SERVICE_BOARDS.map((b) => ({
+                key: b.value as string,
+                label: b.label as string,
+                n: boardCounts.get(b.value) ?? 0,
+              })),
+              ...(boardCounts.get(NO_BOARD)
+                ? [{ key: NO_BOARD, label: "ไม่ระบุ", n: boardCounts.get(NO_BOARD)! }]
+                : []),
+            ].map((b) => (
+              <Chip
+                key={b.key}
+                active={board === b.key}
+                count={b.n}
+                onClick={() => setBoardFilter(b.key)}
+              >
+                {b.label}
+              </Chip>
+            ))}
+          </ChipRow>
 
-      {/* Filter chips — big enough to hit with a thumb. */}
-      <div className="mb-4 flex flex-wrap gap-2">
-        {CATS.map((c) => {
-          const on = shown.includes(c.key);
-          return (
-            <button
-              key={c.key}
-              type="button"
-              onClick={() => toggleCat(c.key)}
-              aria-pressed={on}
-              className={cn(
-                "rounded-full border px-3.5 py-1.5 text-sm font-medium transition-colors",
-                on
-                  ? "border-primary bg-primary text-white"
-                  : "border-border bg-card text-muted-foreground"
-              )}
-            >
-              {c.label}
-              <span className={cn("ml-1.5", on ? "text-white/80" : "text-muted-foreground")}>
-                {counts[c.key]}
-              </span>
-            </button>
-          );
-        })}
-      </div>
-
-      {groups.length === 0 ? (
-        <EmptyState
-          icon={ClipboardList}
-          title={jobs.length === 0 ? "ยังไม่มีงานที่มอบหมาย" : "ไม่มีงานในตัวกรองนี้"}
-          description={
-            jobs.length === 0
-              ? "เมื่อมีการมอบหมายใบสั่งงานให้คุณ งานจะขึ้นที่นี่"
-              : "แตะปุ่มด้านบนเพื่อเปิดหมวดที่ถูกกรองออกกลับมา"
-          }
-        />
-      ) : (
-        <div className="space-y-6">
-          {groups.map((g) => (
-            <section key={g.key}>
-              <h2 className={cn("mb-2 text-sm font-semibold", g.tone)}>
-                {g.label}
-                <span className="ml-1.5 font-normal text-muted-foreground">({g.items.length})</span>
-              </h2>
-              <div className="space-y-2">
-                {g.items.map((job) => (
-                  <JobCard
-                    key={job.id}
-                    job={job}
-                    busy={pending && busyId === job.id}
-                    onStatus={(s) => setStatus(job, s)}
-                    onAccept={() => accept(job)}
-                    onDecline={() => setDeclining(job)}
-                    onSign={() => setSigning(job)}
-                  />
-                ))}
-              </div>
-            </section>
-          ))}
+          {/* The buckets: each is a switch of its own, all on to begin with.
+              A little tighter sideways under a thumb, so all three — and how
+              many new jobs there are — are in sight on a 360px phone without
+              swiping. */}
+          <ChipRow aria-label="สถานะงาน">
+            {CATS.map((c) => (
+              <Chip
+                key={c.key}
+                active={shown.includes(c.key)}
+                count={counts[c.key]}
+                onClick={() => toggleCat(c.key)}
+                className="pointer-coarse:px-3"
+              >
+                {c.label}
+              </Chip>
+            ))}
+          </ChipRow>
         </div>
-      )}
+
+        {groups.length === 0 ? (
+          <EmptyState
+            icon={ClipboardList}
+            title={jobs.length === 0 ? "ยังไม่มีงานที่มอบหมาย" : "ไม่มีงานในตัวกรองนี้"}
+            description={
+              jobs.length === 0
+                ? "เมื่อมีการมอบหมายใบสั่งงานให้คุณ งานจะขึ้นที่นี่"
+                : "แตะปุ่มด้านบนเพื่อเปิดหมวดที่ถูกกรองออกกลับมา"
+            }
+          />
+        ) : (
+          <div className="space-y-6">
+            {groups.map((g) => (
+              <section key={g.key}>
+                <h2 className={cn("mb-2 text-sm font-semibold", g.tone)}>
+                  {g.label}
+                  <span className="ml-1.5 font-normal text-muted-foreground">
+                    ({g.items.length})
+                  </span>
+                </h2>
+                {/* The card is drawn for a phone's width, so a wider column
+                    gets more of them side by side rather than wider ones.
+                    Cards in a row share its height (see JobCard), so the
+                    bottom of each one, where its buttons are, is level. */}
+                <div className="grid grid-cols-1 gap-2 @2xl:grid-cols-2 @2xl:gap-3 @6xl:grid-cols-3">
+                  {g.items.map((job) => (
+                    <JobCard
+                      key={job.id}
+                      job={job}
+                      busy={pending && busyId === job.id}
+                      onStatus={(s) => setStatus(job, s)}
+                      onAccept={() => accept(job)}
+                      onDecline={() => setDeclining(job)}
+                      onSign={() => setSigning(job)}
+                    />
+                  ))}
+                </div>
+              </section>
+            ))}
+          </div>
+        )}
+      </div>
 
       <DeclineDialog
         job={declining ? { id: declining.id, label: `${woCode(declining)} · ${declining.title}` } : null}
@@ -430,6 +432,20 @@ export function MyJobsView({
     </div>
   );
 }
+
+/** Focus ring for controls inside the job card: inset, because the card clips. */
+const RING =
+  "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring";
+
+/**
+ * One cell of the card's action strip (นำทาง / โทร / เริ่มงาน). A thumb's
+ * height; the cells share the row evenly but none goes narrower than its own
+ * label, so "กำลังบันทึก…" stays on one line on the narrowest phone.
+ */
+const ACTION_CELL = cn(
+  "flex min-h-11 flex-1 items-center justify-center gap-1.5 whitespace-nowrap px-2 py-3 text-sm font-medium text-primary transition-colors hover:bg-muted active:bg-border/70 disabled:opacity-50",
+  RING
+);
 
 function JobCard({
   job,
@@ -460,21 +476,45 @@ function JobCard({
    */
   const signed = !!job.signatureUrl;
 
+  const urgent = job.priority === "urgent";
+
   return (
-    <div className="rounded-lg border border-border bg-card shadow-sm">
-      <Link href={`/work-orders/${job.id}`} className="block p-4 active:bg-muted/40">
+    // overflow-hidden keeps the full-bleed buttons inside the rounded corners
+    // (which is also why the focus ring of anything that reaches the card's
+    // edge is drawn inset);
+    // an urgent job carries a red edge so it stands out in a long list.
+    // A column, with the link taking the slack: beside a taller card in the
+    // same row, the buttons stay at the bottom and the gap above them still
+    // opens the job.
+    <div
+      className={cn(
+        "flex min-w-0 flex-col overflow-hidden rounded-lg border border-border bg-card shadow-sm",
+        urgent && !done && "border-l-4 border-l-red-500"
+      )}
+    >
+      <Link
+        href={`/work-orders/${job.id}`}
+        className={cn("block grow p-4 transition-colors hover:bg-muted/50 active:bg-muted", RING)}
+      >
         <div className="flex items-start gap-2">
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-1.5">
-              <span className="font-mono text-xs text-muted-foreground">{woCode(job)}</span>
-              <Badge tone={st.tone}>{st.label}</Badge>
-              {job.priority === "urgent" || job.priority === "high" ? (
+              <span className="whitespace-nowrap font-mono text-xs text-muted-foreground">
+                {woCode(job)}
+              </span>
+              {/* "ใหม่" and "รอรับงาน" say the same thing — one badge, so the
+                  row stays on one line. */}
+              {needsAccept ? (
+                <Badge tone="warning">รอรับงาน</Badge>
+              ) : (
+                <Badge tone={st.tone}>{st.label}</Badge>
+              )}
+              {!done && (job.priority === "urgent" || job.priority === "high") ? (
                 <Badge tone={pr.tone}>{pr.label}</Badge>
               ) : null}
-              {needsAccept ? <Badge tone="warning">รอรับงาน</Badge> : null}
             </div>
-            <div className="mt-1 font-medium leading-snug">{job.title}</div>
-            <div className="mt-0.5 text-xs text-muted-foreground">
+            <div className="mt-1 break-words font-medium leading-snug">{job.title}</div>
+            <div className="mt-0.5 break-words text-xs text-muted-foreground">
               {typeLabel(job.type)}
               {job.job_class ? ` · ${jobClassLabel(job.job_class)}` : ""}
             </div>
@@ -486,34 +526,43 @@ function JobCard({
         </div>
 
         <div className="mt-3 space-y-1.5 text-sm">
+          {/* When to be there is the first thing looked for, so it reads as
+              strongly as the title rather than as one more grey line. */}
           {job.scheduled_start ? (
             <div className="flex items-center gap-2 text-muted-foreground">
               <CalendarClock className="h-4 w-4 shrink-0" />
-              <span>{fmtDateTime(job.scheduled_start)}</span>
+              <span className="whitespace-nowrap font-medium text-foreground">
+                {fmtDateTime(job.scheduled_start)}
+              </span>
             </div>
           ) : null}
           {/* Shown as plain text, not a tel: link — the whole card is already a
               link to the job, and nesting anchors is invalid. Dialling happens
-              from the full-width button below, which is easier to hit anyway. */}
+              from the full-width button below, which is easier to hit anyway.
+              The number is a piece of its own: a long name gives way first,
+              and only a number too long for the card (two numbers typed
+              into the one field) is itself cut, with an ellipsis. */}
           {job.contactName || job.contactPhone ? (
             <div className="flex items-center gap-2 text-muted-foreground">
               <User className="h-4 w-4 shrink-0" />
-              <span className="min-w-0 truncate">
-                {job.contactName ?? "ผู้ติดต่อ"}
-                {job.contactPhone ? (
-                  <span className="font-medium text-foreground"> · {job.contactPhone}</span>
-                ) : null}
-              </span>
+              <span className="min-w-0 truncate">{job.contactName ?? "ผู้ติดต่อ"}</span>
+              {job.contactPhone ? (
+                <span className="-ml-1 max-w-[70%] shrink-0 truncate font-medium text-foreground">
+                  · {job.contactPhone}
+                </span>
+              ) : null}
             </div>
           ) : null}
           {job.siteName || job.address ? (
             <div className="flex items-start gap-2 text-muted-foreground">
               <MapPin className="mt-0.5 h-4 w-4 shrink-0" />
-              <span className="min-w-0">
+              <span className="min-w-0 break-words">
                 {job.company ? <span className="text-foreground">{job.company}</span> : null}
                 {job.company && job.siteName ? " · " : ""}
                 {job.siteName}
-                {job.address ? <span className="block text-xs">{job.address}</span> : null}
+                {/* Read on site, in daylight: body size, held to two lines so
+                    a long address does not push the buttons off the screen. */}
+                {job.address ? <span className="line-clamp-2">{job.address}</span> : null}
               </span>
             </div>
           ) : null}
@@ -527,10 +576,15 @@ function JobCard({
           <div className="flex items-center justify-between gap-2">
             <span className="text-xs font-medium text-muted-foreground">ลายเซ็นลูกค้า</span>
             {job.signatureUrl ? (
+              // A full-height target around two small words: the negative
+              // margins take the extra height back, so the row stays a line.
               <button
                 type="button"
                 onClick={onSign}
-                className="text-xs font-medium text-primary active:opacity-70"
+                className={cn(
+                  "-my-3.5 -mr-2 inline-flex min-h-(--control-h) shrink-0 items-center whitespace-nowrap rounded-md px-2 text-xs font-medium text-primary hover:bg-muted active:bg-border/70",
+                  RING
+                )}
               >
                 เซ็นใหม่
               </button>
@@ -544,18 +598,23 @@ function JobCard({
                 width={240}
                 height={80}
                 unoptimized
-                className="h-14 w-auto rounded border border-border bg-white object-contain"
+                className="h-14 w-auto max-w-[50%] shrink-0 rounded border border-border bg-white object-contain"
               />
               <div className="min-w-0 text-xs text-muted-foreground">
                 <div className="truncate text-sm text-foreground">{job.signedBy || "—"}</div>
-                {job.signedAt ? <div>{fmtDateTime(job.signedAt)}</div> : null}
+                {job.signedAt ? (
+                  <div className="whitespace-nowrap">{fmtDateTime(job.signedAt)}</div>
+                ) : null}
               </div>
             </div>
           ) : (
             <button
               type="button"
               onClick={onSign}
-              className="mt-2 flex w-full items-center justify-center gap-1.5 rounded-md border border-dashed border-border py-3 text-sm font-medium text-primary active:bg-muted"
+              className={cn(
+                "mt-2 flex w-full items-center justify-center gap-1.5 rounded-md border border-dashed border-input py-3 text-sm font-medium text-primary hover:bg-muted active:bg-border/70",
+                RING
+              )}
             >
               <PenLine className="h-4 w-4" /> ขอลายเซ็นลูกค้า
             </button>
@@ -564,67 +623,33 @@ function JobCard({
       )}
 
       {/* Field actions — big tap targets, no page change needed. Skipped
-          entirely when there is nothing to put in it, or the strip of border
-          it is drawn on shows up as a line under the card. */}
+          entirely when there is nothing to put in it, or its top border
+          shows up as a second line under the card. */}
       <div
         className={cn(
-          "flex items-stretch gap-px border-t border-border bg-border",
-          !job.mapUrl && !callNumber && !needsAccept && (done || job.status === "in_progress")
+          "flex items-stretch divide-x divide-border border-t border-border",
+          !job.mapUrl && !callNumber && (needsAccept || done || job.status === "in_progress")
             && "hidden"
         )}
       >
         {job.mapUrl ? (
-          <a
-            href={job.mapUrl}
-            target="_blank"
-            rel="noreferrer"
-            className="flex flex-1 items-center justify-center gap-1.5 bg-card py-3 text-sm font-medium text-primary active:bg-muted"
-          >
-            <Navigation className="h-4 w-4" /> นำทาง
+          <a href={job.mapUrl} target="_blank" rel="noreferrer" className={ACTION_CELL}>
+            <Navigation className="h-4 w-4 shrink-0" /> นำทาง
           </a>
         ) : null}
         {callNumber ? (
-          <a
-            href={`tel:${callNumber}`}
-            className="flex flex-1 items-center justify-center gap-1.5 bg-card py-3 text-sm font-medium text-primary active:bg-muted"
-          >
-            <Phone className="h-4 w-4" />
-            {job.contactPhone ? "โทรผู้ติดต่อ" : "โทรลูกค้า"}
+          <a href={`tel:${callNumber}`} className={ACTION_CELL}>
+            <Phone className="h-4 w-4 shrink-0" />
+            {/* Short, so the row never wraps on a narrow phone. */}
+            {job.contactPhone ? "โทร" : "โทรลูกค้า"}
           </a>
         ) : null}
-        {needsAccept ? (
-          // Or turn it down, with a reason (asked for in the dialog).
-          <button
-            type="button"
-            disabled={busy}
-            onClick={onDecline}
-            className="flex flex-1 items-center justify-center gap-1.5 bg-card py-3 text-sm font-medium text-destructive active:bg-muted disabled:opacity-50"
-          >
-            <ThumbsDown className="h-4 w-4" />
-            ปฏิเสธ
-          </button>
-        ) : null}
-        {needsAccept ? (
-          // Acknowledge first — the dispatcher needs to know the job was seen.
-          <button
-            type="button"
-            disabled={busy}
-            onClick={onAccept}
-            className="flex flex-[2] items-center justify-center gap-1.5 bg-primary py-3 text-sm font-semibold text-white active:opacity-90 disabled:opacity-50"
-          >
-            {busy ? (
-              <Loader2 className="h-4 w-4 animate-spin" />
-            ) : (
-              <ThumbsUp className="h-4 w-4" />
-            )}
-            {busy ? "กำลังบันทึก…" : "รับงาน"}
-          </button>
-        ) : !done && job.status !== "in_progress" ? (
+        {!needsAccept && !done && job.status !== "in_progress" ? (
           <button
             type="button"
             disabled={busy}
             onClick={() => onStatus("in_progress")}
-            className="flex flex-1 items-center justify-center gap-1.5 bg-card py-3 text-sm font-medium text-primary active:bg-muted disabled:opacity-50"
+            className={ACTION_CELL}
           >
             {busy ? (
               <Loader2 className="h-4 w-4 animate-spin" />
@@ -636,6 +661,41 @@ function JobCard({
         ) : null}
       </div>
 
+      {/* The answer to a new job gets a row of its own: two real buttons,
+          รับงาน the bigger one, rather than two more cells squeezed in beside
+          the map and the phone. */}
+      {needsAccept ? (
+        <div className="flex gap-2 border-t border-border p-3">
+          {/* Or turn it down, with a reason (asked for in the dialog). */}
+          <button
+            type="button"
+            disabled={busy}
+            onClick={onDecline}
+            className={cn(
+              "flex flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-destructive/40 px-2 py-3 text-sm font-medium text-destructive transition-colors hover:bg-destructive/10 active:bg-destructive/20 disabled:opacity-50",
+              RING
+            )}
+          >
+            <ThumbsDown className="h-4 w-4" />
+            ปฏิเสธ
+          </button>
+          {/* Acknowledge first — the dispatcher needs to know the job was seen. */}
+          <button
+            type="button"
+            disabled={busy}
+            onClick={onAccept}
+            className="flex flex-[2] items-center justify-center gap-2 whitespace-nowrap rounded-md bg-primary px-2 py-3 text-base font-semibold text-primary-foreground shadow-sm transition-colors hover:bg-primary/90 active:bg-primary/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-card disabled:opacity-50"
+          >
+            {busy ? (
+              <Loader2 className="h-5 w-5 animate-spin" />
+            ) : (
+              <ThumbsUp className="h-5 w-5" />
+            )}
+            {busy ? "กำลังบันทึก…" : "รับงาน"}
+          </button>
+        </div>
+      ) : null}
+
       {/* Closing the job is the last thing that happens on site and the thing a
           thumb is reaching for, so it gets the bottom of the card to itself
           rather than a third of a row shared with the phone. Under the
@@ -645,11 +705,13 @@ function JobCard({
           type="button"
           disabled={busy}
           onClick={() => (signed ? onStatus("completed") : onSign())}
+          // Fills deep enough for white on them to be read outdoors. The ring
+          // is white because the theme's blue one disappears on the green.
           className={cn(
-            "flex w-full items-center justify-center gap-2 rounded-b-lg border-t border-border py-4 text-base font-semibold text-white disabled:opacity-50",
+            "flex w-full items-center justify-center gap-2 border-t border-border px-3 py-4 text-base font-semibold text-white transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-white disabled:opacity-50",
             signed
-              ? "bg-emerald-600 active:bg-emerald-700"
-              : "bg-slate-500 active:bg-slate-600"
+              ? "bg-emerald-700 hover:bg-emerald-800 active:bg-emerald-900"
+              : "bg-slate-600 hover:bg-slate-700 active:bg-slate-800"
           )}
         >
           {busy ? (

@@ -14,7 +14,10 @@ import {
 } from "lucide-react";
 import { PageHeader } from "@/components/app/page-header";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Chip, ChipRow } from "@/components/ui/chip";
 import { EmptyState } from "@/components/ui/empty-state";
+import { LinkPendingLabel } from "@/components/ui/link-pending";
 import { cn } from "@/lib/utils";
 import { bangkokDay, fmtDate } from "@/lib/format";
 import { statusMeta, woCode, jobClassLabel, billingMeta, typeLabel } from "../work-orders/constants";
@@ -93,6 +96,25 @@ const isOverdue = (d: string) => {
   return !Number.isNaN(dt.getTime()) && dt.getTime() < Date.now();
 };
 
+/**
+ * The calendar draws what falls on a day: a round's due date, a job's
+ * appointment. A case has neither — it is open until it is closed — so it
+ * stays on the list and its switch is not offered over the calendar.
+ */
+const onCalendar = (k: CardKey) => k !== "cases";
+
+/**
+ * A row of a board list. The whole row is the link, not just its title: a
+ * thumb gets the full box, and the row answers a hover, a press and the
+ * keyboard the same way in all three lists.
+ */
+const ROW =
+  "group block rounded-md border border-border px-3 py-2 transition-colors hover:bg-muted/50 active:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
+/** A row's title: up to two lines, and it pulses while its page is loading. */
+const ROW_TITLE = "line-clamp-2 break-words text-sm font-medium group-hover:text-primary";
+/** Code and badges: whole pills move to the next line, none is squeezed. */
+const ROW_BADGES = "flex flex-wrap items-center gap-x-2 gap-y-1";
+
 export function ServiceBoardView({
   uiCookie,
   boards,
@@ -131,6 +153,7 @@ export function ServiceBoardView({
   const toggleCard = (k: CardKey) =>
     remember({ hidden: hidden.includes(k) ? hidden.filter((x) => x !== k) : [...hidden, k] });
   const visibleCount = CARDS.filter((c) => shows(c.key)).length;
+  const calendarCount = CARDS.filter((c) => onCalendar(c.key) && shows(c.key)).length;
   const [visitLimit, setVisitLimit] = useState(PAGE);
   const [woLimit, setWoLimit] = useState(PAGE);
   const [caseLimit, setCaseLimit] = useState(PAGE);
@@ -238,17 +261,28 @@ export function ServiceBoardView({
         subtitle="ติดตามงานบริการที่เปิดอยู่ และรอบบริการตามสัญญาที่กำลังจะถึง"
       />
 
-      {/* Board tabs */}
-      <div className="mb-4 flex gap-1 overflow-x-auto border-b border-border">
+      {/* Board tabs. overflow-y-hidden: a sideways scroller scrolls down as
+          well unless told not to, and the tabs' -mb-px gave it one pixel to
+          scroll — enough for a swipe that starts on a tab to move the strip
+          instead of the page. */}
+      <div
+        role="group"
+        aria-label="บอร์ด"
+        className="mb-4 flex gap-1 overflow-x-auto overflow-y-hidden overscroll-x-contain border-b border-border"
+      >
         {boards.map((b) => (
           <button
             key={b.value}
+            type="button"
+            aria-pressed={active === b.value}
             onClick={() => setActive(b.value)}
             className={cn(
-              "relative -mb-px whitespace-nowrap border-b-2 px-4 py-2 text-sm font-medium transition-colors",
+              // The ring is drawn inside: the strip clips what spills out.
+              "relative -mb-px inline-flex shrink-0 items-center whitespace-nowrap rounded-t-md border-b-2 px-4 py-2 text-sm font-medium transition-colors pointer-coarse:min-h-11",
+              "active:bg-muted/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
               active === b.value
                 ? "border-primary text-primary"
-                : "border-transparent text-muted-foreground hover:text-foreground"
+                : "border-transparent text-muted-foreground hover:bg-muted/60 hover:text-foreground"
             )}
           >
             {b.label}
@@ -259,75 +293,90 @@ export function ServiceBoardView({
         ))}
       </div>
 
-      {/* Same board, two ways of asking: what is next, and what does the week
-          of the 14th look like. */}
-      <div className="mb-4 inline-flex rounded-md border border-border p-0.5">
-        {[
-          { on: false, icon: List, label: "รายการ" },
-          { on: true, icon: CalendarDays, label: "ปฏิทิน" },
-        ].map((v) => (
-          <button
-            key={v.label}
-            type="button"
-            onClick={() => setAsCalendar(v.on)}
-            className={cn(
-              "inline-flex items-center gap-1.5 rounded px-3 py-1.5 text-sm font-medium transition-colors",
-              asCalendar === v.on
-                ? "bg-primary text-white"
-                : "text-muted-foreground hover:text-foreground"
-            )}
-          >
-            <v.icon className="h-4 w-4" /> {v.label}
-          </button>
-        ))}
-      </div>
-
-      {/* Which cards are on — each one can be switched off. */}
-      <div className="mb-4 ml-0 inline-flex flex-wrap items-center gap-1 sm:ml-3">
-        <span className="mr-1 text-xs text-muted-foreground">แสดง</span>
-        {CARDS.map((c) => {
-          const on = shows(c.key);
-          return (
+      {/* One toolbar: on a phone the two controls stack with a small gap, on
+          anything wider they share the line. */}
+      <div className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-2">
+        {/* Same board, two ways of asking: what is next, and what does the
+            week of the 14th look like. */}
+        <div
+          role="group"
+          aria-label="มุมมอง"
+          className="inline-flex h-(--control-h) shrink-0 overflow-hidden rounded-md border border-border"
+        >
+          {[
+            { on: false, icon: List, label: "รายการ" },
+            { on: true, icon: CalendarDays, label: "ปฏิทิน" },
+          ].map((v) => (
             <button
-              key={c.key}
+              key={v.label}
               type="button"
-              aria-pressed={on}
-              onClick={() => toggleCard(c.key)}
+              aria-pressed={asCalendar === v.on}
+              onClick={() => setAsCalendar(v.on)}
               className={cn(
-                "inline-flex items-center gap-1 rounded-full border px-3 py-1 text-xs font-medium transition-colors",
-                on
-                  ? "border-primary bg-primary/10 text-primary"
-                  : "border-border bg-card text-muted-foreground hover:bg-muted"
+                // The ring is drawn inside: the group clips what spills out.
+                "inline-flex items-center gap-1.5 whitespace-nowrap px-3 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
+                asCalendar === v.on
+                  ? "bg-primary text-primary-foreground focus-visible:ring-white/80 active:opacity-90"
+                  : "text-muted-foreground hover:bg-muted hover:text-foreground active:bg-muted/70"
               )}
             >
-              {on ? <Check className="h-3 w-3" /> : null}
-              {c.label}
+              <v.icon className="h-4 w-4" /> {v.label}
             </button>
-          );
-        })}
+          ))}
+        </div>
+
+        {/* Which cards are on — each one can be switched off. */}
+        <ChipRow label="แสดง">
+          {CARDS.filter((c) => !asCalendar || onCalendar(c.key)).map((c) => {
+            const on = shows(c.key);
+            return (
+              <Chip key={c.key} active={on} onClick={() => toggleCard(c.key)}>
+                {on ? <Check className="h-3.5 w-3.5" /> : null}
+                {c.label}
+              </Chip>
+            );
+          })}
+        </ChipRow>
+
+        {asCalendar ? (
+          <p className="basis-full text-xs text-muted-foreground">
+            ปฏิทินแสดงรอบบริการและใบงานที่นัดหมายแล้ว — เคสและใบงานที่ยังไม่นัดหมายดูได้ในมุมมองรายการ
+          </p>
+        ) : null}
       </div>
 
-      {visibleCount === 0 ? (
-        <p className="rounded-lg border border-dashed border-border py-10 text-center text-sm text-muted-foreground">
+      {asCalendar ? (
+        calendarCount === 0 ? (
+          <p className="rounded-lg border border-dashed border-border px-4 py-10 text-center text-sm text-muted-foreground">
+            ปิดการแสดงทั้งรอบบริการและใบงานอยู่ — กดที่ &ldquo;รอบบริการ&rdquo; หรือ &ldquo;ใบงาน&rdquo; ด้านบนเพื่อเปิด
+          </p>
+        ) : (
+          <MonthCalendar items={calendarItems} />
+        )
+      ) : visibleCount === 0 ? (
+        <p className="rounded-lg border border-dashed border-border px-4 py-10 text-center text-sm text-muted-foreground">
           ปิดการแสดงทุกการ์ดอยู่ — กดที่ &ldquo;รอบบริการ&rdquo; &ldquo;เคส&rdquo; หรือ &ldquo;ใบงาน&rdquo; ด้านบนเพื่อเปิด
         </p>
-      ) : asCalendar ? (
-        <MonthCalendar items={calendarItems} />
       ) : null}
 
       <div
         className={cn(
-          "grid gap-6",
-          visibleCount === 2 && "lg:grid-cols-2",
-          visibleCount === 3 && "lg:grid-cols-2 xl:grid-cols-3",
+          // grid-cols-1 is minmax(0,1fr): with no template the one column grew
+          // to the longest title on the board and took the page with it.
+          "grid grid-cols-1 gap-6",
+          // A single list across a wide screen is a title at one edge and
+          // nothing until the other.
+          visibleCount === 1 && "max-w-3xl",
+          visibleCount === 2 && "md:grid-cols-2",
+          visibleCount === 3 && "md:grid-cols-2 xl:grid-cols-3",
           (asCalendar || visibleCount === 0) && "hidden"
         )}
       >
         {/* Upcoming service visits */}
-        <section className={cn(!shows("visits") && "hidden", "rounded-lg border border-border bg-card p-4 shadow-sm")}>
-          <div className="mb-3 flex items-center gap-2 text-sm font-medium">
-            <Repeat className="h-4 w-4 text-primary" /> รอบบริการที่จะถึง ({boardVisits.length})
-          </div>
+        <section className={cn(!shows("visits") && "hidden", "min-w-0 rounded-lg border border-border bg-card p-4 shadow-sm")}>
+          <h2 className="mb-3 flex items-center gap-2 text-sm font-semibold">
+            <Repeat className="h-4 w-4 shrink-0 text-primary" /> รอบบริการที่จะถึง ({boardVisits.length})
+          </h2>
           {boardVisits.length === 0 ? (
             <p className="py-4 text-center text-sm text-muted-foreground">ไม่มีรอบบริการค้าง</p>
           ) : (
@@ -336,32 +385,31 @@ export function ServiceBoardView({
                 const c = contractMap.get(v.contract_id);
                 const overdue = isOverdue(v.due_date);
                 return (
-                  <li
-                    key={v.id}
-                    className="flex items-center gap-3 rounded-md border border-border px-3 py-2"
-                  >
-                    <CalendarClock
-                      className={cn(
-                        "h-4 w-4 shrink-0",
-                        overdue ? "text-destructive" : "text-muted-foreground"
-                      )}
-                    />
-                    <div className="min-w-0 flex-1">
-                      {/* block: `truncate` is overflow:hidden, which an inline
-                          <a> ignores — the title ran on under the date badge
-                          instead of ending in an ellipsis. */}
-                      <Link
-                        href={`/service-contracts/${v.contract_id}`}
-                        className="block truncate text-sm font-medium hover:text-primary"
-                      >
-                        {contractLabel(c)}
-                      </Link>
-                      <div className="text-xs text-muted-foreground">รอบที่ {v.seq}</div>
-                    </div>
-                    <Badge className="shrink-0 whitespace-nowrap" tone={overdue ? "danger" : "info"}>
-                      {overdue ? "เลยกำหนด " : "ครบกำหนด "}
-                      {fmtDate(v.due_date)}
-                    </Badge>
+                  <li key={v.id}>
+                    <Link
+                      href={`/service-contracts/${v.contract_id}`}
+                      className={cn(ROW, "flex items-start gap-3")}
+                    >
+                      <CalendarClock
+                        className={cn(
+                          "mt-0.5 h-4 w-4 shrink-0",
+                          overdue ? "text-destructive" : "text-muted-foreground"
+                        )}
+                      />
+                      <div className="min-w-0 flex-1">
+                        {/* The title has the line to itself: beside the due
+                            date it was cut before the site name, which is the
+                            part that tells one round from the next. */}
+                        <LinkPendingLabel className={ROW_TITLE}>{contractLabel(c)}</LinkPendingLabel>
+                        <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
+                          <span className="whitespace-nowrap">รอบที่ {v.seq}</span>
+                          <Badge tone={overdue ? "danger" : "info"}>
+                            {overdue ? "เลยกำหนด " : "ครบกำหนด "}
+                            {fmtDate(v.due_date)}
+                          </Badge>
+                        </div>
+                      </div>
+                    </Link>
                   </li>
                 );
               })}
@@ -377,10 +425,10 @@ export function ServiceBoardView({
         </section>
 
         {/* Open cases — what customers have reported and is not closed yet */}
-        <section className={cn(!shows("cases") && "hidden", "rounded-lg border border-border bg-card p-4 shadow-sm")}>
-          <div className="mb-3 flex items-center gap-2 text-sm font-medium">
-            <LifeBuoy className="h-4 w-4 text-primary" /> เคสที่เปิดอยู่ ({boardCases.length})
-          </div>
+        <section className={cn(!shows("cases") && "hidden", "min-w-0 rounded-lg border border-border bg-card p-4 shadow-sm")}>
+          <h2 className="mb-3 flex items-center gap-2 text-sm font-semibold">
+            <LifeBuoy className="h-4 w-4 shrink-0 text-primary" /> เคสที่เปิดอยู่ ({boardCases.length})
+          </h2>
           {boardCases.length === 0 ? (
             <p className="py-4 text-center text-sm text-muted-foreground">ไม่มีเคสที่เปิดอยู่</p>
           ) : (
@@ -388,10 +436,10 @@ export function ServiceBoardView({
               {boardCases.slice(0, caseLimit).map((c) => {
                 const s = caseStatusMeta(c.status as CaseStatus);
                 return (
-                  <li key={c.id} className="rounded-md border border-border px-3 py-2">
-                    <Link href={`/cases/${c.id}`} className="block">
-                      <div className="flex items-center gap-2">
-                        <span className="font-mono text-xs text-muted-foreground">
+                  <li key={c.id}>
+                    <Link href={`/cases/${c.id}`} className={ROW}>
+                      <div className={ROW_BADGES}>
+                        <span className="whitespace-nowrap font-mono text-xs text-muted-foreground">
                           {caseCode(c)}
                         </span>
                         <Badge tone={s.tone}>{s.label}</Badge>
@@ -408,10 +456,8 @@ export function ServiceBoardView({
                           );
                         })()}
                       </div>
-                      <div className="mt-0.5 truncate text-sm font-medium hover:text-primary">
-                        {c.subject}
-                      </div>
-                      <div className="truncate text-xs text-muted-foreground">
+                      <LinkPendingLabel className={cn(ROW_TITLE, "mt-1")}>{c.subject}</LinkPendingLabel>
+                      <div className="mt-0.5 truncate text-xs text-muted-foreground">
                         {[c.case_date ? fmtDate(c.case_date) : null, c.site, c.employee]
                           .filter(Boolean)
                           .join(" · ") || "—"}
@@ -432,10 +478,10 @@ export function ServiceBoardView({
         </section>
 
         {/* Open work orders */}
-        <section className={cn(!shows("workOrders") && "hidden", "rounded-lg border border-border bg-card p-4 shadow-sm")}>
-          <div className="mb-3 flex items-center gap-2 text-sm font-medium">
-            <Wrench className="h-4 w-4 text-primary" /> ใบงานที่เปิดอยู่ ({boardWOs.length})
-          </div>
+        <section className={cn(!shows("workOrders") && "hidden", "min-w-0 rounded-lg border border-border bg-card p-4 shadow-sm")}>
+          <h2 className="mb-3 flex items-center gap-2 text-sm font-semibold">
+            <Wrench className="h-4 w-4 shrink-0 text-primary" /> ใบงานที่เปิดอยู่ ({boardWOs.length})
+          </h2>
           {boardWOs.length === 0 ? (
             <p className="py-4 text-center text-sm text-muted-foreground">ไม่มีงานที่เปิดอยู่</p>
           ) : (
@@ -444,20 +490,18 @@ export function ServiceBoardView({
                 const s = statusMeta(w.status as never);
                 const bm = w.billing ? billingMeta(w.billing) : undefined;
                 return (
-                  <li key={w.id} className="rounded-md border border-border px-3 py-2">
-                    <Link href={`/work-orders/${w.id}`} className="block">
-                      <div className="flex items-center gap-2">
-                        <span className="font-mono text-xs text-muted-foreground">
+                  <li key={w.id}>
+                    <Link href={`/work-orders/${w.id}`} className={ROW}>
+                      <div className={ROW_BADGES}>
+                        <span className="whitespace-nowrap font-mono text-xs text-muted-foreground">
                           {woCode(w)}
                         </span>
                         <Badge tone={s.tone}>{s.label}</Badge>
                         {w.job_class ? <Badge tone="info">{jobClassLabel(w.job_class)}</Badge> : null}
                         {bm ? <Badge tone={bm.tone}>{bm.label}</Badge> : null}
                       </div>
-                      <div className="mt-0.5 truncate text-sm font-medium hover:text-primary">
-                        {w.title}
-                      </div>
-                      <div className="text-xs text-muted-foreground">
+                      <LinkPendingLabel className={cn(ROW_TITLE, "mt-1")}>{w.title}</LinkPendingLabel>
+                      <div className="mt-0.5 truncate text-xs text-muted-foreground">
                         {[
                           w.scheduled_start ? fmtDate(w.scheduled_start) : null,
                           techName(w.technician_id),
@@ -508,22 +552,21 @@ function ShowMore({
   if (total <= shown) return null;
   const capped = shown >= MAX;
   return (
-    <div className="mt-3 flex items-center justify-between gap-3 border-t border-border pt-3 text-xs">
-      <span className="text-muted-foreground">
+    <div className="mt-3 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-t border-border pt-3 text-xs">
+      <span className="whitespace-nowrap text-muted-foreground">
         แสดง {shown} จาก {total}
       </span>
       {capped ? (
-        <Link href={restHref} className="font-medium text-primary hover:underline">
-          {restLabel}
+        <Link
+          href={restHref}
+          className="inline-flex min-h-8 items-center rounded-md font-medium text-primary hover:underline active:opacity-80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:min-h-10"
+        >
+          <LinkPendingLabel>{restLabel}</LinkPendingLabel>
         </Link>
       ) : (
-        <button
-          type="button"
-          onClick={onMore}
-          className="rounded-md border border-border px-3 py-1.5 font-medium hover:bg-muted"
-        >
+        <Button type="button" variant="outline" size="sm" onClick={onMore}>
           แสดงเพิ่ม (+{Math.min(PAGE, Math.min(total, MAX) - shown)})
-        </button>
+        </Button>
       )}
     </div>
   );

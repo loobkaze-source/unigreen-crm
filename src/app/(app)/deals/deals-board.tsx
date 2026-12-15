@@ -14,7 +14,6 @@ import {
   type DragEndEvent,
   type DragStartEvent,
 } from "@dnd-kit/core";
-import { CSS } from "@dnd-kit/utilities";
 import {
   Building2,
   ChevronLeft,
@@ -34,7 +33,7 @@ import { Label } from "@/components/ui/label";
 import { Select } from "@/components/ui/select";
 import { Combobox } from "@/components/ui/combobox";
 import { Textarea } from "@/components/ui/textarea";
-import { Modal } from "@/components/ui/modal";
+import { Modal, ModalFooter } from "@/components/ui/modal";
 import { EmptyState } from "@/components/ui/empty-state";
 import { cn, formatCurrency } from "@/lib/utils";
 import { DEPARTMENTS } from "@/lib/departments";
@@ -42,6 +41,22 @@ import { saveDeal, deleteDeal, updateDealStage } from "./actions";
 import { createStage, renameStage, deleteStage, moveStage } from "./stage-actions";
 
 type Option = { id: string; name: string };
+
+/*
+ * A column's heading is two lines: its name and count, then its total and —
+ * for an admin — the stage's buttons. Both lines hold one height in every
+ * column of the board, the ones whose stage cannot be edited included, so the
+ * drop zones all start level.
+ */
+/** As tall as the rename field, so a column does not shift while it is renamed. */
+const HEADING_LINE = "flex min-h-7 min-w-0 items-center gap-2 pointer-coarse:min-h-9";
+const SUBLINE = "flex items-center justify-between gap-2";
+/** Tall enough for the stage buttons: 28px for a mouse, 44px under a thumb. */
+const SUBLINE_MANAGED = cn(SUBLINE, "min-h-7 pointer-coarse:min-h-11");
+
+/** A small icon button on the board: 28px for a mouse, 44px under a thumb. */
+const ICON_BUTTON =
+  "inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground active:bg-border/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-30 pointer-coarse:h-11 pointer-coarse:w-11";
 
 export function DealsBoard({
   stages,
@@ -284,18 +299,29 @@ export function DealsBoard({
         </Button>
       </PageHeader>
 
-      {/* Department boards */}
+      {/* Department boards. overflow-y-hidden: a sideways scroller scrolls
+          down as well unless told not to, and the tabs' -mb-px gave it one
+          pixel to scroll — enough for a swipe that starts on a tab to move the
+          strip instead of the page. */}
       {boards.length > 1 ? (
-      <div className="mb-4 flex gap-1 overflow-x-auto border-b border-border">
+      <div
+        role="group"
+        aria-label="บอร์ด"
+        className="mb-4 flex gap-1 overflow-x-auto overflow-y-hidden overscroll-x-contain border-b border-border"
+      >
         {boards.map((d) => (
           <button
             key={d.value}
+            type="button"
+            aria-pressed={activeDept === d.value}
             onClick={() => setActiveDept(d.value)}
             className={cn(
-              "relative -mb-px whitespace-nowrap border-b-2 px-4 py-2 text-sm font-medium transition-colors",
+              // The ring is drawn inside: the strip clips what spills out.
+              "relative -mb-px inline-flex shrink-0 items-center whitespace-nowrap rounded-t-md border-b-2 px-4 py-2 text-sm font-medium transition-colors pointer-coarse:min-h-11",
+              "active:bg-muted/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
               activeDept === d.value
                 ? "border-primary text-primary"
-                : "border-transparent text-muted-foreground hover:text-foreground"
+                : "border-transparent text-muted-foreground hover:bg-muted/60 hover:text-foreground"
             )}
           >
             {d.label}
@@ -313,7 +339,23 @@ export function DealsBoard({
         onDragStart={onDragStart}
         onDragEnd={onDragEnd}
       >
-        <div className="flex gap-4 overflow-x-auto pb-4">
+        <div
+          className={cn(
+            // overscroll-x-contain: a swipe that reaches the last column stops
+            // there instead of becoming the browser's "back".
+            "flex gap-4 overflow-x-auto overscroll-x-contain pb-4",
+            // Under a thumb a swipe settles on a column instead of between
+            // two. Not while a card is being dragged: the board scrolls by
+            // itself at its edges then, and snapping pulls it straight back.
+            !activeId && "pointer-coarse:snap-x pointer-coarse:snap-mandatory",
+            // With a mouse the board is as tall as the window and each column
+            // scrolls by itself, so the sideways scrollbar and the column
+            // headings stay on screen however long a column gets. Touch keeps
+            // the page scroll: a thumb moves a whole page more easily than a
+            // 288px column.
+            "lg:pointer-fine:h-[calc(100dvh-13rem)] lg:pointer-fine:min-h-[28rem]"
+          )}
+        >
           {boardStages.map((stage) => {
             const openIdx = openStageIds.indexOf(stage.id);
             return (
@@ -373,11 +415,6 @@ export function DealsBoard({
         size="lg"
       >
         <form onSubmit={submit} className="space-y-4">
-          {error ? (
-            <p className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">
-              {error}
-            </p>
-          ) : null}
           <div>
             <Label htmlFor="title">ชื่อดีล *</Label>
             <Input
@@ -388,12 +425,15 @@ export function DealsBoard({
               autoFocus
             />
           </div>
-          <div className="grid grid-cols-3 gap-3">
+          {/* Three across leaves a phone's stage picker room for four letters,
+              so there the stage takes a line of its own. */}
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
             <div>
               <Label htmlFor="value">มูลค่า</Label>
               <Input
                 id="value"
                 type="number"
+                inputMode="decimal"
                 min="0"
                 value={form.value}
                 onChange={(e) => setForm({ ...form, value: e.target.value })}
@@ -408,9 +448,12 @@ export function DealsBoard({
                   setForm({ ...form, currency: e.target.value.toUpperCase() })
                 }
                 maxLength={3}
+                autoCapitalize="characters"
+                autoCorrect="off"
+                spellCheck={false}
               />
             </div>
-            <div>
+            <div className="col-span-2 sm:col-span-1">
               <Label htmlFor="stage_id">ขั้นตอน</Label>
               <Select
                 id="stage_id"
@@ -445,7 +488,7 @@ export function DealsBoard({
               ))}
             </Select>
           </div>
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div>
               <Label htmlFor="company_id">บริษัท</Label>
               <Select
@@ -491,14 +534,21 @@ export function DealsBoard({
               onChange={(e) => setForm({ ...form, notes: e.target.value })}
             />
           </div>
-          <div className="flex justify-end gap-2 pt-2">
+          {/* The error sits with the buttons: they stay on screen while the
+              form scrolls, so a failed save is seen wherever the reader is. */}
+          <ModalFooter>
+            {error ? (
+              <p role="alert" className="text-destructive">
+                {error}
+              </p>
+            ) : null}
             <Button type="button" variant="secondary" onClick={() => setOpen(false)}>
               ยกเลิก
             </Button>
             <Button type="submit" disabled={saving}>
               {saving ? "กำลังบันทึก…" : editing ? "บันทึกการแก้ไข" : "เพิ่มดีล"}
             </Button>
-          </div>
+          </ModalFooter>
         </form>
       </Modal>
     </div>
@@ -523,9 +573,14 @@ function AddStageBox({
     onAdd(nm, () => setName(""));
   }
   return (
-    <div className="flex w-64 shrink-0 flex-col">
-      <div className="mb-2 px-1 text-sm font-semibold text-muted-foreground">
-        เพิ่มขั้นตอน
+    <div className="flex w-64 shrink-0 snap-start flex-col">
+      {/* The same two lines as a column's heading, the second one empty, so
+          the box below starts level with the columns' drop zones. */}
+      <div className="mb-2 px-1">
+        <div className={cn(HEADING_LINE, "text-sm font-semibold text-muted-foreground")}>
+          เพิ่มขั้นตอน
+        </div>
+        <div className={SUBLINE_MANAGED} aria-hidden />
       </div>
       <div className="flex flex-col gap-2 rounded-lg border border-dashed border-border bg-muted/20 p-3">
         <Input
@@ -601,9 +656,9 @@ function Column({
   }
 
   return (
-    <div className="flex w-72 shrink-0 flex-col">
-      <div className="group mb-2 flex items-center justify-between gap-1 px-1">
-        <div className="flex min-w-0 items-center gap-2">
+    <div className="flex w-72 shrink-0 snap-start flex-col lg:pointer-fine:min-h-0">
+      <div className="group mb-2 px-1">
+        <div className={HEADING_LINE}>
           <span
             className={cn(
               "h-2 w-2 shrink-0 rounded-full",
@@ -615,8 +670,13 @@ function Column({
             )}
           />
           {renaming ? (
+            // A plain input, focused as it appears: the tap on "rename" asked
+            // for this field, and leaving it is what saves the name — unfocused
+            // it would sit open with no way to finish.
             <input
               autoFocus
+              aria-label="ชื่อขั้นตอน"
+              enterKeyHint="done"
               value={nameDraft}
               onChange={(e) => setNameDraft(e.target.value)}
               onBlur={submitRename}
@@ -627,7 +687,7 @@ function Column({
                   setRenaming(false);
                 }
               }}
-              className="w-32 rounded border border-input bg-card px-1.5 py-0.5 text-sm font-semibold"
+              className="h-7 min-w-0 flex-1 rounded-md border border-input bg-card px-2 text-sm font-semibold focus-visible:border-ring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:h-9"
             />
           ) : (
             <span className="truncate text-sm font-semibold">{stage.name}</span>
@@ -639,59 +699,72 @@ function Column({
             {deals.length}
           </span>
         </div>
-        {editable && !renaming ? (
-          <div className="flex items-center transition-opacity md:opacity-0 md:group-hover:opacity-100">
-            <button
-              type="button"
-              disabled={stageBusy || !canMoveLeft}
-              onClick={() => onMoveStage?.("left")}
-              className="rounded p-0.5 text-muted-foreground hover:bg-muted disabled:opacity-30"
-              title="เลื่อนซ้าย"
-            >
-              <ChevronLeft className="h-3.5 w-3.5" />
-            </button>
-            <button
-              type="button"
-              disabled={stageBusy || !canMoveRight}
-              onClick={() => onMoveStage?.("right")}
-              className="rounded p-0.5 text-muted-foreground hover:bg-muted disabled:opacity-30"
-              title="เลื่อนขวา"
-            >
-              <ChevronRight className="h-3.5 w-3.5" />
-            </button>
-            <button
-              type="button"
-              disabled={stageBusy}
-              onClick={() => {
-                setNameDraft(stage.name);
-                setRenaming(true);
-              }}
-              className="rounded p-0.5 text-muted-foreground hover:bg-muted"
-              title="เปลี่ยนชื่อ"
-            >
-              <Pencil className="h-3.5 w-3.5" />
-            </button>
-            <button
-              type="button"
-              disabled={stageBusy}
-              onClick={() => onDeleteStage?.()}
-              className="rounded p-0.5 text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
-              title="ลบขั้นตอน"
-            >
-              <Trash2 className="h-3.5 w-3.5" />
-            </button>
-          </div>
-        ) : (
-          <span className="shrink-0 text-xs text-muted-foreground">
+        {/* The total is on its own line so an admin sees it too: sharing the
+            name's line, the stage buttons took its place. Indented to start
+            under the name, past the dot. */}
+        <div className={cn(canManageStages ? SUBLINE_MANAGED : SUBLINE, "pl-4")}>
+          <span className="min-w-0 truncate text-xs text-muted-foreground">
             {formatCurrency(total)}
           </span>
-        )}
+          {editable && !renaming ? (
+            <div className="row-actions flex shrink-0 items-center">
+              <button
+                type="button"
+                disabled={stageBusy || !canMoveLeft}
+                onClick={() => onMoveStage?.("left")}
+                className={ICON_BUTTON}
+                aria-label="เลื่อนซ้าย"
+                title="เลื่อนซ้าย"
+              >
+                <ChevronLeft className="h-4 w-4" />
+              </button>
+              <button
+                type="button"
+                disabled={stageBusy || !canMoveRight}
+                onClick={() => onMoveStage?.("right")}
+                className={ICON_BUTTON}
+                aria-label="เลื่อนขวา"
+                title="เลื่อนขวา"
+              >
+                <ChevronRight className="h-4 w-4" />
+              </button>
+              <button
+                type="button"
+                disabled={stageBusy}
+                onClick={() => {
+                  setNameDraft(stage.name);
+                  setRenaming(true);
+                }}
+                className={ICON_BUTTON}
+                aria-label="เปลี่ยนชื่อ"
+                title="เปลี่ยนชื่อ"
+              >
+                <Pencil className="h-4 w-4" />
+              </button>
+              <button
+                type="button"
+                disabled={stageBusy}
+                onClick={() => onDeleteStage?.()}
+                className={cn(ICON_BUTTON, "hover:bg-destructive/10 hover:text-destructive active:bg-destructive/20")}
+                aria-label="ลบขั้นตอน"
+                title="ลบขั้นตอน"
+              >
+                <Trash2 className="h-4 w-4" />
+              </button>
+            </div>
+          ) : null}
+        </div>
       </div>
 
       <div
         ref={setNodeRef}
         className={cn(
           "flex min-h-[140px] flex-1 flex-col gap-2 rounded-lg border border-dashed border-transparent bg-muted/40 p-2 transition-colors",
+          // Where the board is held to the window's height (a mouse), a long
+          // column scrolls inside itself. The wheel is left to pass on to the
+          // page at a column's end: on a short window the page still has a
+          // little to scroll, and most of the screen is columns.
+          "lg:pointer-fine:min-h-0 lg:pointer-fine:overflow-y-auto",
           isOver && "border-primary bg-accent"
         )}
       >
@@ -707,10 +780,11 @@ function Column({
         ))}
 
         <button
+          type="button"
           onClick={onAdd}
-          className="flex items-center justify-center gap-1 rounded-md border border-dashed border-border py-2 text-xs font-medium text-muted-foreground hover:bg-card hover:text-foreground"
+          className="flex min-h-9 shrink-0 items-center justify-center gap-1 rounded-md border border-dashed border-border px-3 text-xs font-medium text-muted-foreground transition-colors hover:bg-card hover:text-foreground active:bg-card/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:min-h-11 pointer-coarse:text-sm"
         >
-          <Plus className="h-3.5 w-3.5" /> เพิ่มดีล
+          <Plus className="h-4 w-4" /> เพิ่มดีล
         </button>
       </div>
     </div>
@@ -730,35 +804,54 @@ function DealCard({
   onEdit: () => void;
   onDelete: () => void;
 }) {
-  const { attributes, listeners, setNodeRef, transform, isDragging } =
-    useDraggable({ id: deal.id });
+  const { attributes, listeners, setNodeRef, isDragging } = useDraggable({ id: deal.id });
 
   return (
-    <div
-      ref={setNodeRef}
-      style={{ transform: CSS.Translate.toString(transform) }}
-      className={cn(isDragging && "opacity-40")}
-    >
-      <div className="group rounded-md border border-border bg-card p-3 shadow-sm">
+    // The card itself stays where it is while it is dragged, dimmed, as the
+    // gap it came from: the DragOverlay draws the one that moves. Moving this
+    // one as well stretched the board's scroll area past its last column, and
+    // the board then scrolled off into the empty space.
+    <div ref={setNodeRef} className={cn("shrink-0", isDragging && "opacity-40")}>
+      {/* The whole card opens the deal: the title is the button and its
+          ::after is stretched over the card. The grip and the delete button
+          sit above that layer. */}
+      <div className="group relative rounded-md border border-border bg-card p-3 shadow-sm transition-colors has-[[data-card-body]:active]:bg-muted can-hover:has-[[data-card-body]:hover:not(:active)]:bg-[color-mix(in_oklab,var(--muted)_50%,var(--card))]">
         <div className="flex items-start gap-1">
+          {/* The only place a drag starts, so the rest of the card still
+              scrolls the page under a thumb. The negative margins let the
+              target overhang the card's padding without making the card
+              taller. */}
           <button
+            type="button"
             {...listeners}
             {...attributes}
-            className="-ml-1 cursor-grab touch-none text-slate-300 hover:text-slate-500 active:cursor-grabbing"
+            className="relative z-[1] -my-2 -ml-2 inline-flex h-9 w-8 shrink-0 cursor-grab touch-none select-none items-center justify-center rounded-md text-muted-foreground/60 transition-colors hover:bg-muted hover:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring active:cursor-grabbing pointer-coarse:-my-3 pointer-coarse:-ml-3 pointer-coarse:h-11 pointer-coarse:w-11"
             aria-label="ลากดีล"
+            title="ลากเพื่อย้ายขั้นตอน"
           >
             <GripVertical className="h-4 w-4" />
           </button>
-          <button onClick={onEdit} className="flex-1 text-left">
-            <div className="text-sm font-medium leading-snug">{deal.title}</div>
-          </button>
           <button
-            onClick={onDelete}
-            className="transition-opacity md:opacity-0 md:group-hover:opacity-100"
-            aria-label="ลบดีล"
+            type="button"
+            data-card-body
+            onClick={onEdit}
+            className="min-w-0 flex-1 text-left after:absolute after:inset-0 after:rounded-md focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-ring"
           >
-            <Trash2 className="h-3.5 w-3.5 text-destructive" />
+            <span className="block break-words text-sm font-medium leading-snug">
+              {deal.title}
+            </span>
           </button>
+          <div className="row-actions relative z-[1] -my-2 -mr-2 flex shrink-0 pointer-coarse:-my-3 pointer-coarse:-mr-3">
+            <button
+              type="button"
+              onClick={onDelete}
+              className="inline-flex h-9 w-8 items-center justify-center rounded-md text-destructive transition-colors hover:bg-destructive/10 active:bg-destructive/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:h-11 pointer-coarse:w-11"
+              aria-label="ลบดีล"
+              title="ลบดีล"
+            >
+              <Trash2 className="h-4 w-4" />
+            </button>
+          </div>
         </div>
         <CardMeta companyName={companyName} contactName={contactName} />
         <div className="mt-2 text-sm font-semibold text-foreground">
@@ -780,8 +873,8 @@ function DealCardInner({
   dragging?: boolean;
 }) {
   return (
-    <div className="w-64 rotate-1 rounded-md border border-primary bg-card p-3 shadow-lg">
-      <div className="text-sm font-medium leading-snug">{deal.title}</div>
+    <div className="w-64 rotate-1 cursor-grabbing rounded-md border border-primary bg-card p-3 shadow-lg">
+      <div className="break-words text-sm font-medium leading-snug">{deal.title}</div>
       <CardMeta companyName={companyName} contactName={contactName} />
       <div className="mt-2 text-sm font-semibold">
         {formatCurrency(deal.value, deal.currency)}
@@ -801,13 +894,15 @@ function CardMeta({
   return (
     <div className="mt-2 flex flex-col gap-1 text-xs text-muted-foreground">
       {companyName ? (
-        <span className="inline-flex items-center gap-1">
-          <Building2 className="h-3 w-3" /> {companyName}
+        <span className="flex min-w-0 items-center gap-1">
+          <Building2 className="h-3 w-3 shrink-0" />
+          <span className="truncate">{companyName}</span>
         </span>
       ) : null}
       {contactName ? (
-        <span className="inline-flex items-center gap-1">
-          <User className="h-3 w-3" /> {contactName}
+        <span className="flex min-w-0 items-center gap-1">
+          <User className="h-3 w-3 shrink-0" />
+          <span className="truncate">{contactName}</span>
         </span>
       ) : null}
     </div>

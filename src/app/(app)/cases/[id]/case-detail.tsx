@@ -26,6 +26,8 @@ import { useNow } from "@/lib/use-now";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Chip } from "@/components/ui/chip";
+import { LinkPending } from "@/components/ui/link-pending";
 import { Combobox } from "@/components/ui/combobox";
 import { DatePicker } from "@/components/ui/date-picker";
 import { Input } from "@/components/ui/input";
@@ -302,23 +304,26 @@ export function CaseDetail({
     <div>
       <Link
         href="/cases"
-        className="mb-4 inline-flex items-center gap-2 rounded-lg border border-border bg-card px-4 py-2.5 text-sm font-semibold shadow-sm transition-colors hover:border-primary hover:text-primary active:bg-muted"
+        className="mb-4 inline-flex min-h-(--control-h) items-center gap-2 rounded-lg border border-border bg-card px-4 py-2 text-sm font-semibold shadow-sm transition-colors hover:border-primary hover:text-primary active:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       >
-        <ArrowLeft className="h-4.5 w-4.5" /> กลับไปรายการเคส
+        <LinkPending>
+          <ArrowLeft className="h-4 w-4" />
+        </LinkPending>
+        กลับไปรายการเคส
       </Link>
 
       {/* Header */}
       <div className="mb-5 flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-        <div>
-          <div className="flex items-center gap-2">
-            <span className="font-mono text-sm text-muted-foreground">
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="whitespace-nowrap font-mono text-sm text-muted-foreground">
               {caseRow.code ?? "—"}
             </span>
             <Badge tone={meta.tone}>{meta.label}</Badge>
           </div>
-          <h1 className="mt-1 text-xl font-bold">{caseRow.subject}</h1>
+          <h1 className="mt-1 break-words text-xl font-bold tracking-tight">{caseRow.subject}</h1>
           {caseRow.customer_wo_ref ? (
-            <div className="mt-0.5 font-mono text-xs text-muted-foreground">
+            <div className="mt-0.5 font-mono text-xs text-muted-foreground [overflow-wrap:anywhere]">
               WO ref. {caseRow.customer_wo_ref}
             </div>
           ) : null}
@@ -326,7 +331,7 @@ export function CaseDetail({
             <div className="mt-2 flex flex-wrap items-center gap-1.5 text-sm">
               <Badge tone={sla.tone}>SLA {sla.short}</Badge>
               {slaNow ? <Badge tone={slaNow.tone}>{slaNow.label}</Badge> : null}
-              <span className="text-muted-foreground">
+              <span className="min-w-0 break-words text-muted-foreground">
                 {sla.label} · {slaDueLabel(caseRow.sla_priority)} {fmtDateTime(caseRow.sla_due_at)}
                 {respondedAt
                   ? ` · ${slaCountsToFix(caseRow.sla_priority) ? "แก้ไขเสร็จ" : "เริ่มงาน"} ${fmtDateTime(respondedAt)}`
@@ -336,49 +341,58 @@ export function CaseDetail({
           ) : null}
         </div>
         {canManage ? (
-          <div className="flex flex-wrap gap-1">
+          // Setting the status, not filtering by it: the pills wrap at every
+          // width so all four stay in sight, where a swiped row would hide
+          // the last one on a phone.
+          <div
+            role="group"
+            aria-label="สถานะเคส"
+            aria-busy={statusBusy}
+            className={cn(
+              "flex flex-wrap gap-1.5 pointer-coarse:gap-2 sm:max-w-[55%] sm:shrink-0 sm:justify-end",
+              statusBusy && "pointer-events-none opacity-50"
+            )}
+          >
             {CASE_STATUS.map((s) => (
-              <button
+              <Chip
                 key={s.value}
-                type="button"
-                disabled={statusBusy}
+                active={status === s.value}
                 onClick={() => changeStatus(s.value)}
-                className={cn(
-                  "rounded-full border px-3.5 py-1.5 text-sm font-medium transition-colors disabled:opacity-50",
-                  status === s.value
-                    ? "border-primary bg-primary text-white"
-                    : "border-border bg-card text-muted-foreground hover:bg-muted"
-                )}
               >
                 {s.label}
-              </button>
+              </Chip>
             ))}
           </div>
         ) : null}
       </div>
 
-      <div className="grid gap-6 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 sm:gap-6 lg:grid-cols-2">
         {/* Customer / place */}
-        <Card>
+        <Card className="min-w-0">
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
-              <Building2 className="h-4 w-4" /> ลูกค้าและสถานที่
+              <Building2 className="h-4 w-4 shrink-0" /> ลูกค้าและสถานที่
             </CardTitle>
           </CardHeader>
           <CardContent className="space-y-3 text-sm">
             <div className="flex items-start gap-2">
               <Building2 className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />
-              <div>
+              <div className="min-w-0">
                 <div className="text-xs text-muted-foreground">ลูกค้า</div>
-                <div>{companyName ?? "—"}</div>
+                <div className="break-words">{companyName ?? "—"}</div>
               </div>
             </div>
             <div className="flex items-start gap-2">
               <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />
-              <div>
+              <div className="min-w-0">
                 <div className="text-xs text-muted-foreground">ไซต์</div>
                 {site ? (
-                  <Link href={`/sites/${site.id}`} className="text-primary hover:underline">
+                  // Under a thumb the link reaches into the space above and
+                  // below its line: a full-height target, the card no taller.
+                  <Link
+                    href={`/sites/${site.id}`}
+                    className="break-words rounded text-primary hover:underline active:opacity-70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:-my-3 pointer-coarse:inline-block pointer-coarse:py-3"
+                  >
                     {site.name}
                   </Link>
                 ) : (
@@ -388,16 +402,18 @@ export function CaseDetail({
             </div>
             <div className="flex items-start gap-2">
               <User className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />
-              <div>
+              <div className="min-w-0">
                 <div className="text-xs text-muted-foreground">ผู้ติดต่อ</div>
-                <div>
-                  {contact?.name ?? "—"}
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                  <span className="min-w-0 break-words">{contact?.name ?? "—"}</span>
+                  {/* Calling the contact is what this line is for on site, so
+                      under a thumb the number is a full-height target. */}
                   {contact?.phone ? (
                     <a
                       href={`tel:${contact.phone}`}
-                      className="ml-2 inline-flex items-center gap-1 text-primary hover:underline"
+                      className="inline-flex items-center gap-1 whitespace-nowrap rounded-md text-primary hover:underline active:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:-mx-2 pointer-coarse:min-h-(--control-h) pointer-coarse:px-2"
                     >
-                      <Phone className="h-3.5 w-3.5" /> {contact.phone}
+                      <Phone className="h-4 w-4" /> {contact.phone}
                     </a>
                   ) : null}
                 </div>
@@ -407,10 +423,10 @@ export function CaseDetail({
         </Card>
 
         {/* Affected machines */}
-        <Card>
+        <Card className="min-w-0">
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
-              <Box className="h-4 w-4" /> เครื่องที่มีปัญหา ({caseAssets.length})
+              <Box className="h-4 w-4 shrink-0" /> เครื่องที่มีปัญหา ({caseAssets.length})
             </CardTitle>
           </CardHeader>
           <CardContent>
@@ -423,21 +439,24 @@ export function CaseDetail({
                 {caseAssets.map((a) => (
                   <div
                     key={a.id}
-                    className="flex items-center justify-between gap-2 rounded-md px-1 py-1.5 hover:bg-muted/40"
+                    className="flex items-center justify-between gap-2 rounded-md pr-1 hover:bg-muted/40 has-[a:active]:bg-muted/70"
                   >
+                    {/* The padding is the link's, so the whole line opens the
+                        asset. A long name wraps: the serial after it is what
+                        tells two machines of one model apart. */}
                     <Link
                       href={`/assets/${a.id}`}
-                      className="min-w-0 flex-1 truncate text-sm hover:text-primary"
+                      className="min-w-0 flex-1 break-words rounded-md py-1.5 pl-1 text-sm hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:py-3"
                     >
                       {a.name}
                       {a.serial ? (
-                        <span className="ml-1 font-mono text-xs text-muted-foreground">
+                        <span className="ml-1 font-mono text-xs text-muted-foreground [overflow-wrap:anywhere]">
                           {a.serial}
                         </span>
                       ) : null}
                     </Link>
                     {a.condition ? (
-                      <Badge tone={CONDITION_TONE[a.condition]}>
+                      <Badge tone={CONDITION_TONE[a.condition]} className="shrink-0">
                         {CONDITION_LABEL[a.condition]}
                       </Badge>
                     ) : null}
@@ -449,13 +468,16 @@ export function CaseDetail({
         </Card>
 
         {/* Editable details */}
-        <Card className="lg:col-span-2">
-          <CardHeader className="flex-row items-center justify-between">
+        <Card className="min-w-0 lg:col-span-2">
+          <CardHeader className="flex-row items-center justify-between gap-2">
             <CardTitle className="flex items-center gap-2">
-              <Pencil className="h-4 w-4" /> รายละเอียดเคส
+              <Pencil className="h-4 w-4 shrink-0" /> รายละเอียดเคส
             </CardTitle>
+            {/* From sm up the form fits a screen and saves from here. On a
+                phone it is several screens long, so the button (and the
+                error) move to its end — see the foot of the form. */}
             {canManage ? (
-              <Button onClick={submit} disabled={saving || pending}>
+              <Button className="max-sm:hidden" onClick={submit} disabled={saving || pending}>
                 {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
                 {saving ? "กำลังบันทึก…" : "บันทึก"}
               </Button>
@@ -464,10 +486,17 @@ export function CaseDetail({
           <CardContent>
             <form onSubmit={submit} className="space-y-4">
               {error ? (
-                <p className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>
+                <p
+                  role="alert"
+                  className="break-words rounded-md bg-red-50 px-3 py-2 text-sm text-red-700 max-sm:hidden"
+                >
+                  {error}
+                </p>
               ) : null}
-              <div className="grid gap-3 sm:grid-cols-2">
-                <div>
+              {/* Each grid names its one column below sm: left to itself a
+                  grid sizes that column to its widest child. */}
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div className="min-w-0">
                   <Label htmlFor="subject">หัวข้อ *</Label>
                   <Input
                     id="subject"
@@ -484,10 +513,14 @@ export function CaseDetail({
                     value={form.customer_wo_ref}
                     onChange={(e) => set("customer_wo_ref", e.target.value)}
                     disabled={!canManage}
+                    // A code, not prose: a phone's autocorrect would rewrite it.
+                    autoCapitalize="none"
+                    autoCorrect="off"
+                    spellCheck={false}
                   />
                 </div>
               </div>
-              <div className="grid gap-3 sm:grid-cols-3">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 md:grid-cols-3">
                 <div>
                   <Label htmlFor="case_type">ประเภท</Label>
                   <Combobox
@@ -509,9 +542,11 @@ export function CaseDetail({
                   />
                 </div>
                 <div>
-                  <Label>วันที่</Label>
+                  <Label htmlFor="case_date">วันที่</Label>
                   <DatePicker
+                    id="case_date"
                     value={form.case_date}
+                    disabled={!canManage}
                     onChange={(v) => canManage && changeCaseDate(v)}
                   />
                 </div>
@@ -528,7 +563,7 @@ export function CaseDetail({
                   set("sla_due_at", v);
                 }}
               />
-              <div className="grid gap-3 sm:grid-cols-3">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 md:grid-cols-3">
                 <div>
                   <Label htmlFor="employee">ผู้รับผิดชอบ</Label>
                   <Combobox
@@ -572,7 +607,7 @@ export function CaseDetail({
                   </Select>
                 </div>
               </div>
-              <div className="grid gap-3 sm:grid-cols-2">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div>
                   <Label htmlFor="note">รายละเอียด / อาการ</Label>
                   <Textarea
@@ -603,15 +638,37 @@ export function CaseDetail({
               <p className="text-xs text-muted-foreground">
                 เปลี่ยนลูกค้า ไซต์ หรือรายการเครื่อง ได้จากปุ่มดินสอในหน้ารายการเคส
               </p>
+              {/* The phone's save button: the fields are stacked there, and by
+                  the last of them the card's header is screens away. The
+                  error sits with it. A plain button like the header's, so
+                  Enter in a field still does not save. */}
+              {canManage ? (
+                <div className="space-y-2 sm:hidden">
+                  {error ? (
+                    <p role="alert" className="break-words text-sm text-destructive">
+                      {error}
+                    </p>
+                  ) : null}
+                  <Button
+                    type="button"
+                    className="w-full"
+                    onClick={submit}
+                    disabled={saving || pending}
+                  >
+                    {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
+                    {saving ? "กำลังบันทึก…" : "บันทึก"}
+                  </Button>
+                </div>
+              ) : null}
             </form>
           </CardContent>
         </Card>
 
         {/* Work orders raised for this case */}
-        <Card>
-          <CardHeader className="flex-row items-center justify-between">
+        <Card className="min-w-0">
+          <CardHeader className="flex-row items-center justify-between gap-2">
             <CardTitle className="flex items-center gap-2">
-              <Wrench className="h-4 w-4" /> ใบงานของเคสนี้ ({workOrders.length})
+              <Wrench className="h-4 w-4 shrink-0" /> ใบงานของเคสนี้ ({workOrders.length})
             </CardTitle>
             {canManage ? (
               <Button
@@ -636,21 +693,31 @@ export function CaseDetail({
                     <Link
                       key={w.id}
                       href={`/work-orders/${w.id}`}
-                      className="block rounded-md border border-border px-3 py-2 transition-colors hover:border-primary/50 hover:bg-muted/30"
+                      className="block rounded-md border border-border px-3 py-2 transition-colors hover:border-primary/50 hover:bg-muted/30 active:bg-muted/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                     >
                       <div className="flex items-center justify-between gap-2">
-                        <span className="font-mono text-xs text-muted-foreground">
+                        <span className="min-w-0 truncate font-mono text-xs text-muted-foreground">
                           {woCode(w)}
                         </span>
-                        <Badge tone={s.tone}>{s.label}</Badge>
+                        <Badge tone={s.tone} className="shrink-0">
+                          {s.label}
+                        </Badge>
                       </div>
-                      <div className="mt-0.5 truncate text-sm font-medium">{w.title}</div>
+                      <div className="mt-0.5 line-clamp-2 break-words text-sm font-medium">
+                        {w.title}
+                      </div>
                       <div className="mt-0.5 flex flex-wrap gap-x-3 text-xs text-muted-foreground">
-                        {w.technicianName ? <span>ช่าง {w.technicianName}</span> : null}
-                        {w.scheduled_start ? (
-                          <span>นัด {fmtDateTime(w.scheduled_start)}</span>
+                        {w.technicianName ? (
+                          <span className="min-w-0 break-words">ช่าง {w.technicianName}</span>
                         ) : null}
-                        {w.completed_at ? <span>เสร็จ {fmtDate(w.completed_at)}</span> : null}
+                        {w.scheduled_start ? (
+                          <span className="whitespace-nowrap">
+                            นัด {fmtDateTime(w.scheduled_start)}
+                          </span>
+                        ) : null}
+                        {w.completed_at ? (
+                          <span className="whitespace-nowrap">เสร็จ {fmtDate(w.completed_at)}</span>
+                        ) : null}
                       </div>
                     </Link>
                   );
@@ -661,10 +728,10 @@ export function CaseDetail({
         </Card>
 
         {/* Everyone involved */}
-        <Card>
+        <Card className="min-w-0">
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
-              <Users className="h-4 w-4" /> ผู้เกี่ยวข้อง ({people.length})
+              <Users className="h-4 w-4 shrink-0" /> ผู้เกี่ยวข้อง ({people.length})
             </CardTitle>
           </CardHeader>
           <CardContent>
@@ -679,17 +746,19 @@ export function CaseDetail({
                     key={`${p.role}-${p.name}-${i}`}
                     className="flex items-center justify-between gap-2 rounded-md px-1 py-1.5 hover:bg-muted/40"
                   >
-                    <span className="min-w-0 flex-1 truncate text-sm">
+                    {/* Wraps, not truncates: the hint after the name is a job
+                        code or a phone number, the half worth reading. */}
+                    <span className="min-w-0 flex-1 break-words text-sm">
                       {p.name}
                       {p.hint ? (
-                        <span className="ml-2 font-mono text-xs text-muted-foreground">
+                        <span className="ml-2 whitespace-nowrap font-mono text-xs text-muted-foreground">
                           {p.hint}
                         </span>
                       ) : null}
                     </span>
-                    <span className="shrink-0 rounded-full bg-accent px-2.5 py-0.5 text-xs text-accent-foreground">
+                    <Badge tone="primary" className="shrink-0">
                       {p.role}
-                    </span>
+                    </Badge>
                   </div>
                 ))}
               </div>
@@ -698,10 +767,10 @@ export function CaseDetail({
         </Card>
 
         {/* Attachments */}
-        <Card className="lg:col-span-2">
-          <CardHeader className="flex-row items-center justify-between">
+        <Card className="min-w-0 lg:col-span-2">
+          <CardHeader className="flex-row items-center justify-between gap-2">
             <CardTitle className="flex items-center gap-2">
-              <Paperclip className="h-4 w-4" /> ไฟล์แนบ ({attachments.length})
+              <Paperclip className="h-4 w-4 shrink-0" /> ไฟล์แนบ ({attachments.length})
             </CardTitle>
             {canManage ? (
               <>
@@ -739,25 +808,37 @@ export function CaseDetail({
                 {attachments.map((a) => (
                   <div
                     key={a.id}
-                    className="group flex items-center gap-2 rounded-md px-1 py-1.5 hover:bg-muted/40"
+                    className="group flex items-center gap-2 rounded-md px-1 hover:bg-muted/40"
                   >
                     <FileText className="h-4 w-4 shrink-0 text-muted-foreground" />
+                    {/* The padding is the link's, so the line is the target —
+                        and the delete button beside it is a full one, so a
+                        near miss does not open the file instead. */}
                     <a
                       href={a.url}
                       target="_blank"
                       rel="noreferrer"
-                      className="min-w-0 flex-1 truncate text-sm hover:text-primary"
+                      className="min-w-0 flex-1 truncate rounded-md py-1.5 text-sm hover:text-primary active:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:py-3"
                     >
                       {a.name}
                     </a>
+                    {/* row-actions sits on the wrapper: it shows itself when
+                        something inside it has the keyboard's focus. */}
                     {canManage ? (
-                      <button
-                        onClick={() => removeAttachment(a)}
-                        className="transition-opacity md:opacity-0 md:group-hover:opacity-100"
-                        aria-label="ลบไฟล์แนบ"
-                      >
-                        <Trash2 className="h-3.5 w-3.5 text-destructive" />
-                      </button>
+                      <div className="row-actions flex shrink-0">
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon"
+                          onClick={() => removeAttachment(a)}
+                          aria-label={`ลบไฟล์แนบ ${a.name}`}
+                          title="ลบไฟล์แนบ"
+                          // 32px in a mouse's compact row; the full 44px on touch.
+                          className="h-8 w-8 pointer-coarse:h-11 pointer-coarse:w-11"
+                        >
+                          <Trash2 className="h-4 w-4 text-destructive" />
+                        </Button>
+                      </div>
                     ) : null}
                   </div>
                 ))}

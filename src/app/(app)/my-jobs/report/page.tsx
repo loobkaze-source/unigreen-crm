@@ -40,10 +40,12 @@ export default async function MyWorkReportPage({
     .maybeSingle();
   if (error) throw new Error(error.message);
 
+  // A control's height, so it is a thumb's target on a phone; the negative
+  // margin keeps the arrow on the page's left edge despite the padding.
   const back = (
     <Link
       href="/my-jobs"
-      className="mb-4 inline-flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground print:hidden"
+      className="-ml-2 mb-2 flex h-(--control-h) w-fit items-center gap-2 whitespace-nowrap rounded-md px-2 text-sm text-muted-foreground transition-colors hover:bg-muted hover:text-foreground active:bg-muted/70 active:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring print:hidden"
     >
       <ArrowLeft className="h-4 w-4" /> กลับไปงานของฉัน
     </Link>

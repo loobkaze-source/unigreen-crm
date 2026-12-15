@@ -20,12 +20,19 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { EmptyState } from "@/components/ui/empty-state";
+import { Chip, ChipRow } from "@/components/ui/chip";
 import {
   useDataTable,
-  DataTablePager,
+  DataTableCardFilters,
+  DataTableCardsFooter,
+  DataTableFrame,
   DataTableHead,
   DataTableNoMatch,
   DataTableFilterToggle,
+  DataTableSortSelect,
+  ListCard,
+  listCardsClass,
+  listTableClass,
   type ColumnDef,
 } from "@/components/ui/data-table";
 import { cn } from "@/lib/utils";
@@ -302,114 +309,175 @@ export function WorkOrdersView({
   return (
     <div>
       <PageHeader title="ใบงาน" subtitle="ใบสั่งงานสำรวจ ติดตั้ง และบำรุงรักษาหน้างาน">
-        <Button onClick={openCreate}>
-          <Plus className="h-4 w-4" /> สร้างใบสั่งงาน
+        {/* The short label keeps the button on the title's row on a phone. */}
+        <Button onClick={openCreate} aria-label="สร้างใบสั่งงาน">
+          <Plus className="h-4 w-4" />
+          <span className="sm:hidden">สร้าง</span>
+          <span className="hidden sm:inline">สร้างใบสั่งงาน</span>
         </Button>
       </PageHeader>
 
-      <div className="mb-3 flex flex-wrap items-center gap-1">
-        <span className="mr-1 text-xs font-medium text-muted-foreground">สังกัดงาน</span>
-        <Chip active={board === "all"} onClick={() => setBoardFilter("all")}>
-          ทั้งหมด ({workOrders.length})
-        </Chip>
-        {SERVICE_BOARDS.map((b) => (
+      {/* The container the card / table switch measures. It holds the toolbar
+          and the list only: the form is drawn fixed over the whole screen, and
+          a container would become the box it is fixed to. */}
+      <div className="@container">
+        <ChipRow label="สังกัดงาน" className="mb-3">
           <Chip
-            key={b.value}
-            active={board === b.value}
-            onClick={() => setBoardFilter(b.value)}
+            active={board === "all"}
+            onClick={() => setBoardFilter("all")}
+            count={workOrders.length}
           >
-            {b.label} ({boardCounts.get(b.value) ?? 0})
+            ทั้งหมด
           </Chip>
-        ))}
-        {boardCounts.get(NO_BOARD) ? (
-          <Chip active={board === NO_BOARD} onClick={() => setBoardFilter(NO_BOARD)}>
-            ไม่ระบุ ({boardCounts.get(NO_BOARD)})
-          </Chip>
-        ) : null}
-      </div>
+          {SERVICE_BOARDS.map((b) => (
+            <Chip
+              key={b.value}
+              active={board === b.value}
+              onClick={() => setBoardFilter(b.value)}
+              count={boardCounts.get(b.value) ?? 0}
+            >
+              {b.label}
+            </Chip>
+          ))}
+          {boardCounts.get(NO_BOARD) ? (
+            <Chip
+              active={board === NO_BOARD}
+              onClick={() => setBoardFilter(NO_BOARD)}
+              count={boardCounts.get(NO_BOARD)}
+            >
+              ไม่ระบุ
+            </Chip>
+          ) : null}
+        </ChipRow>
 
-      <div className="mb-4 flex flex-wrap items-center gap-2">
-        <div className="relative max-w-xs flex-1">
-          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-          <Input
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="ค้นหางาน / เลขที่ / ที่อยู่…"
-            className="pl-9"
+        <div className="mb-3 flex flex-wrap items-center gap-2">
+          {/* On a phone the search and the filter button share the first
+              line, which leaves the second to the view switch and the sort
+              picker: the three of them do not fit one line of 360px. From
+              sm up all four are one wrapping row, the button after the
+              switch — and the search keeps a floor there, or the other
+              three would take the row and leave it a sliver. */}
+          <div className="flex w-full items-center gap-2 sm:contents">
+            <div className="relative min-w-0 flex-1 sm:min-w-[11rem] sm:max-w-xs">
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+              <Input
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder="ค้นหางาน / เลขที่ / ที่อยู่…"
+                aria-label="ค้นหาใบงาน"
+                enterKeyHint="search"
+                className="pl-9"
+              />
+            </div>
+            {/* On both tabs: the column filters narrow the schedule as well
+                as the list. Off the paper on the schedule, though: its
+                printout has no filter row for the button to stand for. */}
+            <DataTableFilterToggle
+              table={table}
+              cardsOnly={tab === "schedule"}
+              className={cn("sm:order-1", tab === "schedule" && "print:hidden")}
+            />
+          </div>
+          <div
+            role="group"
+            aria-label="มุมมอง"
+            className="inline-flex h-(--control-h) shrink-0 overflow-hidden rounded-md border border-border bg-card shadow-sm"
+          >
+            <TabBtn active={tab === "list"} onClick={() => setTab("list")} icon={LayoutList}>
+              รายการ
+            </TabBtn>
+            <TabBtn
+              active={tab === "schedule"}
+              onClick={() => setTab("schedule")}
+              icon={CalendarClock}
+            >
+              กำหนดการ
+            </TabBtn>
+          </div>
+          {/* Cards have no header to click; this is their sort, and it hides
+              itself whenever the table shows. On a phone it takes what the
+              view switch leaves of the row rather than a row of its own. */}
+          {tab === "list" ? (
+            <DataTableSortSelect
+              table={table}
+              className="min-w-28 flex-1 sm:order-1 sm:flex-none"
+              options={[
+                {
+                  label: "ยังไม่นัดก่อน",
+                  sort: { key: "scheduled_start", dir: "asc", blanksFirst: true },
+                },
+              ]}
+            />
+          ) : null}
+        </div>
+
+        <ChipRow aria-label="สถานะ" className="mb-4">
+          <Chip active={statusFilter === "all"} onClick={() => setStatusFilter("all")}>
+            ทั้งหมด
+          </Chip>
+          {WO_STATUSES.map((s) => (
+            <Chip
+              key={s.value}
+              active={statusFilter === s.value}
+              onClick={() => setStatusFilter(s.value)}
+            >
+              {s.label}
+            </Chip>
+          ))}
+        </ChipRow>
+
+        {/* The schedule is cards on every screen and has no header row of its
+            own, so there the filters show for a mouse as well. */}
+        {workOrders.length ? (
+          <DataTableCardFilters
+            table={table}
+            sourceRows={workOrders}
+            always={tab === "schedule"}
           />
-        </div>
-        {tab === "list" ? <DataTableFilterToggle table={table} /> : null}
-        <div className="flex rounded-md border border-border bg-card p-0.5">
-          <TabBtn active={tab === "list"} onClick={() => setTab("list")} icon={LayoutList}>
-            รายการ
-          </TabBtn>
-          <TabBtn active={tab === "schedule"} onClick={() => setTab("schedule")} icon={CalendarClock}>
-            กำหนดการ
-          </TabBtn>
-        </div>
-      </div>
+        ) : null}
 
-      {limitHit ? (
-        <p className="mb-3 text-xs text-muted-foreground">
-          {openAlwaysShown
-            ? "แสดงงานที่ยังไม่เสร็จทุกงาน ส่วนงานที่เสร็จแล้วแสดงเฉพาะรายการล่าสุด — พิมพ์ค้นหาเพื่อหารายการที่เก่ากว่า"
-            : "แสดงเฉพาะรายการล่าสุด — พิมพ์ค้นหาเพื่อหารายการที่เก่ากว่า"}
-        </p>
-      ) : null}
-
-      <div className="mb-4 flex flex-wrap gap-1">
-        <Chip active={statusFilter === "all"} onClick={() => setStatusFilter("all")}>
-          ทั้งหมด
-        </Chip>
-        {WO_STATUSES.map((s) => (
-          <Chip
-            key={s.value}
-            active={statusFilter === s.value}
-            onClick={() => setStatusFilter(s.value)}
-          >
-            {s.label}
-          </Chip>
-        ))}
-      </div>
-
-      {workOrders.length === 0 ? (
-        <EmptyState
-          icon={Wrench}
-          title="ยังไม่มีใบสั่งงาน"
-          description="สร้างใบสั่งงานแรกเพื่อมอบหมายงานหน้างานให้ทีมช่าง"
-          action={
-            <Button onClick={openCreate}>
-              <Plus className="h-4 w-4" /> สร้างใบสั่งงาน
-            </Button>
-          }
-        />
-      ) : tab === "list" ? (
-        <>
-          {/* Phones get cards — the full table has too many columns to read on
-              a narrow screen, and technicians work from this list on site.
-              The pager renders here too: without it a phone could never reach
-              past the first page, with nothing saying rows were missing. */}
-          <div className="md:hidden">
-            <div className="space-y-2">
+        {workOrders.length === 0 ? (
+          <EmptyState
+            icon={Wrench}
+            title="ยังไม่มีใบสั่งงาน"
+            description="สร้างใบสั่งงานแรกเพื่อมอบหมายงานหน้างานให้ทีมช่าง"
+            action={
+              <Button onClick={openCreate}>
+                <Plus className="h-4 w-4" /> สร้างใบสั่งงาน
+              </Button>
+            }
+          />
+        ) : tab === "list" ? (
+          <>
+            {/* Cards where the list is narrow or under a thumb: six columns do
+                not fit a phone and are cramped on a tablet. A card carries the
+                same edit and delete as a table row, and the footer brings the
+                pager with it, so every page can be reached from either shape. */}
+            <div className={listCardsClass}>
               {table.rows.map((w) => (
-                <ScheduleCard
+                <JobCard
                   key={w.id}
                   w={w}
                   techName={techName(w.technician_id)}
                   companyName={companyName(w.company_id)}
+                  showDate
+                  actions={
+                    <JobActions
+                      code={woCode(w)}
+                      onEdit={(e) => openEdit(w, e)}
+                      onDelete={(e) => remove(w, e)}
+                    />
+                  }
                 />
               ))}
+              <DataTableCardsFooter table={table} />
             </div>
-            {table.rows.length === 0 ? (
-              <p className="rounded-lg border border-border bg-card px-4 py-10 text-center text-sm text-muted-foreground">
-                ไม่พบรายการที่ตรงกับตัวกรอง — แก้คำค้นหรือตัวกรองได้เลย
-              </p>
-            ) : null}
-            <DataTablePager table={table} />
-          </div>
 
-          <div className="hidden overflow-hidden rounded-lg border border-border bg-card shadow-sm md:block">
-            <table className="w-full text-sm">
+            <DataTableFrame
+              table={table}
+              className={listTableClass}
+              tableClassName="min-w-[48rem]"
+            >
               <DataTableHead
                 table={table}
                 sourceRows={workOrders}
@@ -426,50 +494,62 @@ export function WorkOrdersView({
                     onDelete={(e) => remove(w, e)}
                   />
                 ))}
-              <DataTableNoMatch table={table} />
-            </tbody>
-            </table>
-          <DataTablePager table={table} />
+                <DataTableNoMatch table={table} />
+              </tbody>
+            </DataTableFrame>
+          </>
+        ) : agenda.groups.length === 0 && agenda.noDate.length === 0 ? (
+          <p className="rounded-lg border border-dashed border-border bg-card/50 px-4 py-10 text-center text-sm text-muted-foreground">
+            ไม่พบรายการที่ตรงกับตัวกรอง — แก้คำค้นหรือตัวกรองด้านบนได้เลย
+          </p>
+        ) : (
+          <div className="space-y-6">
+            {agenda.groups.map(([date, items]) => (
+              <div key={date}>
+                <h3 className="mb-2 text-sm font-semibold">
+                  {format(new Date(date), "EEEE", { locale: th })} {fmtDate(date)}
+                </h3>
+                <div className="space-y-2">
+                  {items.map((w) => (
+                    <JobCard
+                      key={w.id}
+                      w={w}
+                      techName={techName(w.technician_id)}
+                      companyName={companyName(w.company_id)}
+                    />
+                  ))}
+                </div>
+              </div>
+            ))}
+            {agenda.noDate.length > 0 ? (
+              <div>
+                <h3 className="mb-2 text-sm font-semibold text-muted-foreground">
+                  ยังไม่นัดหมาย
+                </h3>
+                <div className="space-y-2">
+                  {agenda.noDate.map((w) => (
+                    <JobCard
+                      key={w.id}
+                      w={w}
+                      techName={techName(w.technician_id)}
+                      companyName={companyName(w.company_id)}
+                    />
+                  ))}
+                </div>
+              </div>
+            ) : null}
           </div>
-        </>
-      ) : (
-        <div className="space-y-6">
-          {agenda.groups.map(([date, items]) => (
-            <div key={date}>
-              <h3 className="mb-2 text-sm font-semibold">
-                {format(new Date(date), "EEEE", { locale: th })} {fmtDate(date)}
-              </h3>
-              <div className="space-y-2">
-                {items.map((w) => (
-                  <ScheduleCard
-                    key={w.id}
-                    w={w}
-                    techName={techName(w.technician_id)}
-                    companyName={companyName(w.company_id)}
-                  />
-                ))}
-              </div>
-            </div>
-          ))}
-          {agenda.noDate.length > 0 ? (
-            <div>
-              <h3 className="mb-2 text-sm font-semibold text-muted-foreground">
-                ยังไม่นัดหมาย
-              </h3>
-              <div className="space-y-2">
-                {agenda.noDate.map((w) => (
-                  <ScheduleCard
-                    key={w.id}
-                    w={w}
-                    techName={techName(w.technician_id)}
-                    companyName={companyName(w.company_id)}
-                  />
-                ))}
-              </div>
-            </div>
-          ) : null}
-        </div>
-      )}
+        )}
+
+        {/* Under the list, where a reader who has run out of rows looks. */}
+        {limitHit ? (
+          <p className="mt-3 text-xs text-muted-foreground">
+            {openAlwaysShown
+              ? "แสดงงานที่ยังไม่เสร็จทุกงาน ส่วนงานที่เสร็จแล้วแสดงเฉพาะรายการล่าสุด — พิมพ์ค้นหาเพื่อหารายการที่เก่ากว่า"
+              : "แสดงเฉพาะรายการล่าสุด — พิมพ์ค้นหาเพื่อหารายการที่เก่ากว่า"}
+          </p>
+        ) : null}
+      </div>
 
       {open ? (
         <WorkOrderModal
@@ -504,22 +584,25 @@ function WorkOrderRow({
   onDelete: (e: React.MouseEvent) => void;
 }) {
   const s = statusMeta(w.status);
-  const p = priorityMeta(w.priority);
   return (
     <tr className="group border-b border-border last:border-0 hover:bg-muted/30">
       <td className="px-4 py-3">
-        <Link href={`/work-orders/${w.id}`} className="block">
-          <div className="flex items-center gap-2">
-            <span className="font-mono text-xs text-muted-foreground">
+        {/* A tablet on its side shows this table under a thumb. The link then
+            takes in the cell's padding — the margin that undoes it leaves the
+            row as tall as it was — so the target is the whole row's height. */}
+        <Link
+          href={`/work-orders/${w.id}`}
+          className="block rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:-my-3 pointer-coarse:py-3"
+        >
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+            <span className="whitespace-nowrap font-mono text-xs text-muted-foreground">
               {woCode(w)}
             </span>
-            {w.priority !== "normal" && w.priority !== "low" ? (
-              <Badge tone={p.tone}>{p.label}</Badge>
-            ) : null}
+            <PriorityBadge w={w} />
           </div>
-          <div className="font-medium hover:text-primary">{w.title}</div>
+          <div className="break-words font-medium hover:text-primary">{w.title}</div>
           {companyName ? (
-            <div className="text-xs text-muted-foreground">{companyName}</div>
+            <div className="break-words text-xs text-muted-foreground">{companyName}</div>
           ) : null}
         </Link>
       </td>
@@ -540,61 +623,142 @@ function WorkOrderRow({
         <Badge tone={s.tone}>{s.label}</Badge>
       </td>
       <td className="px-4 py-3 text-muted-foreground">{techName || "—"}</td>
-      <td className="px-4 py-3 text-muted-foreground">
+      <td className="whitespace-nowrap px-4 py-3 tabular-nums text-muted-foreground">
         {w.scheduled_start ? fmtDateTime(w.scheduled_start) : "—"}
       </td>
       <td className="px-4 py-3">
-        <div className="flex justify-end gap-1 transition-opacity md:opacity-0 md:group-hover:opacity-100">
-          <Button variant="ghost" size="icon" onClick={onEdit}>
-            <Pencil className="h-4 w-4" />
-          </Button>
-          <Button variant="ghost" size="icon" onClick={onDelete}>
-            <Trash2 className="h-4 w-4 text-destructive" />
-          </Button>
+        <div className="row-actions flex justify-end gap-1">
+          <JobActions code={woCode(w)} onEdit={onEdit} onDelete={onDelete} />
         </div>
       </td>
     </tr>
   );
 }
 
-function ScheduleCard({
+/**
+ * Only the priorities that change what happens next get a badge: "ปกติ" and
+ * "ต่ำ" on every job would bury the few that are urgent.
+ */
+function PriorityBadge({ w }: { w: WorkOrder }) {
+  if (w.priority === "normal" || w.priority === "low") return null;
+  const p = priorityMeta(w.priority);
+  return <Badge tone={p.tone}>{p.label}</Badge>;
+}
+
+/**
+ * Edit and delete for one job — the same pair at the end of a table row and
+ * on a card. Icons alone, so each is named with the job it acts on.
+ */
+function JobActions({
+  code,
+  onEdit,
+  onDelete,
+}: {
+  code: string;
+  onEdit: (e: React.MouseEvent) => void;
+  onDelete: (e: React.MouseEvent) => void;
+}) {
+  return (
+    <>
+      <Button
+        variant="ghost"
+        size="icon"
+        onClick={onEdit}
+        aria-label={`แก้ไข ${code}`}
+        title="แก้ไข"
+      >
+        <Pencil className="h-4 w-4" />
+      </Button>
+      <Button
+        variant="ghost"
+        size="icon"
+        onClick={onDelete}
+        aria-label={`ลบ ${code}`}
+        title="ลบ"
+      >
+        <Trash2 className="h-4 w-4 text-destructive" />
+      </Button>
+    </>
+  );
+}
+
+/**
+ * One job as a card: the list's card view, and each line of the schedule.
+ *
+ * The schedule files its cards under a heading for the day, so there the card
+ * leads with the time alone. The list runs across many days and holds jobs
+ * with no appointment at all, so there (`showDate`) the card spells the
+ * appointment out in full instead — a bare "09:00" says nothing without its
+ * day.
+ */
+function JobCard({
   w,
   techName,
   companyName,
+  showDate = false,
+  actions,
 }: {
   w: WorkOrder;
   techName?: string;
   companyName?: string;
+  showDate?: boolean;
+  /** Edit / delete, for the list's cards; the schedule's carry none. */
+  actions?: React.ReactNode;
 }) {
   const s = statusMeta(w.status);
   return (
-    <Link
+    <ListCard
       href={`/work-orders/${w.id}`}
-      className="flex items-center gap-3 rounded-lg border border-border bg-card px-4 py-3 shadow-sm transition-shadow hover:shadow-md"
-    >
-      <div className="w-14 shrink-0 text-center">
-        <div className="text-sm font-semibold">
-          {w.scheduled_start
-            ? fmtTime(w.scheduled_start)
-            : "--:--"}
-        </div>
-      </div>
-      <div className="min-w-0 flex-1">
-        <div className="flex items-center gap-2">
-          <span className="font-mono text-xs text-muted-foreground">
-            {woCode(w)}
+      leading={
+        showDate ? undefined : (
+          <span
+            className={cn(
+              "block w-11 whitespace-nowrap text-center text-sm font-semibold tabular-nums",
+              !w.scheduled_start && "text-muted-foreground"
+            )}
+          >
+            {w.scheduled_start ? fmtTime(w.scheduled_start) : "--:--"}
           </span>
+        )
+      }
+      code={woCode(w)}
+      title={w.title}
+      badges={
+        <>
           <Badge tone={s.tone}>{s.label}</Badge>
-        </div>
-        <div className="truncate font-medium">{w.title}</div>
-        <div className="truncate text-xs text-muted-foreground">
-          {[typeLabel(w.type), companyName, techName].filter(Boolean).join(" · ")}
-        </div>
-      </div>
-    </Link>
+          <PriorityBadge w={w} />
+        </>
+      }
+      meta={
+        <>
+          {showDate ? (
+            <span className="whitespace-nowrap tabular-nums">
+              {w.scheduled_start
+                ? `นัดหมาย ${fmtDateTime(w.scheduled_start)}`
+                : "ยังไม่นัดหมาย"}
+            </span>
+          ) : null}
+          {/* Whose job it is gets a line to itself: at the end of the line
+              below it would be the first thing cut. */}
+          {companyName ? <span className="truncate">{companyName}</span> : null}
+          {/* What the table's ประเภท column holds: the system, CM / PM, and
+              who pays — in words: status and priority are the card's badges. */}
+          <span className="truncate">
+            {[typeLabel(w.type), w.job_class, billingMeta(w.billing)?.label]
+              .filter(Boolean)
+              .join(" · ")}
+          </span>
+          <span className="truncate">
+            {techName ? `ช่าง ${techName}` : "ยังไม่มอบหมายช่าง"}
+          </span>
+        </>
+      }
+      actions={actions}
+    />
   );
 }
 
+/** One side of the รายการ / กำหนดการ switch; the group around it is the frame. */
 function TabBtn({
   active,
   onClick,
@@ -608,37 +772,19 @@ function TabBtn({
 }) {
   return (
     <button
+      type="button"
       onClick={onClick}
+      aria-pressed={active}
       className={cn(
-        "inline-flex items-center gap-1.5 rounded px-3 py-1 text-sm font-medium transition-colors",
-        active ? "bg-primary text-white" : "text-muted-foreground hover:bg-muted"
-      )}
-    >
-      <Icon className="h-4 w-4" />
-      {children}
-    </button>
-  );
-}
-
-function Chip({
-  active,
-  onClick,
-  children,
-}: {
-  active: boolean;
-  onClick: () => void;
-  children: React.ReactNode;
-}) {
-  return (
-    <button
-      onClick={onClick}
-      className={cn(
-        "rounded-full border px-3 py-1 text-xs font-medium transition-colors",
+        // The ring is drawn inside: the group clips what spills out.
+        "inline-flex items-center gap-1.5 whitespace-nowrap px-3 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
         active
-          ? "border-primary bg-primary text-white"
-          : "border-border bg-card text-muted-foreground hover:bg-muted"
+          ? "bg-primary text-primary-foreground focus-visible:ring-white/80 active:opacity-90"
+          : "text-muted-foreground hover:bg-muted hover:text-foreground active:bg-muted/70"
       )}
     >
+      {/* Words alone on a phone, where the sort picker shares this row. */}
+      <Icon className="hidden h-4 w-4 sm:block" />
       {children}
     </button>
   );

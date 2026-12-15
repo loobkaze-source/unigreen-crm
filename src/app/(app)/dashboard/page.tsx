@@ -11,6 +11,8 @@ import {
 } from "lucide-react";
 import { row, rows } from "@/lib/data";
 import { fmtDate } from "@/lib/format";
+import { PageHeader } from "@/components/app/page-header";
+import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
 import { cn, formatCurrency } from "@/lib/utils";
@@ -24,6 +26,13 @@ import { requireFullAccess } from "@/lib/page-access";
  * Board instead. Set it to false to bring the dashboard back.
  */
 const DASHBOARD_HIDDEN = true;
+
+/**
+ * The "see all" link in a card's heading. The negative margin lets the target
+ * be a full control tall while the heading stays close to its title's height.
+ */
+const HEADER_LINK =
+  "-my-2 inline-flex min-h-(--control-h) shrink-0 items-center gap-1 whitespace-nowrap rounded-md text-sm font-medium text-primary hover:underline active:opacity-80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
 
 export default async function DashboardPage() {
   if (DASHBOARD_HIDDEN) redirect("/service-board");
@@ -108,56 +117,58 @@ export default async function DashboardPage() {
       value: formatCurrency(wonValue),
       icon: Trophy,
       href: "/deals",
-      tone: "text-green-700 bg-green-100",
+      tone: "text-green-700 bg-green-100 dark:bg-green-950/60 dark:text-green-400",
     },
     {
       label: "ลูกค้ามุ่งหวังที่เปิดอยู่",
       value: String(openLeads),
       icon: UserPlus,
       href: "/leads",
-      tone: "text-amber-700 bg-amber-100",
+      tone: "text-amber-700 bg-amber-100 dark:bg-amber-950/60 dark:text-amber-400",
     },
     {
       label: "ผู้ติดต่อ",
       value: String(contactsCount ?? 0),
       icon: Users,
       href: "/contacts",
-      tone: "text-sky-700 bg-sky-100",
+      tone: "text-sky-700 bg-sky-100 dark:bg-sky-950/60 dark:text-sky-400",
     },
   ];
   const stats = showPipeline ? allStats : allStats.filter((s) => s.href !== "/deals");
 
   return (
     <div>
-      <div className="mb-6">
-        <h1 className="text-xl font-bold tracking-tight">
-          ยินดีต้อนรับกลับมา, {greetingName} 👋
-        </h1>
-        <p className="mt-0.5 text-sm text-muted-foreground">
-          นี่คือภาพรวมของ {org.name}
-        </p>
-      </div>
+      <PageHeader
+        title={`ยินดีต้อนรับกลับมา, ${greetingName} 👋`}
+        subtitle={`นี่คือภาพรวมของ ${org.name}`}
+      />
 
-      {/* Stat cards */}
+      {/* Stat cards. Four across only on the widest screens: beside the
+          sidebar a quarter of the page is too little room for an eight-figure
+          amount next to its icon. */}
       <div
         className={cn(
-          "grid gap-4 sm:grid-cols-2",
-          showPipeline ? "lg:grid-cols-4" : "lg:grid-cols-2"
+          "grid grid-cols-1 gap-4 sm:grid-cols-2",
+          showPipeline && "2xl:grid-cols-4"
         )}
       >
         {stats.map((s) => (
-          <Link key={s.label} href={s.href}>
-            <Card className="transition-shadow hover:shadow-md">
-              <CardContent className="flex items-center justify-between p-5">
-                <div>
+          <Link
+            key={s.label}
+            href={s.href}
+            className="rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            <Card className="transition-[box-shadow,background-color] hover:shadow-md active:bg-muted">
+              <CardContent className="flex items-center justify-between gap-3 p-(--card-pad)">
+                <div className="min-w-0">
                   <div className="text-sm text-muted-foreground">{s.label}</div>
-                  <div className="mt-1 text-2xl font-bold tracking-tight">
+                  <div className="mt-1 truncate text-2xl font-bold tracking-tight">
                     {s.value}
                   </div>
                 </div>
                 <span
                   className={cn(
-                    "flex h-11 w-11 items-center justify-center rounded-lg",
+                    "flex h-11 w-11 shrink-0 items-center justify-center rounded-lg",
                     s.tone
                   )}
                 >
@@ -169,17 +180,14 @@ export default async function DashboardPage() {
         ))}
       </div>
 
-      <div className="mt-6 grid gap-6 lg:grid-cols-3">
+      <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-3">
         {/* Pipeline breakdown */}
         {showPipeline ? (
-          <Card className="lg:col-span-2">
-            <CardHeader className="flex-row items-center justify-between">
+          <Card className="min-w-0 lg:col-span-2">
+            <CardHeader className="flex-row items-center justify-between gap-3">
               <CardTitle>ไปป์ไลน์ตามขั้นตอน</CardTitle>
-              <Link
-                href="/deals"
-                className="inline-flex items-center gap-1 text-sm font-medium text-primary hover:underline"
-              >
-                ดูกระดาน <ArrowUpRight className="h-3.5 w-3.5" />
+              <Link href="/deals" className={HEADER_LINK}>
+                ดูกระดาน <ArrowUpRight className="h-4 w-4" />
               </Link>
             </CardHeader>
             <CardContent>
@@ -194,12 +202,12 @@ export default async function DashboardPage() {
                 <div className="space-y-4">
                   {breakdown.map((b) => (
                     <div key={b.id}>
-                      <div className="mb-1 flex items-center justify-between text-sm">
-                        <span className="font-medium">
+                      <div className="mb-1 flex items-start justify-between gap-3 text-sm">
+                        <span className="min-w-0 break-words font-medium">
                           {b.name}{" "}
                           <span className="text-muted-foreground">({b.count})</span>
                         </span>
-                        <span className="text-muted-foreground">
+                        <span className="shrink-0 whitespace-nowrap text-muted-foreground">
                           {formatCurrency(b.value)}
                         </span>
                       </div>
@@ -221,14 +229,11 @@ export default async function DashboardPage() {
         ) : null}
 
         {/* Upcoming activities */}
-        <Card className={showPipeline ? undefined : "lg:col-span-3"}>
-          <CardHeader className="flex-row items-center justify-between">
+        <Card className={cn("min-w-0", !showPipeline && "lg:col-span-3")}>
+          <CardHeader className="flex-row items-center justify-between gap-3">
             <CardTitle>งานที่ใกล้ถึงกำหนด</CardTitle>
-            <Link
-              href="/activities"
-              className="inline-flex items-center gap-1 text-sm font-medium text-primary hover:underline"
-            >
-              ทั้งหมด <ArrowUpRight className="h-3.5 w-3.5" />
+            <Link href="/activities" className={HEADER_LINK}>
+              ทั้งหมด <ArrowUpRight className="h-4 w-4" />
             </Link>
           </CardHeader>
           <CardContent>
@@ -242,16 +247,18 @@ export default async function DashboardPage() {
                   const overdue = a.due_date && isPast(new Date(a.due_date));
                   return (
                     <li key={a.id} className="flex items-start justify-between gap-3">
-                      <span className="text-sm">{a.subject}</span>
+                      <span className="min-w-0 break-words text-sm">{a.subject}</span>
+                      {/* Late is said in words as well as in red. */}
                       {a.due_date ? (
-                        <span
-                          className={cn(
-                            "whitespace-nowrap text-xs",
-                            overdue ? "font-medium text-destructive" : "text-muted-foreground"
-                          )}
-                        >
-                          {fmtDate(a.due_date)}
-                        </span>
+                        overdue ? (
+                          <Badge tone="danger" className="shrink-0">
+                            เลยกำหนด {fmtDate(a.due_date)}
+                          </Badge>
+                        ) : (
+                          <span className="shrink-0 whitespace-nowrap pt-0.5 text-xs text-muted-foreground">
+                            {fmtDate(a.due_date)}
+                          </span>
+                        )
                       ) : null}
                     </li>
                   );
@@ -263,7 +270,7 @@ export default async function DashboardPage() {
       </div>
 
       {/* Quick links */}
-      <div className="mt-6 grid gap-4 sm:grid-cols-3">
+      <div className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-3">
         <QuickLink href="/leads" icon={UserPlus} title="เพิ่มลูกค้ามุ่งหวัง" />
         <QuickLink href="/contacts" icon={Users} title="เพิ่มผู้ติดต่อ" />
         <QuickLink href="/companies" icon={Building2} title="เพิ่มบริษัท" />
@@ -284,13 +291,13 @@ function QuickLink({
   return (
     <Link
       href={href}
-      className="flex items-center gap-3 rounded-lg border border-border bg-card px-4 py-3 text-sm font-medium shadow-sm transition-shadow hover:shadow-md"
+      className="flex min-w-0 items-center gap-3 rounded-lg border border-border bg-card px-4 py-3 text-sm font-medium shadow-sm transition-[box-shadow,background-color] hover:shadow-md active:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
     >
-      <span className="flex h-9 w-9 items-center justify-center rounded-md bg-accent text-accent-foreground">
-        <Icon className="h-4.5 w-4.5" />
+      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-accent text-accent-foreground">
+        <Icon className="h-4 w-4" />
       </span>
-      {title}
-      <ArrowUpRight className="ml-auto h-4 w-4 text-muted-foreground" />
+      <span className="min-w-0 break-words">{title}</span>
+      <ArrowUpRight className="ml-auto h-4 w-4 shrink-0 text-muted-foreground" />
     </Link>
   );
 }

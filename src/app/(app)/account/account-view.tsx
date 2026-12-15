@@ -29,16 +29,18 @@ export function AccountView({
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [avatar, setAvatar] = useState(avatarUrl);
+  const [avatarError, setAvatarError] = useState<string | null>(null);
 
   /** Optimistic: the face changes under the finger, then the server catches up. */
   function pickAvatar(url: string | null) {
     const previous = avatar;
     setAvatar(url);
+    setAvatarError(null);
     startTransition(async () => {
       const res = await saveAvatar(url);
       if (!res.ok) {
         setAvatar(previous);
-        return alert(res.error);
+        return setAvatarError(res.error);
       }
       router.refresh();
     });
@@ -69,41 +71,48 @@ export function AccountView({
   }
 
   return (
-    <div className="max-w-2xl space-y-8">
+    <div className="max-w-2xl space-y-6">
       <PageHeader title="บัญชีของฉัน" subtitle="ข้อมูลผู้ใช้และรหัสผ่าน" />
 
       <PushToggle />
 
       {/* Profile card */}
-      <div className="flex items-center gap-4 rounded-lg border border-border bg-card p-5 shadow-sm">
+      <div className="flex items-center gap-4 rounded-lg border border-border bg-card p-4 shadow-sm sm:p-5">
         <Avatar name={name || email} src={avatar} className="h-14 w-14 text-base" />
         <div className="min-w-0">
-          <div className="text-lg font-semibold">{name}</div>
+          <div className="break-words text-lg font-semibold">{name}</div>
           <div className="truncate text-sm text-muted-foreground">{email}</div>
           <div className="mt-2 flex flex-wrap gap-2">
-            <Badge tone="primary">{appRole}</Badge>
+            <Badge tone="primary" className="max-w-full whitespace-normal">
+              {appRole}
+            </Badge>
           </div>
         </div>
       </div>
 
       {/* Pick a face. Sixty of them, so the grid is the whole control — a
           dropdown of thumbnails would be worse in every way. */}
-      <div className="rounded-lg border border-border bg-card p-5 shadow-sm">
-        <div className="mb-1 flex items-center gap-2 text-sm font-medium">
+      <div className="rounded-lg border border-border bg-card p-4 shadow-sm sm:p-5">
+        <h2 className="mb-1 flex items-center gap-2 text-sm font-semibold">
           <Smile className="h-4 w-4 text-primary" /> รูปประจำตัว
-        </div>
+        </h2>
         <p className="mb-4 text-xs text-muted-foreground">
           เลือกรูปที่อยากใช้ — บันทึกให้ทันทีที่กด
         </p>
 
+        {/* Six across is the most that still leaves each face about a thumb
+            wide (43px) on the narrowest phone. */}
         <div className="grid grid-cols-6 gap-2 sm:grid-cols-10">
           <button
             type="button"
             onClick={() => pickAvatar(null)}
             disabled={pending}
             title="ใช้อักษรย่อ"
+            aria-label="ใช้อักษรย่อ"
+            aria-pressed={avatar === null}
             className={cn(
-              "flex aspect-square items-center justify-center rounded-full border text-xs font-semibold text-muted-foreground transition",
+              "flex aspect-square items-center justify-center rounded-full border text-xs font-semibold text-muted-foreground transition active:opacity-80",
+              "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-card",
               avatar === null
                 ? "border-primary ring-2 ring-primary"
                 : "border-dashed border-border hover:bg-muted"
@@ -111,14 +120,17 @@ export function AccountView({
           >
             ย่อ
           </button>
-          {AVATARS.map((url) => (
+          {AVATARS.map((url, i) => (
             <button
               key={url}
               type="button"
               onClick={() => pickAvatar(url)}
               disabled={pending}
+              aria-label={`รูปที่ ${i + 1}`}
+              aria-pressed={url === avatar}
               className={cn(
-                "relative aspect-square overflow-hidden rounded-full ring-2 transition",
+                "relative aspect-square overflow-hidden rounded-full ring-2 transition active:opacity-80",
+                "focus-visible:outline-none focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-card",
                 url === avatar ? "ring-primary" : "ring-transparent hover:ring-border"
               )}
             >
@@ -131,27 +143,21 @@ export function AccountView({
             </button>
           ))}
         </div>
+        {avatarError ? (
+          <p role="alert" className="mt-3 rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">
+            {avatarError}
+          </p>
+        ) : null}
       </div>
 
       {/* Change password */}
-      <div className="rounded-lg border border-border bg-card p-5 shadow-sm">
-        <div className="mb-4 flex items-center gap-2 text-sm font-medium">
+      <div className="rounded-lg border border-border bg-card p-4 shadow-sm sm:p-5">
+        <h2 className="mb-4 flex items-center gap-2 text-sm font-semibold">
           <KeyRound className="h-4 w-4 text-primary" />
           เปลี่ยนรหัสผ่าน
-        </div>
+        </h2>
 
         <form onSubmit={submit} className="space-y-4">
-          {error ? (
-            <p className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">
-              {error}
-            </p>
-          ) : null}
-          {done ? (
-            <p className="flex items-center gap-2 rounded-md bg-green-50 px-3 py-2 text-sm text-green-700">
-              <ShieldCheck className="h-4 w-4" /> เปลี่ยนรหัสผ่านเรียบร้อยแล้ว
-            </p>
-          ) : null}
-
           <div>
             <Label htmlFor="current">รหัสผ่านปัจจุบัน</Label>
             <Input
@@ -187,8 +193,23 @@ export function AccountView({
             />
           </div>
 
+          {/* The outcome is said beside the button that caused it — at the
+              top of the form it was above the fold on a phone. */}
+          {error ? (
+            <p role="alert" className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">
+              {error}
+            </p>
+          ) : null}
+          {done ? (
+            <p
+              role="status"
+              className="flex items-center gap-2 rounded-md bg-green-50 px-3 py-2 text-sm text-green-700"
+            >
+              <ShieldCheck className="h-4 w-4 shrink-0" /> เปลี่ยนรหัสผ่านเรียบร้อยแล้ว
+            </p>
+          ) : null}
           <div className="flex justify-end">
-            <Button type="submit" disabled={pending}>
+            <Button type="submit" disabled={pending} className="w-full sm:w-auto">
               {pending ? "กำลังบันทึก…" : "บันทึกรหัสผ่านใหม่"}
             </Button>
           </div>

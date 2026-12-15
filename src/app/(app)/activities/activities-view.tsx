@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState, useTransition } from "react";
+import { useMemo, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { isPast } from "date-fns";
 import {
@@ -24,12 +24,13 @@ import {
 import type { Activity, ActivityType } from "@/lib/database.types";
 import { PageHeader } from "@/components/app/page-header";
 import { Button } from "@/components/ui/button";
+import { Chip, ChipRow } from "@/components/ui/chip";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select } from "@/components/ui/select";
 import { Combobox } from "@/components/ui/combobox";
 import { Textarea } from "@/components/ui/textarea";
-import { Modal } from "@/components/ui/modal";
+import { Modal, ModalFooter } from "@/components/ui/modal";
 import { EmptyState } from "@/components/ui/empty-state";
 import { cn } from "@/lib/utils";
 import { bangkokDay, fmtDateTime, isoToBangkokInput } from "@/lib/format";
@@ -81,6 +82,7 @@ export function ActivitiesView({
   const [editing, setEditing] = useState<Activity | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
+  const formRef = useRef<HTMLFormElement>(null);
 
   const EMPTY = {
     type: "task" as ActivityType,
@@ -222,22 +224,21 @@ export function ActivitiesView({
         </Button>
       </PageHeader>
 
-      <div className="mb-4 flex flex-wrap items-center gap-1">
-        {FILTERS.map((f) => (
-          <button
-            key={f.value}
-            onClick={() => setFilter(f.value)}
-            className={cn(
-              "rounded-full border px-3 py-1 text-xs font-medium transition-colors",
-              filter === f.value
-                ? "border-primary bg-primary text-white"
-                : "border-border bg-card text-muted-foreground hover:bg-muted"
-            )}
-          >
-            {f.label}
-          </button>
-        ))}
-        <div className="ml-auto inline-flex rounded-md border border-border p-0.5">
+      {/* The chips give way, not the switch: under a thumb they are one line
+          that swipes, and the switch keeps its place at the end of it. */}
+      <div className="mb-4 flex items-center gap-2">
+        <ChipRow className="flex-1" aria-label="สถานะ">
+          {FILTERS.map((f) => (
+            <Chip key={f.value} active={filter === f.value} onClick={() => setFilter(f.value)}>
+              {f.label}
+            </Chip>
+          ))}
+        </ChipRow>
+        <div
+          role="group"
+          aria-label="มุมมอง"
+          className="inline-flex h-(--control-h) shrink-0 overflow-hidden rounded-md border border-border bg-card"
+        >
           {[
             { on: false, icon: List, label: "รายการ" },
             { on: true, icon: CalendarDays, label: "ปฏิทิน" },
@@ -245,15 +246,20 @@ export function ActivitiesView({
             <button
               key={v.label}
               type="button"
+              aria-pressed={asCalendar === v.on}
+              title={v.label}
               onClick={() => setAsCalendar(v.on)}
               className={cn(
-                "inline-flex items-center gap-1.5 rounded px-3 py-1 text-xs font-medium transition-colors",
+                // The ring is drawn inside: the group clips what spills out.
+                "inline-flex items-center gap-1.5 whitespace-nowrap px-3 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring pointer-coarse:px-3.5",
                 asCalendar === v.on
-                  ? "bg-primary text-white"
-                  : "text-muted-foreground hover:text-foreground"
+                  ? "bg-primary text-primary-foreground focus-visible:ring-white/80 active:opacity-90"
+                  : "text-foreground hover:bg-muted active:bg-muted/70"
               )}
             >
-              <v.icon className="h-3.5 w-3.5" /> {v.label}
+              <v.icon className="h-4 w-4" />
+              {/* Icons alone on a phone, where the chips need the width. */}
+              <span className="max-sm:sr-only">{v.label}</span>
             </button>
           ))}
         </div>
@@ -264,7 +270,7 @@ export function ActivitiesView({
       {Object.keys(conflicts.byPerson).length ? (
         <div className="mb-4 flex items-start gap-2 rounded-lg border border-destructive/40 bg-red-50 px-4 py-3 text-sm text-red-700 dark:bg-red-950/40 dark:text-red-400">
           <TriangleAlert className="mt-0.5 h-4 w-4 shrink-0" />
-          <div>
+          <div className="min-w-0">
             <div className="font-medium">
               มีช่างถูกจองซ้อนกัน {Object.keys(conflicts.byPerson).length} รายการ
             </div>
@@ -296,13 +302,20 @@ export function ActivitiesView({
             const overdue =
               !a.done && a.due_date && isPast(new Date(a.due_date));
             return (
+              // On a phone the row is two lines: the text, then the date with
+              // the edit and delete buttons. Side by side, the date and two
+              // thumb-sized buttons left the subject a third of the screen.
               <div
                 key={a.id}
-                className="group flex items-start gap-3 border-b border-border px-4 py-3 last:border-0 hover:bg-muted/30"
+                className="group flex flex-wrap items-start gap-x-3 gap-y-1 border-b border-border px-4 py-3 last:border-0 hover:bg-muted/30 sm:flex-nowrap"
               >
+                {/* The padding and its matching negative margin make the
+                    20px circle a full target (44px under a thumb) inside the
+                    row's own padding, without moving anything. */}
                 <button
+                  type="button"
                   onClick={() => toggle(a)}
-                  className="mt-0.5 text-muted-foreground hover:text-primary"
+                  className="-m-2 -mt-1.5 shrink-0 rounded-full p-2 text-muted-foreground transition-colors hover:text-primary active:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:-m-3 pointer-coarse:-mt-2.5 pointer-coarse:p-3"
                   aria-label={a.done ? "ทำเครื่องหมายว่ายังไม่เสร็จ" : "ทำเครื่องหมายว่าเสร็จ"}
                 >
                   {a.done ? (
@@ -312,14 +325,18 @@ export function ActivitiesView({
                   )}
                 </button>
 
-                <span className="mt-0.5 flex h-6 w-6 items-center justify-center rounded-md bg-accent text-accent-foreground">
+                <span
+                  className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-accent text-accent-foreground"
+                  title={meta.label}
+                >
                   <Icon className="h-3.5 w-3.5" />
+                  <span className="sr-only">{meta.label}</span>
                 </span>
 
                 <div className="min-w-0 flex-1">
                   <div
                     className={cn(
-                      "text-sm font-medium",
+                      "break-words text-sm font-medium",
                       a.done && "text-muted-foreground line-through"
                     )}
                   >
@@ -331,35 +348,56 @@ export function ActivitiesView({
                     </div>
                   ) : null}
                   {related(a).length ? (
-                    <div className="mt-1 flex flex-wrap items-center gap-1 text-xs text-muted-foreground">
-                      <Users2 className="h-3 w-3" />
-                      {related(a).join(" · ")}
+                    <div className="mt-1 flex items-start gap-1 text-xs text-muted-foreground">
+                      <Users2 className="mt-0.5 h-3 w-3 shrink-0" />
+                      <span className="min-w-0 break-words">{related(a).join(" · ")}</span>
                     </div>
                   ) : null}
                   {clashes(a).length ? (
                     <div className="mt-1 flex items-start gap-1 text-xs font-medium text-destructive">
                       <TriangleAlert className="mt-0.5 h-3 w-3 shrink-0" />
-                      <span>ชนกับ {clashes(a).map((c) => c.label).join(" · ")}</span>
+                      <span className="min-w-0 break-words">
+                        ชนกับ {clashes(a).map((c) => c.label).join(" · ")}
+                      </span>
                     </div>
                   ) : null}
                 </div>
 
-                <div className="flex flex-col items-end gap-1">
+                {/* The left padding is the circle and the type icon with their
+                    gaps, so on a phone the date starts under the subject. */}
+                <div className="flex w-full items-center gap-2 pl-[4.25rem] sm:w-auto sm:shrink-0 sm:flex-col sm:items-end sm:gap-1 sm:pl-0">
                   {a.due_date ? (
+                    // Two unbreakable halves: beside the buttons on a narrow
+                    // phone there is room for the date but not for the word
+                    // in front of it, so the line may break between them.
                     <span
                       className={cn(
-                        "whitespace-nowrap text-xs",
+                        "min-w-0 flex-1 text-xs sm:flex-none sm:text-right",
                         overdue ? "font-medium text-destructive" : "text-muted-foreground"
                       )}
                     >
-                      {fmtDateTime(a.due_date)}
+                      {/* Said in words too: red alone is not a message. */}
+                      {overdue ? <span className="whitespace-nowrap">เลยกำหนด </span> : null}
+                      <span className="whitespace-nowrap">{fmtDateTime(a.due_date)}</span>
                     </span>
                   ) : null}
-                  <div className="flex gap-1 transition-opacity md:opacity-0 md:group-hover:opacity-100">
-                    <Button variant="ghost" size="icon" onClick={() => openEdit(a)}>
+                  <div className="row-actions ml-auto flex gap-1 sm:ml-0">
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      onClick={() => openEdit(a)}
+                      aria-label={`แก้ไข ${a.subject}`}
+                      title="แก้ไข"
+                    >
                       <Pencil className="h-4 w-4" />
                     </Button>
-                    <Button variant="ghost" size="icon" onClick={() => remove(a)}>
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      onClick={() => remove(a)}
+                      aria-label={`ลบ ${a.subject}`}
+                      title="ลบ"
+                    >
                       <Trash2 className="h-4 w-4 text-destructive" />
                     </Button>
                   </div>
@@ -374,14 +412,10 @@ export function ActivitiesView({
         open={open}
         onClose={() => setOpen(false)}
         title={editing ? "แก้ไขกิจกรรม" : "เพิ่มกิจกรรม"}
+        size="lg"
       >
-        <form onSubmit={submit} className="space-y-4">
-          {error ? (
-            <p className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">
-              {error}
-            </p>
-          ) : null}
-          <div className="grid grid-cols-2 gap-3">
+        <form ref={formRef} onSubmit={submit} className="space-y-4">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div>
               <Label htmlFor="type">ประเภท</Label>
               <Select
@@ -430,25 +464,32 @@ export function ActivitiesView({
             <div>
               <Label htmlFor="crew">ช่างที่เข้าอบรม</Label>
               {form.technician_ids.length ? (
-                <div className="mb-2 flex flex-wrap gap-1.5">
+                <div className="mb-2 flex flex-wrap gap-1.5 pointer-coarse:gap-2">
                   {form.technician_ids.map((id, i) => (
                     <span
                       key={id}
-                      className="inline-flex items-center gap-1 rounded-full bg-accent px-2.5 py-1 text-sm text-accent-foreground"
+                      className="inline-flex max-w-full items-center gap-1 rounded-full bg-accent py-0.5 pl-3 pr-1 text-sm text-accent-foreground pointer-coarse:py-0 pointer-coarse:pr-0"
                     >
-                      {i + 1}. {techName(id)}
+                      <span className="min-w-0 truncate">
+                        {i + 1}. {techName(id)}
+                      </span>
                       <button
                         type="button"
-                        onClick={() =>
+                        onClick={() => {
                           setForm((f) => ({
                             ...f,
                             technician_ids: f.technician_ids.filter((x) => x !== id),
-                          }))
-                        }
+                          }));
+                          // Taking a name off is an edit, but a button fires
+                          // no change event for the dialog's discard check to
+                          // see, so one is sent by hand.
+                          formRef.current?.dispatchEvent(new Event("change", { bubbles: true }));
+                        }}
                         aria-label={`เอา ${techName(id)} ออก`}
-                        className="rounded-full p-0.5 hover:bg-muted"
+                        title="เอาออก"
+                        className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full transition-colors hover:bg-card/60 active:bg-card focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:h-11 pointer-coarse:w-11"
                       >
-                        <X className="h-3 w-3" />
+                        <X className="h-3.5 w-3.5" />
                       </button>
                     </span>
                   ))}
@@ -473,7 +514,7 @@ export function ActivitiesView({
               />
             </div>
           ) : (
-          <div className="grid grid-cols-3 gap-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
             <div>
               <Label htmlFor="contact_id">ผู้ติดต่อ</Label>
               <Combobox
@@ -511,14 +552,19 @@ export function ActivitiesView({
             </div>
           </div>
           )}
-          <div className="flex justify-end gap-2 pt-2">
+          <ModalFooter>
+            {error ? (
+              <p role="alert" className="text-destructive">
+                {error}
+              </p>
+            ) : null}
             <Button type="button" variant="secondary" onClick={() => setOpen(false)}>
               ยกเลิก
             </Button>
             <Button type="submit" disabled={pending}>
               {pending ? "กำลังบันทึก…" : editing ? "บันทึกการแก้ไข" : "เพิ่มกิจกรรม"}
             </Button>
-          </div>
+          </ModalFooter>
         </form>
       </Modal>
     </div>

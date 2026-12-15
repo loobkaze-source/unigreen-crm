@@ -1,9 +1,9 @@
 "use client";
 
 import { useEffect, useState, useTransition } from "react";
-import { Bell, BellOff, BellRing, Loader2, Share, SquarePlus } from "lucide-react";
+import { Bell, BellOff, BellRing, Loader2, Share, SquarePlus, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { cn } from "@/lib/utils";
+import { useStoredChoice } from "@/lib/use-stored-choice";
 import {
   deletePushSubscription,
   savePushSubscription,
@@ -40,11 +40,23 @@ async function registration() {
 }
 
 /**
+ * Which of the banner's states was put away with its ✕. Remembered per state,
+ * not as one "never again": waving off the install instructions in Safari must
+ * not also hide the offer to turn notifications on once the app is installed.
+ */
+const DISMISSED = ["none", "off", "denied", "ios-install"] as const;
+const YES_NO = ["no", "yes"] as const;
+
+/** The banner's one row, and the gap it leaves when it holds its place. */
+const BANNER_ROW = "min-h-[calc(var(--control-h)+0.75rem)]";
+
+/**
  * Turns job notifications on or off for this phone.
  *
- * `compact` is the banner on งานของฉัน: it shows only while notifications are
- * off (or can't be on yet), and disappears once they are. The full card on the
- * account page also offers a test and a way to turn them off.
+ * `compact` is the banner on งานของฉัน: one row, shown only while notifications
+ * are off (or can't be on yet), gone once they are — or once it is dismissed,
+ * which this browser remembers. The full card on the account page is always
+ * there, and also offers a test and a way to turn them off.
  *
  * The permission prompt only ever comes from a tap — iOS refuses it otherwise,
  * and a prompt on page load is the quickest way to a permanent "no".
@@ -53,6 +65,18 @@ export function PushToggle({ compact = false }: { compact?: boolean }) {
   const [state, setState] = useState<State>("loading");
   const [message, setMessage] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
+  const [dismissed, setDismissed] = useStoredChoice("push-banner.dismissed", DISMISSED, "none");
+  // Whether the banner was on screen the last time this was worked out.
+  const [seen, setSeen] = useStoredChoice("push-banner.seen", YES_NO, "no");
+  const [showHow, setShowHow] = useState(false);
+
+  const bannerUp =
+    compact && (state === "off" || state === "denied" || state === "ios-install") && dismissed !== state;
+  useEffect(() => {
+    if (!compact || state === "loading") return;
+    const next = bannerUp ? "yes" : "no";
+    if (seen !== next) setSeen(next);
+  }, [compact, state, bannerUp, seen, setSeen]);
 
   useEffect(() => {
     let cancelled = false;
@@ -139,8 +163,17 @@ export function PushToggle({ compact = false }: { compact?: boolean }) {
     });
   }
 
-  if (state === "loading") return null;
-  if (compact && (state === "on" || state === "unsupported")) return null;
+  if (state === "loading") {
+    // Finding out takes a moment (the service worker has to answer). Where
+    // the banner was up last time, hold its place meanwhile, so the job cards
+    // do not drop down under a thumb already on its way to one.
+    return compact && seen === "yes" ? (
+      <div aria-hidden className="mb-3 border border-transparent">
+        <div className={BANNER_ROW} />
+      </div>
+    ) : null;
+  }
+  if (compact && !bannerUp) return null;
 
   const body = (() => {
     switch (state) {
@@ -166,7 +199,9 @@ export function PushToggle({ compact = false }: { compact?: boolean }) {
       case "off":
         return (
           <div className="flex flex-wrap items-center gap-3">
-            <p className="flex-1 text-sm text-muted-foreground">
+            {/* A line of its own on a phone: beside the button it would be
+                squeezed into a four-line column. */}
+            <p className="min-w-0 basis-full text-sm text-muted-foreground sm:flex-1 sm:basis-0">
               รับแจ้งเตือนบนมือถือเมื่อได้รับงานใหม่ หรือเมื่องานถูกเลื่อนนัดหรือยกเลิก
             </p>
             <Button onClick={turnOn} disabled={pending} size="lg">
@@ -178,7 +213,7 @@ export function PushToggle({ compact = false }: { compact?: boolean }) {
       case "on":
         return (
           <div className="flex flex-wrap items-center gap-3">
-            <p className="flex-1 text-sm text-muted-foreground">
+            <p className="min-w-0 basis-full text-sm text-muted-foreground sm:flex-1 sm:basis-0">
               มือถือเครื่องนี้จะได้รับแจ้งเตือนงานใหม่ การเลื่อนนัด และการยกเลิกงาน
             </p>
             <Button variant="secondary" onClick={test} disabled={pending}>
@@ -194,15 +229,65 @@ export function PushToggle({ compact = false }: { compact?: boolean }) {
     }
   })();
 
+  if (compact && state !== "on" && state !== "unsupported") {
+    // Turning on is one tap. The two states that cannot be fixed from here
+    // keep their instructions folded away: they are a paragraph each, and this
+    // sits above the job list on every visit.
+    const fixable = state === "off";
+    return (
+      <div className="mb-3 rounded-lg border border-border bg-card shadow-sm">
+        <div className={`flex items-center gap-2 py-1.5 pl-3 pr-1.5 ${BANNER_ROW}`}>
+          <Bell className="h-4 w-4 shrink-0 text-primary" aria-hidden />
+          <span className="min-w-0 flex-1 text-sm font-medium leading-snug">
+            {fixable
+              ? "เปิดแจ้งเตือนงานใหม่"
+              : state === "denied"
+                ? "การแจ้งเตือนถูกปิดอยู่"
+                : "ติดตั้งแอปเพื่อรับแจ้งเตือน"}
+          </span>
+          {fixable ? (
+            <Button onClick={turnOn} disabled={pending}>
+              {pending ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
+              เปิด
+            </Button>
+          ) : (
+            <Button variant="secondary" onClick={() => setShowHow((v) => !v)} aria-expanded={showHow}>
+              {state === "denied" ? "วิธีเปิด" : "วิธีติดตั้ง"}
+            </Button>
+          )}
+          <button
+            type="button"
+            onClick={() => setDismissed(state)}
+            aria-label="ซ่อนแถบแจ้งเตือนนี้"
+            title="ซ่อน"
+            className="inline-flex h-(--control-h) w-(--control-h) shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground active:bg-muted/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+        {!fixable && showHow ? <div className="border-t border-border px-3 py-2.5">{body}</div> : null}
+        {message ? (
+          <p role="status" className="border-t border-border px-3 py-2 text-sm">
+            {message}
+          </p>
+        ) : null}
+      </div>
+    );
+  }
+
   return (
-    <div className={cn("rounded-lg border border-border bg-card p-4 shadow-sm", compact && "mb-4")}>
-      <div className="mb-2 flex items-center gap-2 font-medium">
-        <Bell className="h-4 w-4 text-primary" />
+    <div className="rounded-lg border border-border bg-card p-4 shadow-sm">
+      <div className="mb-2 flex items-center gap-2 text-sm font-semibold">
+        <Bell className="h-4 w-4 text-primary" aria-hidden />
         การแจ้งเตือนบนมือถือ
         {state === "on" && <span className="text-xs font-normal text-success">· เปิดอยู่</span>}
       </div>
       {body}
-      {message && <p className="mt-2 text-sm">{message}</p>}
+      {message && (
+        <p role="status" className="mt-2 text-sm">
+          {message}
+        </p>
+      )}
     </div>
   );
 }

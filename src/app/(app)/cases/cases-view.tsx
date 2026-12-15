@@ -30,15 +30,22 @@ import { Label } from "@/components/ui/label";
 import { Select } from "@/components/ui/select";
 import { Combobox } from "@/components/ui/combobox";
 import { Textarea } from "@/components/ui/textarea";
-import { Modal } from "@/components/ui/modal";
+import { Modal, ModalFooter } from "@/components/ui/modal";
+import { Chip, ChipRow } from "@/components/ui/chip";
 import { DatePicker } from "@/components/ui/date-picker";
 import { EmptyState } from "@/components/ui/empty-state";
 import {
   useDataTable,
-  DataTablePager,
+  DataTableFrame,
   DataTableHead,
   DataTableNoMatch,
   DataTableFilterToggle,
+  DataTableSortSelect,
+  DataTableCardFilters,
+  DataTableCardsFooter,
+  ListCard,
+  listCardsClass,
+  listTableClass,
   type ColumnDef,
 } from "@/components/ui/data-table";
 import { cn } from "@/lib/utils";
@@ -87,6 +94,14 @@ type Attachment = {
   mime: string;
   url: string;
 };
+/**
+ * The remove button at the end of an attachment row: 32px for a mouse, the
+ * full control height under a thumb. The negative margins let it into the
+ * row's own padding, so the row grows by a few pixels and not by the whole
+ * button.
+ */
+const attachmentRemoveClass =
+  "-my-1 -mr-1.5 ml-auto inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-destructive active:bg-muted/70 active:text-destructive focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:h-(--control-h) pointer-coarse:w-(--control-h)";
 const STATUS = CASE_STATUS;
 const STATUS_CHOICES: readonly (CaseStatus | "all")[] = ["all", ...STATUS.map((s) => s.value)];
 const statusMeta = caseStatusMeta;
@@ -601,158 +616,306 @@ export function CasesView({
         ) : null}
       </PageHeader>
 
-      <div className="mb-3 flex flex-wrap items-center gap-1" title="จำค่าที่เลือกล่าสุด">
-        <span className="mr-1 text-xs font-medium text-muted-foreground">สังกัดงาน</span>
-        {BOARD_CHOICES.map((b) => (
-          <Chip key={b} active={boardFilter === b} onClick={() => setBoardFilter(b)}>
-            {b === "all" ? "ทั้งหมด" : b} ({boardCounts[b]})
-          </Chip>
-        ))}
-      </div>
+      {/* The container the list measures itself against: cards while it is
+          narrow, the table once there is room. It ends before the dialogs —
+          a container would hold their fixed overlays inside the list. */}
+      <div className="@container">
+        <ChipRow label="สังกัดงาน" title="จำค่าที่เลือกล่าสุด" className="mb-3">
+          {BOARD_CHOICES.map((b) => (
+            <Chip
+              key={b}
+              active={boardFilter === b}
+              onClick={() => setBoardFilter(b)}
+              count={boardCounts[b]}
+            >
+              {b === "all" ? "ทั้งหมด" : b}
+            </Chip>
+          ))}
+        </ChipRow>
 
-      <div className="mb-4 flex flex-wrap items-center gap-2">
-        <div className="relative max-w-xs flex-1">
-          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-          <Input
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="ค้นหาเคส…"
-            className="pl-9"
-          />
+        <div className="mb-3 flex flex-wrap items-center gap-2">
+          <div className="relative w-full sm:min-w-[11rem] sm:max-w-xs sm:flex-1">
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+            <Input
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="ค้นหาเคส…"
+              aria-label="ค้นหาเคส"
+              enterKeyHint="search"
+              className="pl-9"
+            />
+          </div>
+          {/* The cards have no header to click, so they sort from here. */}
+          <DataTableSortSelect table={table} />
+          <DataTableFilterToggle table={table} />
         </div>
-        <DataTableFilterToggle table={table} />
-        <div className="flex flex-wrap gap-1">
-          <Chip active={statusFilter === "all"} onClick={() => setStatusFilter("all")}>
-            ทั้งหมด ({counts.all})
+
+        <ChipRow aria-label="สถานะ" className="mb-4">
+          <Chip
+            active={statusFilter === "all"}
+            onClick={() => setStatusFilter("all")}
+            count={counts.all}
+          >
+            ทั้งหมด
           </Chip>
           {STATUS.map((s) => (
             <Chip
               key={s.value}
               active={statusFilter === s.value}
               onClick={() => setStatusFilter(s.value)}
+              count={counts[s.value]}
             >
-              {s.label} ({counts[s.value]})
+              {s.label}
             </Chip>
           ))}
-        </div>
-      </div>
+        </ChipRow>
 
-      {limitHit ? (
-        <p className="mb-3 text-xs text-muted-foreground">
-          แสดงเฉพาะรายการล่าสุด — พิมพ์ค้นหาเพื่อหารายการที่เก่ากว่า
-        </p>
-      ) : null}
+        {limitHit ? (
+          <p className="mb-3 text-xs text-muted-foreground">
+            แสดงเฉพาะรายการล่าสุด — พิมพ์ค้นหาเพื่อหารายการที่เก่ากว่า
+          </p>
+        ) : null}
 
-      {cases.length === 0 ? (
-        <EmptyState
-          icon={LifeBuoy}
-          title="ยังไม่มีเคส"
-          description="บันทึกคำร้อง/ปัญหาจากลูกค้าเพื่อติดตามการแก้ไข"
-          action={
-            canManage ? (
-              <Button onClick={openCreate}>
-                <Plus className="h-4 w-4" /> เพิ่มเคส
-              </Button>
-            ) : null
-          }
-        />
-      ) : (
-        <div className="overflow-hidden rounded-lg border border-border bg-card shadow-sm">
-          <table className="w-full text-sm">
-            <DataTableHead
-              table={table}
-              sourceRows={cases}
-              headClassName="uppercase tracking-wide"
-            />
-            <tbody>
+        {cases.length === 0 ? (
+          <EmptyState
+            icon={LifeBuoy}
+            title="ยังไม่มีเคส"
+            description="บันทึกคำร้อง/ปัญหาจากลูกค้าเพื่อติดตามการแก้ไข"
+            action={
+              canManage ? (
+                <Button onClick={openCreate}>
+                  <Plus className="h-4 w-4" /> เพิ่มเคส
+                </Button>
+              ) : null
+            }
+          />
+        ) : (
+          <>
+            <DataTableCardFilters table={table} sourceRows={cases} />
+            <div className={listCardsClass}>
               {table.rows.map((c) => {
                 const meta = statusMeta(c.status);
+                const where = [
+                  siteName(c.site_id),
+                  c.case_type ? typeLabel(c.case_type) : null,
+                  c.employee,
+                ]
+                  .filter(Boolean)
+                  .join(" · ");
+                const names = assetsByCase.get(c.id) ?? [];
                 return (
-                  <tr
+                  <ListCard
                     key={c.id}
-                    className="group border-b border-border last:border-0 hover:bg-muted/30"
-                  >
-                    <td className="whitespace-nowrap px-4 py-3 align-top font-mono text-xs text-muted-foreground">
-                      <Link href={`/cases/${c.id}`} className="hover:text-primary">
-                        {c.code ?? "—"}
-                      </Link>
-                    </td>
-                    <td className="px-4 py-3">
-                      {/* Opening the case goes to its page; the pencil still
-                          opens the structural edit dialog. */}
-                      <Link href={`/cases/${c.id}`} className="block text-left">
-                        <div className="font-medium hover:text-primary">{c.subject}</div>
-                        {c.customer_wo_ref ? (
-                          <div className="font-mono text-xs text-muted-foreground">
-                            WO ref. {c.customer_wo_ref}
-                          </div>
-                        ) : null}
-                        {c.note ? (
-                          <div className="max-w-md truncate text-xs text-muted-foreground">
-                            {c.note}
-                          </div>
-                        ) : null}
-                      </Link>
-                      {(() => {
-                        const names = assetsByCase.get(c.id) ?? [];
-                        if (names.length === 0) return null;
-                        const shown = names.slice(0, 3);
-                        return (
-                          <div className="mt-1 flex flex-wrap gap-1">
-                            {shown.map((n, i) => (
-                              <span
-                                key={i}
-                                className="inline-flex items-center gap-1 rounded-full bg-accent px-2 py-0.5 text-xs text-accent-foreground"
-                              >
-                                <Box className="h-3 w-3" /> {n}
-                              </span>
-                            ))}
-                            {names.length > shown.length ? (
-                              <span className="text-xs text-muted-foreground">
-                                +{names.length - shown.length}
+                    href={`/cases/${c.id}`}
+                    code={c.code ?? "—"}
+                    title={c.subject}
+                    badges={
+                      <>
+                        <Badge tone={meta.tone}>{meta.label}</Badge>
+                        <SlaBadges
+                          c={c}
+                          respondedAt={respondedAt[c.id] ?? null}
+                          now={now}
+                          named
+                        />
+                      </>
+                    }
+                    meta={
+                      <>
+                        {where ? <span className="line-clamp-2">{where}</span> : null}
+                        {c.case_date || c.sla_due_at ? (
+                          <span className="flex flex-wrap gap-x-2">
+                            {c.case_date ? (
+                              <span className="whitespace-nowrap">
+                                วันที่ {fmtDate(c.case_date)}
                               </span>
                             ) : null}
-                          </div>
-                        );
-                      })()}
-                    </td>
-                    <td className="px-4 py-3 text-muted-foreground">{c.case_type ? typeLabel(c.case_type) : "—"}</td>
-                    <td className="px-4 py-3 text-muted-foreground">{c.employee || "—"}</td>
-                    <td className="px-4 py-3 text-muted-foreground">
-                      {siteName(c.site_id) || "—"}
-                    </td>
-                    <td className="px-4 py-3 text-muted-foreground">
-                      {c.case_date
-                        ? fmtDate(c.case_date)
-                        : "—"}
-                    </td>
-                    <td className="px-4 py-3">
-                      <SlaCell c={c} respondedAt={respondedAt[c.id] ?? null} now={now} />
-                    </td>
-                    <td className="px-4 py-3">
-                      <Badge tone={meta.tone}>{meta.label}</Badge>
-                    </td>
-                    <td className="px-4 py-3">
-                      {canManage ? (
-                        <div className="flex justify-end gap-1 transition-opacity md:opacity-0 md:group-hover:opacity-100">
-                          <Button variant="ghost" size="icon" onClick={() => openEdit(c)}>
+                            {c.sla_due_at ? (
+                              <span className="whitespace-nowrap">
+                                ภายใน {fmtDateTime(c.sla_due_at)}
+                              </span>
+                            ) : null}
+                          </span>
+                        ) : null}
+                        {/* One line of text, not the table's chips: both views
+                            are mounted, and a card is read at a glance. */}
+                        {names.length > 0 ? (
+                          <span className="flex items-center gap-1">
+                            <Box className="h-3 w-3 shrink-0" />
+                            <span className="min-w-0 truncate">{names[0]}</span>
+                            {names.length > 1 ? (
+                              <span className="shrink-0">+{names.length - 1}</span>
+                            ) : null}
+                          </span>
+                        ) : null}
+                        {c.customer_wo_ref ? (
+                          <span className="font-mono [overflow-wrap:anywhere]">
+                            WO ref. {c.customer_wo_ref}
+                          </span>
+                        ) : null}
+                        {/* The search reads the note too, so the card shows
+                            where it starts: a case found by its note is then
+                            not there for no visible reason. */}
+                        {c.note ? <span className="line-clamp-1">{c.note}</span> : null}
+                      </>
+                    }
+                    // The structural edit and the delete exist only on this
+                    // list, so a card carries them too.
+                    actions={
+                      canManage ? (
+                        <>
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            onClick={() => openEdit(c)}
+                            aria-label={`แก้ไขเคส ${c.code ?? c.subject}`}
+                            title="แก้ไข"
+                          >
                             <Pencil className="h-4 w-4" />
                           </Button>
-                          <Button variant="ghost" size="icon" onClick={() => remove(c)}>
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            onClick={() => remove(c)}
+                            aria-label={`ลบเคส ${c.code ?? c.subject}`}
+                            title="ลบ"
+                          >
                             <Trash2 className="h-4 w-4 text-destructive" />
                           </Button>
-                        </div>
-                      ) : null}
-                    </td>
-                  </tr>
+                        </>
+                      ) : undefined
+                    }
+                  />
                 );
               })}
-              <DataTableNoMatch table={table} />
-            </tbody>
-          </table>
-          <DataTablePager table={table} />
-        </div>
-      )}
+              <DataTableCardsFooter table={table} />
+            </div>
+
+            <DataTableFrame
+              table={table}
+              className={listTableClass}
+              tableClassName="min-w-[58rem]"
+            >
+              <DataTableHead
+                table={table}
+                sourceRows={cases}
+                headClassName="uppercase tracking-wide"
+              />
+              <tbody>
+                {table.rows.map((c) => {
+                  const meta = statusMeta(c.status);
+                  return (
+                    <tr
+                      key={c.id}
+                      className="group border-b border-border last:border-0 hover:bg-muted/30"
+                    >
+                      {/* A tablet on its side shows this table under a thumb. The
+                          two links into the case then take in the cell's own
+                          padding: a full-height target, and the row no taller. */}
+                      <td className="whitespace-nowrap px-4 py-3 align-top font-mono text-xs text-muted-foreground">
+                        <Link
+                          href={`/cases/${c.id}`}
+                          className="rounded-sm hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:-my-3.5 pointer-coarse:inline-block pointer-coarse:py-3.5"
+                        >
+                          {c.code ?? "—"}
+                        </Link>
+                      </td>
+                      <td className="px-4 py-3">
+                        {/* Opening the case goes to its page; the pencil still
+                            opens the structural edit dialog. */}
+                        <Link
+                          href={`/cases/${c.id}`}
+                          className="block rounded-sm text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:-my-3 pointer-coarse:py-3"
+                        >
+                          <div className="break-words font-medium hover:text-primary">
+                            {c.subject}
+                          </div>
+                          {c.customer_wo_ref ? (
+                            <div className="font-mono text-xs text-muted-foreground [overflow-wrap:anywhere]">
+                              WO ref. {c.customer_wo_ref}
+                            </div>
+                          ) : null}
+                          {/* Clamped, not truncated: a nowrap line would make
+                              the whole note this column's minimum width and
+                              push the status and actions off the table. */}
+                          {c.note ? (
+                            <div className="line-clamp-1 max-w-md text-xs text-muted-foreground">
+                              {c.note}
+                            </div>
+                          ) : null}
+                        </Link>
+                        {(() => {
+                          const names = assetsByCase.get(c.id) ?? [];
+                          if (names.length === 0) return null;
+                          const shown = names.slice(0, 3);
+                          return (
+                            <div className="mt-1 flex flex-wrap gap-1">
+                              {shown.map((n, i) => (
+                                <span
+                                  key={i}
+                                  className="inline-flex items-center gap-1 rounded-full bg-accent px-2 py-0.5 text-xs text-accent-foreground"
+                                >
+                                  <Box className="h-3 w-3 shrink-0" /> {n}
+                                </span>
+                              ))}
+                              {names.length > shown.length ? (
+                                <span className="text-xs text-muted-foreground">
+                                  +{names.length - shown.length}
+                                </span>
+                              ) : null}
+                            </div>
+                          );
+                        })()}
+                      </td>
+                      <td className="px-4 py-3 text-muted-foreground">
+                        {c.case_type ? typeLabel(c.case_type) : "—"}
+                      </td>
+                      <td className="px-4 py-3 text-muted-foreground">{c.employee || "—"}</td>
+                      <td className="px-4 py-3 text-muted-foreground">
+                        {siteName(c.site_id) || "—"}
+                      </td>
+                      <td className="whitespace-nowrap px-4 py-3 text-muted-foreground">
+                        {c.case_date ? fmtDate(c.case_date) : "—"}
+                      </td>
+                      <td className="px-4 py-3">
+                        <SlaCell c={c} respondedAt={respondedAt[c.id] ?? null} now={now} />
+                      </td>
+                      <td className="px-4 py-3">
+                        <Badge tone={meta.tone}>{meta.label}</Badge>
+                      </td>
+                      <td className="px-4 py-3">
+                        {canManage ? (
+                          <div className="row-actions flex justify-end gap-1">
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              onClick={() => openEdit(c)}
+                              aria-label={`แก้ไขเคส ${c.code ?? c.subject}`}
+                              title="แก้ไข"
+                            >
+                              <Pencil className="h-4 w-4" />
+                            </Button>
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              onClick={() => remove(c)}
+                              aria-label={`ลบเคส ${c.code ?? c.subject}`}
+                              title="ลบ"
+                            >
+                              <Trash2 className="h-4 w-4 text-destructive" />
+                            </Button>
+                          </div>
+                        ) : null}
+                      </td>
+                    </tr>
+                  );
+                })}
+                <DataTableNoMatch table={table} />
+              </tbody>
+            </DataTableFrame>
+          </>
+        )}
+      </div>
 
       {/* Straight after a case is opened: the visit it needs, or nothing. */}
       <Modal
@@ -760,45 +923,45 @@ export function CasesView({
         onClose={() => setJustCreated(null)}
         title="เปิดเคสแล้ว"
       >
-        <div className="space-y-4">
-          <p className="text-sm">
-            <span className="font-medium">{justCreated?.subject}</span>
-            <br />
-            สร้างใบงานสำหรับเคสนี้เลยไหม? ลูกค้า ไซต์ ผู้ติดต่อ และเครื่องที่มีปัญหาจะถูกกรอกให้จากเคส
-          </p>
-          <div className="flex justify-end gap-2">
-            <Button variant="secondary" onClick={() => setJustCreated(null)}>
-              ยังไม่สร้าง
-            </Button>
-            <Button
-              onClick={() => router.push(`/work-orders?case=${justCreated?.id ?? ""}`)}
-            >
-              <Wrench className="h-4 w-4" /> สร้างใบงาน
-            </Button>
-          </div>
-        </div>
+        {/* The footer has to be the dialog's own child to reach its edges, so
+            the text and the buttons are not wrapped together. */}
+        <p className="break-words text-sm">
+          <span className="font-medium">{justCreated?.subject}</span>
+          <br />
+          สร้างใบงานสำหรับเคสนี้เลยไหม? ลูกค้า ไซต์ ผู้ติดต่อ และเครื่องที่มีปัญหาจะถูกกรอกให้จากเคส
+        </p>
+        <ModalFooter>
+          <Button variant="secondary" onClick={() => setJustCreated(null)}>
+            ยังไม่สร้าง
+          </Button>
+          <Button onClick={() => router.push(`/work-orders?case=${justCreated?.id ?? ""}`)}>
+            <Wrench className="h-4 w-4" /> สร้างใบงาน
+          </Button>
+        </ModalFooter>
       </Modal>
 
+      {/* xl: the three-up rows of this form need the width on a desktop; on a
+          phone it is a full-height sheet either way. */}
       <Modal
         open={open}
         onClose={() => setOpen(false)}
         title={editing ? "แก้ไขเคส" : "เพิ่มเคส"}
-        size="lg"
+        size="xl"
       >
         <form onSubmit={submit} className="space-y-4">
-          {error ? (
-            <p className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>
-          ) : null}
           {editing ? (
             <div className="rounded-md bg-muted/50 px-3 py-2">
               <div className="text-xs text-muted-foreground">รหัสเคส</div>
-              <div className="font-mono text-sm font-medium">{editing.code ?? "—"}</div>
+              <div className="whitespace-nowrap font-mono text-sm font-medium">
+                {editing.code ?? "—"}
+              </div>
             </div>
           ) : (
             <div>
               <Label htmlFor="dept_code">แผนกที่เปิดเคส</Label>
               <Select
                 id="dept_code"
+                className="sm:max-w-xs"
                 value={form.dept_code}
                 onChange={(e) => setForm({ ...form, dept_code: e.target.value })}
               >
@@ -816,27 +979,36 @@ export function CasesView({
               </p>
             </div>
           )}
-          <div>
-            <Label htmlFor="subject">หัวข้อ *</Label>
-            <Input
-              id="subject"
-              value={form.subject}
-              onChange={(e) => setForm({ ...form, subject: e.target.value })}
-              required
-              autoFocus
-            />
+          {/* Every grid names its one column below sm: left to itself a grid
+              sizes that column to its widest child and the sheet scrolls
+              sideways. */}
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            <div className="min-w-0 lg:col-span-2">
+              <Label htmlFor="subject">หัวข้อ *</Label>
+              <Input
+                id="subject"
+                value={form.subject}
+                onChange={(e) => setForm({ ...form, subject: e.target.value })}
+                required
+                autoFocus
+              />
+            </div>
+            <div className="min-w-0">
+              <Label htmlFor="customer_wo_ref">WO ref. ของลูกค้า (ถ้ามี)</Label>
+              <Input
+                id="customer_wo_ref"
+                value={form.customer_wo_ref}
+                onChange={(e) => setForm({ ...form, customer_wo_ref: e.target.value })}
+                placeholder="รหัสใบงานที่ลูกค้าออกให้ เช่น 9476691D-1004179"
+                // A code, not prose: a phone's autocorrect would rewrite it.
+                autoCapitalize="none"
+                autoCorrect="off"
+                spellCheck={false}
+              />
+            </div>
           </div>
-          <div>
-            <Label htmlFor="customer_wo_ref">WO ref. ของลูกค้า (ถ้ามี)</Label>
-            <Input
-              id="customer_wo_ref"
-              value={form.customer_wo_ref}
-              onChange={(e) => setForm({ ...form, customer_wo_ref: e.target.value })}
-              placeholder="รหัสใบงานที่ลูกค้าออกให้ เช่น 9476691D-1004179"
-            />
-          </div>
-          <div className="grid grid-cols-3 gap-3">
-            <div>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            <div className="min-w-0">
               <Label htmlFor="status">สถานะ</Label>
               <Select
                 id="status"
@@ -850,7 +1022,7 @@ export function CasesView({
                 ))}
               </Select>
             </div>
-            <div>
+            <div className="min-w-0">
               <Label htmlFor="case_type">ประเภท</Label>
               {/* The same list as a job's type, so a job raised from the case
                   starts on the right system. */}
@@ -862,9 +1034,9 @@ export function CasesView({
                 options={woTypeOptions(form.case_type)}
               />
             </div>
-            <div>
-              <Label>วันที่</Label>
-              <DatePicker value={form.case_date} onChange={changeCaseDate} />
+            <div className="min-w-0">
+              <Label htmlFor="case_date">วันที่</Label>
+              <DatePicker id="case_date" value={form.case_date} onChange={changeCaseDate} />
             </div>
           </div>
           <SlaPicker
@@ -878,8 +1050,10 @@ export function CasesView({
               setForm((f) => ({ ...f, sla_due_at: v }));
             }}
           />
-          <div className="grid grid-cols-2 gap-3">
-            <div>
+          {/* Who works the case, then whose case it is: each group is one row
+              on a desktop. */}
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            <div className="min-w-0">
               <Label htmlFor="employee">ผู้รับผิดชอบ</Label>
               <Combobox
                 id="employee"
@@ -902,7 +1076,7 @@ export function CasesView({
                 </p>
               ) : null}
             </div>
-            <div>
+            <div className="min-w-0">
               <Label htmlFor="team">ทีม</Label>
               <Input
                 id="team"
@@ -910,97 +1084,7 @@ export function CasesView({
                 onChange={(e) => setForm({ ...form, team: e.target.value })}
               />
             </div>
-          </div>
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <Label htmlFor="company_id">ลูกค้า</Label>
-              <Combobox
-                id="company_id"
-                value={form.company_id}
-                onChange={changeCompany}
-                placeholder="— ไม่ระบุ —"
-                options={companies.map((c) => ({ value: c.id, label: c.name }))}
-              />
-            </div>
-            <div>
-              <div className="flex items-center justify-between gap-2">
-                <Label htmlFor="contact_id">ผู้ติดต่อ</Label>
-                <button
-                  type="button"
-                  onClick={() => setAddingContact((v) => !v)}
-                  className="text-xs font-medium text-primary active:opacity-70"
-                >
-                  {addingContact ? "ยกเลิก" : "+ เพิ่มผู้ติดต่อใหม่"}
-                </button>
-              </div>
-              <Combobox
-                id="contact_id"
-                value={form.contact_id}
-                onChange={(v) => setForm({ ...form, contact_id: v })}
-                placeholder="— ไม่ระบุ —"
-                options={contactOptions.map((c) => ({ value: c.id, label: c.name }))}
-              />
-              {addingContact ? (
-                <div className="mt-2 space-y-2 rounded-md border border-dashed border-border p-2">
-                  <Input
-                    value={newContact.name}
-                    onChange={(e) => setNewContact({ ...newContact, name: e.target.value })}
-                    placeholder="ชื่อผู้ติดต่อ"
-                    // Enter here means "add this contact", not "save the case".
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter") {
-                        e.preventDefault();
-                        addContact();
-                      }
-                    }}
-                  />
-                  <Input
-                    value={newContact.phone}
-                    onChange={(e) => setNewContact({ ...newContact, phone: e.target.value })}
-                    placeholder="เบอร์โทร"
-                    inputMode="tel"
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter") {
-                        e.preventDefault();
-                        addContact();
-                      }
-                    }}
-                  />
-                  <div className="flex items-center justify-between gap-2">
-                    <p className="text-xs text-muted-foreground">
-                      {form.company_id
-                        ? "จะผูกกับลูกค้าที่เลือกไว้"
-                        : "ยังไม่ได้เลือกลูกค้า — ผู้ติดต่อจะยังไม่ผูกกับบริษัทใด"}
-                    </p>
-                    <Button
-                      type="button"
-                      size="sm"
-                      onClick={addContact}
-                      disabled={!newContact.name.trim() || savingContact}
-                    >
-                      {savingContact ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
-                      {savingContact ? "กำลังเพิ่ม…" : "เพิ่ม"}
-                    </Button>
-                  </div>
-                </div>
-              ) : null}
-            </div>
-          </div>
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <Label htmlFor="site_id">ไซต์</Label>
-              <Combobox
-                id="site_id"
-                value={form.site_id}
-                onChange={changeSite}
-                placeholder={form.company_id ? "— เลือกไซต์ของลูกค้านี้ —" : "— เลือกไซต์ —"}
-                options={sitesOf(sites, form.company_id, form.site_id).map((s) => ({
-                  value: s.id,
-                  label: s.name,
-                }))}
-              />
-            </div>
-            <div>
+            <div className="min-w-0">
               <Label htmlFor="supporter_id">Technical Supporter</Label>
               <Select
                 id="supporter_id"
@@ -1021,13 +1105,109 @@ export function CasesView({
               ) : null}
             </div>
           </div>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            <div className="min-w-0">
+              <Label htmlFor="company_id">ลูกค้า</Label>
+              <Combobox
+                id="company_id"
+                value={form.company_id}
+                onChange={changeCompany}
+                placeholder="— ไม่ระบุ —"
+                options={companies.map((c) => ({ value: c.id, label: c.name }))}
+              />
+            </div>
+            <div className="min-w-0">
+              <div className="flex items-baseline justify-between gap-2">
+                <Label htmlFor="contact_id">ผู้ติดต่อ</Label>
+                {/* A line of small text beside the label; under a thumb its
+                    ::after stretches the target without moving the fields. */}
+                <button
+                  type="button"
+                  onClick={() => setAddingContact((v) => !v)}
+                  aria-expanded={addingContact}
+                  className="relative shrink-0 whitespace-nowrap rounded text-xs font-medium text-primary hover:underline active:opacity-70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:after:absolute pointer-coarse:after:-inset-x-2 pointer-coarse:after:-inset-y-3.5"
+                >
+                  {addingContact ? "ยกเลิก" : "+ เพิ่มผู้ติดต่อใหม่"}
+                </button>
+              </div>
+              <Combobox
+                id="contact_id"
+                value={form.contact_id}
+                onChange={(v) => setForm({ ...form, contact_id: v })}
+                placeholder="— ไม่ระบุ —"
+                options={contactOptions.map((c) => ({ value: c.id, label: c.name }))}
+              />
+              {addingContact ? (
+                <div className="mt-2 space-y-2 rounded-md border border-dashed border-border p-2">
+                  <Input
+                    value={newContact.name}
+                    onChange={(e) => setNewContact({ ...newContact, name: e.target.value })}
+                    placeholder="ชื่อผู้ติดต่อ"
+                    aria-label="ชื่อผู้ติดต่อ"
+                    // Enter here means "add this contact", not "save the case".
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") {
+                        e.preventDefault();
+                        addContact();
+                      }
+                    }}
+                  />
+                  <Input
+                    value={newContact.phone}
+                    onChange={(e) => setNewContact({ ...newContact, phone: e.target.value })}
+                    placeholder="เบอร์โทร"
+                    aria-label="เบอร์โทร"
+                    type="tel"
+                    inputMode="tel"
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") {
+                        e.preventDefault();
+                        addContact();
+                      }
+                    }}
+                  />
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="min-w-0 text-xs text-muted-foreground">
+                      {form.company_id
+                        ? "จะผูกกับลูกค้าที่เลือกไว้"
+                        : "ยังไม่ได้เลือกลูกค้า — ผู้ติดต่อจะยังไม่ผูกกับบริษัทใด"}
+                    </p>
+                    {/* Secondary: the dialog's one filled button is its save. */}
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      size="sm"
+                      onClick={addContact}
+                      disabled={!newContact.name.trim() || savingContact}
+                    >
+                      {savingContact ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
+                      {savingContact ? "กำลังเพิ่ม…" : "เพิ่ม"}
+                    </Button>
+                  </div>
+                </div>
+              ) : null}
+            </div>
+            <div className="min-w-0">
+              <Label htmlFor="site_id">ไซต์</Label>
+              <Combobox
+                id="site_id"
+                value={form.site_id}
+                onChange={changeSite}
+                placeholder={form.company_id ? "— เลือกไซต์ของลูกค้านี้ —" : "— เลือกไซต์ —"}
+                options={sitesOf(sites, form.company_id, form.site_id).map((s) => ({
+                  value: s.id,
+                  label: s.name,
+                }))}
+              />
+            </div>
+          </div>
           {/* Affected assets — tick the machines with a problem. More can be
               added later after an on-site inspection (just edit the case). */}
           <div>
-            <div className="flex items-center justify-between">
+            <div className="flex items-baseline justify-between gap-2">
               <Label>เครื่องที่มีปัญหา</Label>
               {Object.keys(assetSel).length > 0 ? (
-                <span className="text-xs text-muted-foreground">
+                <span className="shrink-0 whitespace-nowrap text-xs text-muted-foreground">
                   เลือกแล้ว {Object.keys(assetSel).length} เครื่อง
                 </span>
               ) : null}
@@ -1037,11 +1217,11 @@ export function CasesView({
                 เลือกลูกค้าและไซต์ก่อน จึงจะเลือกเครื่องที่มีปัญหาได้
               </p>
             ) : siteAssetsError ? (
-              <p className="mt-1 rounded-md border border-dashed border-border px-3 py-3 text-sm text-destructive">
+              <p className="mt-1 break-words rounded-md border border-dashed border-border px-3 py-3 text-sm text-destructive">
                 โหลดรายการเครื่องไม่สำเร็จ: {siteAssetsError}{" "}
                 <button
                   type="button"
-                  className="underline"
+                  className="relative rounded font-medium underline active:opacity-70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:after:absolute pointer-coarse:after:-inset-3"
                   onClick={() => setSiteAssetsError(null)}
                 >
                   ลองใหม่
@@ -1056,38 +1236,53 @@ export function CasesView({
                 ไซต์นี้ยังไม่มี Asset
               </p>
             ) : (
-              <div className="mt-1 max-h-64 space-y-1.5 overflow-y-auto rounded-md border border-border bg-muted/20 p-2">
+              <div className="mt-1 grid max-h-64 grid-cols-1 items-start gap-1.5 overflow-y-auto rounded-md border border-border bg-muted/20 p-2 lg:grid-cols-2">
                 {siteAssets.map((a) => {
                   const checked = a.id in assetSel;
                   return (
                     <div
                       key={a.id}
                       className={cn(
-                        "rounded-md border px-2.5 py-2 transition-colors",
+                        "min-w-0 rounded-md border px-2.5 py-2 transition-colors",
                         checked ? "border-primary/40 bg-card" : "border-transparent"
                       )}
                     >
-                      <label className="flex cursor-pointer items-center gap-2">
+                      {/* Under a thumb the line is a full-height target; the
+                          negative margin takes part of it out of the box's own
+                          padding so the list does not grow by all of it. */}
+                      <label className="flex cursor-pointer items-center gap-2 pointer-coarse:-my-1 pointer-coarse:py-3">
                         <input
                           type="checkbox"
                           checked={checked}
                           onChange={() => toggleAsset(a.id)}
-                          className="h-4 w-4 accent-primary"
+                          className="h-4 w-4 shrink-0 accent-primary pointer-coarse:h-5 pointer-coarse:w-5"
                         />
-                        <span className="text-sm font-medium">{a.name}</span>
+                        <span className="min-w-0 break-words text-sm font-medium">{a.name}</span>
                       </label>
                       {checked ? (
-                        <div className="mt-2 flex gap-1 pl-6">
+                        // Indented under the name only where there is width
+                        // to spare: on a phone the three need the whole row.
+                        <div className="mt-2 flex gap-1.5 sm:pl-6">
                           {CONDITIONS.map((opt) => (
                             <button
                               key={opt.value}
                               type="button"
-                              onClick={() => setAssetCond(a.id, opt.value)}
+                              aria-pressed={assetSel[a.id] === opt.value}
+                              onClick={(e) => {
+                                setAssetCond(a.id, opt.value);
+                                // A plain button changes no field, so the
+                                // dialog is told by hand that something was
+                                // edited — or a stray tap on the backdrop
+                                // would drop the new condition unasked.
+                                e.currentTarget.dispatchEvent(
+                                  new Event("change", { bubbles: true })
+                                );
+                              }}
                               className={cn(
-                                "flex-1 rounded-md border px-2 py-1 text-xs font-medium transition-colors",
+                                "min-w-0 flex-1 rounded-md border px-2 py-1 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:min-h-(--control-h)",
                                 assetSel[a.id] === opt.value
-                                  ? opt.cls
-                                  : "border-border bg-card text-muted-foreground hover:bg-muted"
+                                  ? cn(opt.cls, "active:opacity-90")
+                                  : "border-border bg-card text-muted-foreground hover:bg-muted hover:text-foreground active:bg-muted/70"
                               )}
                             >
                               {opt.label}
@@ -1106,22 +1301,27 @@ export function CasesView({
               </p>
             ) : null}
           </div>
-          <div>
-            <Label htmlFor="note">รายละเอียด</Label>
-            <Textarea
-              id="note"
-              value={form.note}
-              onChange={(e) => setForm({ ...form, note: e.target.value })}
-            />
-          </div>
-          <div>
-            <Label htmlFor="action">การดำเนินการ</Label>
-            <Textarea
-              id="action"
-              rows={2}
-              value={form.action}
-              onChange={(e) => setForm({ ...form, action: e.target.value })}
-            />
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div className="min-w-0">
+              <Label htmlFor="note">รายละเอียด</Label>
+              <Textarea
+                id="note"
+                value={form.note}
+                onChange={(e) => setForm({ ...form, note: e.target.value })}
+              />
+            </div>
+            <div className="flex min-w-0 flex-col">
+              <Label htmlFor="action">การดำเนินการ</Label>
+              {/* Two rows where the pair is stacked; side by side it grows to
+                  the note's height, so the two boxes end on one line. */}
+              <Textarea
+                id="action"
+                rows={2}
+                className="sm:flex-1"
+                value={form.action}
+                onChange={(e) => setForm({ ...form, action: e.target.value })}
+              />
+            </div>
           </div>
           <div>
             <Label>ไฟล์แนบ (รูป / PDF เช่น จดหมายแจ้งซ่อม)</Label>
@@ -1142,17 +1342,21 @@ export function CasesView({
                         href={a.url}
                         target="_blank"
                         rel="noreferrer"
-                        className="truncate text-primary hover:underline"
+                        className="min-w-0 truncate rounded text-primary hover:underline active:opacity-70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:-my-1.5 pointer-coarse:py-3"
                       >
                         {a.name}
                       </a>
+                      {/* The file name beside it opens the file, so a near
+                          miss must still land on the button: a full target,
+                          let into the row's own padding. */}
                       <button
                         type="button"
                         onClick={() => removeAttachment(a)}
-                        className="ml-auto text-muted-foreground hover:text-destructive"
+                        className={attachmentRemoveClass}
+                        aria-label={`ลบไฟล์แนบ ${a.name}`}
                         title="ลบไฟล์แนบ"
                       >
-                        <Trash2 className="h-3.5 w-3.5" />
+                        <Trash2 className="h-4 w-4" />
                       </button>
                     </div>
                   ))
@@ -1163,24 +1367,30 @@ export function CasesView({
                 className="mt-1 flex items-center gap-2 rounded-md border border-dashed border-border px-2.5 py-1.5 text-sm"
               >
                 <Paperclip className="h-4 w-4 shrink-0 text-muted-foreground" />
-                <span className="truncate">{f.name}</span>
-                <span className="text-xs text-muted-foreground">(รออัปโหลด)</span>
+                <span className="min-w-0 truncate">{f.name}</span>
+                <span className="shrink-0 whitespace-nowrap text-xs text-muted-foreground">
+                  (รออัปโหลด)
+                </span>
                 <button
                   type="button"
                   onClick={() => setNewFiles((fs) => fs.filter((_, j) => j !== i))}
-                  className="ml-auto text-muted-foreground hover:text-destructive"
+                  className={attachmentRemoveClass}
+                  aria-label={`เอาไฟล์ ${f.name} ออก`}
+                  title="เอาออก"
                 >
-                  <X className="h-3.5 w-3.5" />
+                  <X className="h-4 w-4" />
                 </button>
               </div>
             ))}
-            <label className="mt-2 inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-border bg-card px-3 py-1.5 text-xs font-medium text-muted-foreground hover:bg-muted">
-              <Plus className="h-3.5 w-3.5" /> เลือกไฟล์…
+            {/* The file input is kept in the page (sr-only, not hidden) so the
+                picker can be reached and opened from the keyboard. */}
+            <label className="relative mt-2 inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-md border border-border bg-card px-3 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground active:bg-muted/70 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring pointer-coarse:h-(--control-h) pointer-coarse:text-sm">
+              <Plus className="h-4 w-4" /> เลือกไฟล์…
               <input
                 type="file"
                 multiple
                 accept="image/*,application/pdf"
-                className="hidden"
+                className="sr-only"
                 onChange={(e) => {
                   const list = Array.from(e.target.files ?? []);
                   if (list.length) setNewFiles((fs) => [...fs, ...list]);
@@ -1189,7 +1399,14 @@ export function CasesView({
               />
             </label>
           </div>
-          <div className="flex justify-end gap-2 pt-2">
+          <ModalFooter>
+            {/* Beside the buttons, which stay on screen: at the top of a form
+                this long a failed save would be scrolled out of sight. */}
+            {error ? (
+              <p role="alert" className="break-words text-destructive">
+                {error}
+              </p>
+            ) : null}
             <Button type="button" variant="secondary" onClick={() => setOpen(false)}>
               ยกเลิก
             </Button>
@@ -1200,38 +1417,45 @@ export function CasesView({
                   ? "บันทึกการแก้ไข"
                   : "เพิ่มเคส"}
             </Button>
-          </div>
+          </ModalFooter>
         </form>
       </Modal>
     </div>
   );
 }
 
-function Chip({
-  active,
-  onClick,
-  children,
+/**
+ * A case's SLA as badges: its priority, and whether it was (or is) on time.
+ * Nothing for a case with no SLA. `named` spells the first one out ("SLA P5")
+ * for a card, where no column header says what it is.
+ */
+function SlaBadges({
+  c,
+  respondedAt,
+  now,
+  named = false,
 }: {
-  active: boolean;
-  onClick: () => void;
-  children: React.ReactNode;
+  c: Case;
+  respondedAt: string | null;
+  now: number | null;
+  named?: boolean;
 }) {
+  const meta = slaMeta(c.sla_priority);
+  if (!meta) return null;
+  // Until the browser has a clock, an open case shows only its due time.
+  const state = now === null && !respondedAt && c.status !== "closed" ? null : slaState(c, respondedAt, now ?? 0);
   return (
-    <button
-      onClick={onClick}
-      className={cn(
-        "rounded-full border px-3 py-1 text-xs font-medium transition-colors",
-        active
-          ? "border-primary bg-primary text-white"
-          : "border-border bg-card text-muted-foreground hover:bg-muted"
-      )}
-    >
-      {children}
-    </button>
+    <>
+      <Badge tone={meta.tone}>
+        {named ? "SLA " : null}
+        {meta.short}
+      </Badge>
+      {state ? <Badge tone={state.tone}>{state.label}</Badge> : null}
+    </>
   );
 }
 
-/** A case's SLA in the list: its priority, and whether it was (or is) on time. */
+/** The SLA column of the table: the badges, and the due time under them. */
 function SlaCell({
   c,
   respondedAt,
@@ -1241,15 +1465,11 @@ function SlaCell({
   respondedAt: string | null;
   now: number | null;
 }) {
-  const meta = slaMeta(c.sla_priority);
-  if (!meta) return <span className="text-muted-foreground">—</span>;
-  // Until the browser has a clock, an open case shows only its due time.
-  const state = now === null && !respondedAt && c.status !== "closed" ? null : slaState(c, respondedAt, now ?? 0);
+  if (!slaMeta(c.sla_priority)) return <span className="text-muted-foreground">—</span>;
   return (
     <div className="space-y-1 whitespace-nowrap">
       <div className="flex items-center gap-1">
-        <Badge tone={meta.tone}>{meta.short}</Badge>
-        {state ? <Badge tone={state.tone}>{state.label}</Badge> : null}
+        <SlaBadges c={c} respondedAt={respondedAt} now={now} />
       </div>
       {c.sla_due_at ? (
         <div className="text-xs text-muted-foreground">ภายใน {fmtDateTime(c.sla_due_at)}</div>

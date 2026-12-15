@@ -22,19 +22,26 @@ export function SignupForm() {
 
       <form action={formAction} className="mt-6 space-y-4">
         {state.error ? (
-          <p className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">
+          <p role="alert" className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">
             {state.error}
           </p>
         ) : null}
         {state.message ? (
-          <p className="rounded-md bg-green-50 px-3 py-2 text-sm text-green-700">
+          <p role="status" className="rounded-md bg-green-50 px-3 py-2 text-sm text-green-700">
             {state.message}
           </p>
         ) : null}
 
         <div>
           <Label htmlFor="fullName">ชื่อ-นามสกุล</Label>
-          <Input id="fullName" name="fullName" placeholder="สมชาย ใจดี" autoComplete="name" />
+          <Input
+            id="fullName"
+            name="fullName"
+            placeholder="สมชาย ใจดี"
+            autoComplete="name"
+            autoCapitalize="words"
+            enterKeyHint="next"
+          />
         </div>
         <div>
           <Label htmlFor="email">อีเมล</Label>
@@ -42,8 +49,13 @@ export function SignupForm() {
             id="email"
             name="email"
             type="email"
+            inputMode="email"
             placeholder="you@company.com"
             autoComplete="email"
+            autoCapitalize="none"
+            autoCorrect="off"
+            spellCheck={false}
+            enterKeyHint="next"
             required
           />
         </div>
@@ -55,6 +67,7 @@ export function SignupForm() {
             type="password"
             placeholder="อย่างน้อย 6 ตัวอักษร"
             autoComplete="new-password"
+            enterKeyHint="go"
             required
           />
         </div>
@@ -66,7 +79,12 @@ export function SignupForm() {
 
       <p className="mt-6 text-center text-sm text-muted-foreground">
         มีบัญชีอยู่แล้ว?{" "}
-        <Link href="/login" className="font-medium text-primary hover:underline">
+        {/* One short word in a sentence: the ::after is the target a thumb
+            gets, without the line growing. */}
+        <Link
+          href="/login"
+          className="relative rounded-sm font-medium text-primary after:absolute after:-inset-x-2 after:-inset-y-3 hover:underline active:opacity-70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        >
           เข้าสู่ระบบ
         </Link>
       </p>

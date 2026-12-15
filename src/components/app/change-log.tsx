@@ -68,7 +68,7 @@ export function AuditEntryRow({
       <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
         <Badge tone={ACTION[e.action].tone}>{ACTION[e.action].label}</Badge>
         {showRecord ? (
-          <span className="font-medium">
+          <span className="min-w-0 break-words font-medium">
             {TABLE_LABELS[e.table] ?? e.table}
             {e.summary ? (
               <>
@@ -80,7 +80,7 @@ export function AuditEntryRow({
             ) : null}
           </span>
         ) : e.action !== "update" && e.summary ? (
-          <span className="font-medium">{e.summary}</span>
+          <span className="min-w-0 break-words font-medium">{e.summary}</span>
         ) : null}
         <span className="ml-auto text-xs text-muted-foreground">
           {fmtDateTime(e.changedAt)} · {e.by}
@@ -89,13 +89,16 @@ export function AuditEntryRow({
       {e.action === "update" ? (
         <ul className="mt-1 space-y-0.5 text-xs">
           {e.changes.map((c) => (
-            <li key={c.field} className="flex flex-wrap gap-x-1">
+            // Values are whatever was in the column — a map URL, a storage
+            // path, a blob of JSON — and one with no spaces in it must break
+            // wherever it has to rather than push the card off the screen.
+            <li key={c.field} className="flex min-w-0 flex-wrap gap-x-1 [overflow-wrap:anywhere]">
               <span className="text-muted-foreground">{c.label}:</span>
-              <span className="line-through decoration-muted-foreground/60 text-muted-foreground">
+              <span className="min-w-0 text-muted-foreground line-through decoration-muted-foreground/60">
                 {c.from ?? "—"}
               </span>
-              <span>→</span>
-              <span className="font-medium">{c.to ?? "—"}</span>
+              <span aria-hidden>→</span>
+              <span className="min-w-0 font-medium">{c.to ?? "—"}</span>
             </li>
           ))}
         </ul>
@@ -134,7 +137,7 @@ function RecordLink({
   return (
     <Link
       href={`${base}/${rowId}`}
-      className="hover:text-primary hover:underline"
+      className="rounded-sm hover:text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
     >
       {children}
     </Link>

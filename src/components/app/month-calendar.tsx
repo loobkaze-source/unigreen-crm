@@ -17,7 +17,6 @@ import {
 } from "date-fns";
 import { th } from "date-fns/locale";
 import { CalendarDays, ChevronDown, ChevronLeft, ChevronRight } from "lucide-react";
-import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 import { fmtDate } from "@/lib/format";
 import { textOn } from "@/lib/technician-colors";
@@ -52,6 +51,40 @@ const TONE_STRIPE: Partial<Record<CalendarItem["tone"], string>> = {
   muted: "border-muted-foreground/40",
   default: "border-border",
 };
+
+/** The same tones as a dot: all a phone's day cell has room for. */
+const TONE_DOT: Record<CalendarItem["tone"], string> = {
+  danger: "bg-red-500",
+  warning: "bg-amber-500",
+  success: "bg-green-500",
+  info: "bg-sky-500",
+  primary: "bg-primary",
+  muted: "bg-muted-foreground/50",
+  default: "bg-muted-foreground/50",
+};
+
+/** An item's dot, in the colour its chip or stripe has in a wide day cell. */
+function toneDot(it: CalendarItem) {
+  if (it.people?.length) return TONE_DOT[it.tone];
+  // A chip without people is red, amber, green or — everything else — sky.
+  return it.tone === "danger" || it.tone === "warning" || it.tone === "success"
+    ? TONE_DOT[it.tone]
+    : TONE_DOT.info;
+}
+
+/** Dots a phone's day cell shows before it counts the rest. */
+const CELL_DOTS = 3;
+
+/** The keyboard's ring, the same on everything here that can be pressed. */
+const FOCUS = "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
+/** A control in the toolbar or the date picker: 36px for a mouse, 44px for a thumb. */
+const CONTROL = cn(
+  "inline-flex h-(--control-h) items-center justify-center rounded-md hover:bg-muted active:bg-muted/70",
+  FOCUS
+);
+const ICON_CONTROL = cn(CONTROL, "w-(--control-h) shrink-0");
+/** A day in the date picker's grid: compact for a mouse, a full target for a thumb. */
+const PICKER_DAY = "h-8 pointer-coarse:h-(--control-h)";
 
 /** An item's link, or the same box without one when it has nowhere to go. */
 function ItemLink({
@@ -109,7 +142,8 @@ function DateJump({
   itemDays,
   onPick,
 }: {
-  label: string;
+  /** May carry a short and a long form, each shown at the widths it fits. */
+  label: ReactNode;
   mode: "day" | "week" | "month";
   /** The day, the week's first day, or the month's first day now shown. */
   selected: Date;
@@ -126,16 +160,18 @@ function DateJump({
 
   useEffect(() => {
     if (!open) return;
-    const onDoc = (ev: MouseEvent) => {
+    const onDoc = (ev: PointerEvent) => {
       if (ref.current && !ref.current.contains(ev.target as Node)) setOpen(false);
     };
     const onKey = (ev: KeyboardEvent) => {
       if (ev.key === "Escape") setOpen(false);
     };
-    document.addEventListener("mousedown", onDoc);
+    // pointerdown, not mousedown: iOS sends no mouse events for a tap on plain
+    // page content, so a tap outside would leave the picker open.
+    document.addEventListener("pointerdown", onDoc);
     document.addEventListener("keydown", onKey);
     return () => {
-      document.removeEventListener("mousedown", onDoc);
+      document.removeEventListener("pointerdown", onDoc);
       document.removeEventListener("keydown", onKey);
     };
   }, [open]);
@@ -185,7 +221,11 @@ function DateJump({
   );
 
   return (
-    <div className="relative" ref={ref}>
+    // On a phone the heading takes the room between the two arrows. The panel
+    // is centred under it only beside the sidebar; anywhere narrower that
+    // would start it off the left of the screen, so there it hangs from the
+    // toolbar's own (positioned) left edge instead.
+    <div className="min-w-0 flex-1 sm:flex-none desk:relative" ref={ref}>
       <button
         type="button"
         onClick={() => {
@@ -198,29 +238,40 @@ function DateJump({
         aria-haspopup="dialog"
         aria-expanded={open}
         title={mode === "month" ? "เลือกเดือน" : mode === "week" ? "เลือกสัปดาห์" : "เลือกวันที่"}
-        className="inline-flex min-w-36 items-center justify-center gap-1.5 rounded-md px-2 py-1 text-sm font-medium hover:bg-muted"
+        className={cn(
+          CONTROL,
+          "w-full min-w-0 gap-1.5 whitespace-nowrap px-2 text-sm font-medium sm:w-auto sm:min-w-36"
+        )}
       >
-        <CalendarDays className="h-4 w-4 text-muted-foreground" />
-        {label}
-        <ChevronDown className={cn("h-3.5 w-3.5 text-muted-foreground transition-transform", open && "rotate-180")} />
+        {/* The icon gives its room to the date where the row is tightest. */}
+        <CalendarDays className="hidden h-4 w-4 shrink-0 text-muted-foreground sm:block" />
+        <span className="min-w-0 truncate">{label}</span>
+        <ChevronDown
+          className={cn(
+            "h-3.5 w-3.5 shrink-0 text-muted-foreground transition-transform",
+            open && "rotate-180"
+          )}
+        />
       </button>
       {open ? (
         <div
           role="dialog"
           aria-label={mode === "month" ? "เลือกเดือน" : mode === "week" ? "เลือกสัปดาห์" : "เลือกวันที่"}
-          className="absolute left-1/2 z-50 mt-1 w-[300px] max-w-[calc(100vw-2rem)] -translate-x-1/2 rounded-md border border-border bg-card p-3 shadow-lg"
+          // 4.5rem is the page's and the card's padding on both sides of a
+          // phone: the panel never reaches past the card it belongs to.
+          className="absolute left-0 z-50 mt-1 w-[300px] max-w-[calc(100vw-4.5rem)] rounded-lg border border-border bg-card p-3 shadow-lg desk:left-1/2 desk:-translate-x-1/2"
         >
-          <div className="mb-2 flex items-center justify-between">
+          <div className="mb-2 flex items-center justify-between gap-1">
             <button
               type="button"
               onClick={() => move(-1)}
-              className="rounded p-1 hover:bg-muted"
+              className={ICON_CONTROL}
               aria-label={byDecade ? "ช่วงปีก่อนหน้า" : byYear ? "ปีก่อนหน้า" : "เดือนก่อนหน้า"}
             >
               <ChevronLeft className="h-4 w-4" />
             </button>
             {byDecade ? (
-              <div className="px-2 py-1 text-sm font-medium">
+              <div className="whitespace-nowrap px-2 py-1 text-sm font-medium">
                 {years[0]} – {years[11]}
               </div>
             ) : (
@@ -228,16 +279,19 @@ function DateJump({
                 type="button"
                 onClick={() => setLevel(byYear ? "years" : "months")}
                 title={byYear ? "เลือกปี" : "เลือกเดือนและปี"}
-                className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-sm font-medium hover:bg-muted"
+                // Shrinks before it pushes the next arrow out of a narrow panel.
+                className={cn(CONTROL, "min-w-0 gap-1 whitespace-nowrap px-2 text-sm font-medium")}
               >
-                {byYear ? format(shown, "yyyy") : format(shown, "MMMM yyyy", { locale: th })}
-                <ChevronDown className="h-3.5 w-3.5 text-muted-foreground" />
+                <span className="min-w-0 truncate">
+                  {byYear ? format(shown, "yyyy") : format(shown, "MMMM yyyy", { locale: th })}
+                </span>
+                <ChevronDown className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
               </button>
             )}
             <button
               type="button"
               onClick={() => move(1)}
-              className="rounded p-1 hover:bg-muted"
+              className={ICON_CONTROL}
               aria-label={byDecade ? "ช่วงปีถัดไป" : byYear ? "ปีถัดไป" : "เดือนถัดไป"}
             >
               <ChevronRight className="h-4 w-4" />
@@ -259,7 +313,10 @@ function DateJump({
                     }}
                     className={cn(
                       "relative h-11 rounded-md text-sm transition-colors",
-                      on ? "bg-primary font-medium text-white" : "hover:bg-muted",
+                      FOCUS,
+                      on
+                        ? "bg-primary font-medium text-white active:opacity-90"
+                        : "hover:bg-muted active:bg-muted/70",
                       !on && now && "font-semibold text-primary ring-1 ring-primary/40"
                     )}
                   >
@@ -297,7 +354,10 @@ function DateJump({
                     }}
                     className={cn(
                       "relative h-11 rounded-md text-sm transition-colors",
-                      on ? "bg-primary font-medium text-white" : "hover:bg-muted",
+                      FOCUS,
+                      on
+                        ? "bg-primary font-medium text-white active:opacity-90"
+                        : "hover:bg-muted active:bg-muted/70",
                       !on && now && "font-semibold text-primary ring-1 ring-primary/40"
                     )}
                   >
@@ -316,7 +376,7 @@ function DateJump({
             </div>
           ) : (
             <>
-              <div className="grid grid-cols-7 text-center text-[11px] text-muted-foreground">
+              <div className="grid grid-cols-7 text-center text-xs text-muted-foreground">
                 {WEEKDAYS.map((w, i) => (
                   <div key={w} className={cn("py-1", i === 0 && SUNDAY_TEXT)}>
                     {w}
@@ -337,14 +397,18 @@ function DateJump({
                           title={`${format(row[0], "d MMM", { locale: th })} – ${format(row[6], "d MMM", { locale: th })}`}
                           className={cn(
                             "grid w-full grid-cols-7 rounded-md transition-colors",
-                            on ? "bg-primary text-white" : "hover:bg-muted"
+                            FOCUS,
+                            on
+                              ? "bg-primary text-white active:opacity-90"
+                              : "hover:bg-muted active:bg-muted/70"
                           )}
                         >
                           {row.map((d) => (
                             <span
                               key={ymd(d)}
                               className={cn(
-                                "relative flex h-8 items-center justify-center text-sm",
+                                PICKER_DAY,
+                                "relative flex items-center justify-center text-sm",
                                 !on && !isSameMonth(d, shown) && "text-muted-foreground/40",
                                 !on && isSameDay(d, today) && "font-semibold text-primary"
                               )}
@@ -365,9 +429,13 @@ function DateJump({
                             type="button"
                             onClick={() => pick(d)}
                             className={cn(
-                              "relative h-8 rounded text-sm transition-colors",
+                              PICKER_DAY,
+                              "relative rounded text-sm transition-colors",
+                              FOCUS,
                               !isSameMonth(d, shown) && "text-muted-foreground/40",
-                              on ? "bg-primary font-medium text-white" : "hover:bg-muted",
+                              on
+                                ? "bg-primary font-medium text-white active:opacity-90"
+                                : "hover:bg-muted active:bg-muted/70",
                               !on && isSameDay(d, today) && "font-semibold text-primary ring-1 ring-primary/40"
                             )}
                           >
@@ -386,7 +454,10 @@ function DateJump({
             <button
               type="button"
               onClick={() => pick(new Date())}
-              className="rounded-md border border-border px-2.5 py-1 text-xs font-medium hover:bg-muted"
+              className={cn(
+                CONTROL,
+                "h-8 whitespace-nowrap border border-border px-3 text-xs font-medium pointer-coarse:h-(--control-h)"
+              )}
             >
               {mode === "month" ? "เดือนนี้" : mode === "week" ? "สัปดาห์นี้" : "วันนี้"}
             </button>
@@ -417,12 +488,15 @@ const SUNDAY_TEXT = "text-red-600 dark:text-red-400";
  *
  * A cell shows three and counts the rest, because a day with eleven cleanings
  * on it should not be eleven rows tall and neither should the other thirty
- * days. Tapping a day opens the whole of it underneath.
+ * days. Tapping a day opens the whole of it underneath. On a phone a cell has
+ * no room for words at all: it shows a dot per item, and that list is where
+ * they are read.
  *
- * With `weekViewKey` it can also show one week: seven tall columns with
- * everything on each day written out and nothing counted away. The month/week
- * choice is remembered in this browser under that key. With `dayView` as
- * well there is a third choice, one day, whose body the caller draws.
+ * With `weekViewKey` it can also show one week: seven tall columns (stacked
+ * into an agenda on a phone) with everything on each day written out and
+ * nothing counted away. The month/week choice is remembered in this browser
+ * under that key. With `dayView` as well there is a third choice, one day,
+ * whose body the caller draws.
  */
 const VIEWS = ["day", "week", "month"] as const;
 type View = (typeof VIEWS)[number];
@@ -450,6 +524,7 @@ export function MonthCalendar({
   const [week, setWeek] = useState(() => startOfWeek(new Date()));
   const [day, setDay] = useState(() => new Date());
   const [picked, setPicked] = useState<string | null>(null);
+  const listRef = useRef<HTMLDivElement>(null);
   const views: readonly View[] = !weekViewKey
     ? ["month"]
     : dayView
@@ -530,32 +605,73 @@ export function MonthCalendar({
     setPicked(null);
     setView("day");
   }
-  const weekTitle = isSameMonth(week, endOfWeek(week))
-    ? `${format(week, "d")} – ${format(endOfWeek(week), "d MMMM yyyy", { locale: th })}`
-    : `${format(week, "d MMM", { locale: th })} – ${format(endOfWeek(week), "d MMM yyyy", { locale: th })}`;
+  /** Tapping a day opens its list under the grid; tapping it again closes it. */
+  function pickDay(key: string) {
+    const opening = picked !== key;
+    setPicked(opening ? key : null);
+    // The list is below a grid that can be taller than the screen, so a tap
+    // high in the month would look like it did nothing. Done from the tap, and
+    // only when opening: nothing moves on load or when the view changes.
+    if (opening)
+      requestAnimationFrame(() =>
+        listRef.current?.scrollIntoView({
+          behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches
+            ? "auto"
+            : "smooth",
+          block: "nearest",
+        })
+      );
+  }
+  const weekEnd = endOfWeek(week);
+  const weekTitle = isSameMonth(week, weekEnd)
+    ? `${format(week, "d")} – ${format(weekEnd, "d MMMM yyyy", { locale: th })}`
+    : `${format(week, "d MMM", { locale: th })} – ${format(weekEnd, "d MMM yyyy", { locale: th })}`;
+  /** The heading in two lengths: between two thumb-sized arrows a phone has
+   *  room for the short one only, and a heading that wraps changes the
+   *  toolbar's height from one day to the next. */
+  const twoLengths = (short: string, long: string) =>
+    short === long ? (
+      long
+    ) : (
+      <>
+        <span className="sm:hidden">{short}</span>
+        <span className="hidden sm:inline">{long}</span>
+      </>
+    );
+  const title =
+    view === "day"
+      ? twoLengths(
+          format(day, "EEE d MMM yyyy", { locale: th }),
+          format(day, "EEEEที่ d MMMM yyyy", { locale: th })
+        )
+      : view === "week"
+        ? twoLengths(
+            isSameMonth(week, weekEnd)
+              ? `${format(week, "d")} – ${format(weekEnd, "d MMM yyyy", { locale: th })}`
+              : weekTitle,
+            weekTitle
+          )
+        : format(month, "MMMM yyyy", { locale: th });
 
   return (
     <div className="rounded-lg border border-border bg-card p-4 shadow-sm">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-1">
+        {/* A row of its own on a phone: an arrow at each edge, the date
+            between them. Positioned, so the date picker can hang from its
+            left edge. */}
+        <div className="relative flex w-full min-w-0 items-center gap-1 sm:w-auto">
           <button
             type="button"
             onClick={() => step(-1)}
             aria-label={
               view === "day" ? "วันก่อนหน้า" : view === "week" ? "สัปดาห์ก่อนหน้า" : "เดือนก่อนหน้า"
             }
-            className="rounded-md p-1.5 hover:bg-muted"
+            className={ICON_CONTROL}
           >
             <ChevronLeft className="h-4 w-4" />
           </button>
           <DateJump
-            label={
-              view === "day"
-                ? format(day, "EEEEที่ d MMMM yyyy", { locale: th })
-                : view === "week"
-                  ? weekTitle
-                  : format(month, "MMMM yyyy", { locale: th })
-            }
+            label={title}
             mode={view}
             selected={view === "day" ? day : view === "week" ? week : month}
             itemDays={itemDays}
@@ -570,21 +686,34 @@ export function MonthCalendar({
             type="button"
             onClick={() => step(1)}
             aria-label={view === "day" ? "วันถัดไป" : view === "week" ? "สัปดาห์ถัดไป" : "เดือนถัดไป"}
-            className="rounded-md p-1.5 hover:bg-muted"
+            className={ICON_CONTROL}
           >
             <ChevronRight className="h-4 w-4" />
           </button>
         </div>
-        <div className="flex items-center gap-3 text-xs text-muted-foreground">
-          <span>
-            {view === "day"
-              ? `${onDay} รายการในวันนี้`
-              : view === "week"
-                ? `${inWeek} รายการในสัปดาห์นี้`
-                : `${inMonth} รายการในเดือนนี้`}
+        {/* The second row on a phone: the view switch at the left, วันนี้ at
+            the right, the count in what is left between them. Wider, it
+            keeps to the right even when a long date pushes it onto a line
+            of its own. */}
+        <div className="flex w-full items-center gap-2 text-xs text-muted-foreground sm:ml-auto sm:w-auto sm:gap-3">
+          <span
+            className={cn(
+              "min-w-0 flex-1 truncate sm:flex-none",
+              weekViewKey && "order-2 text-center sm:order-none sm:text-left"
+            )}
+          >
+            {view === "day" ? onDay : view === "week" ? inWeek : inMonth} รายการ
+            {/* The heading above already says which day, week or month. */}
+            <span className="hidden sm:inline">
+              {view === "day" ? "ในวันนี้" : view === "week" ? "ในสัปดาห์นี้" : "ในเดือนนี้"}
+            </span>
           </span>
           {weekViewKey ? (
-            <div className="inline-flex overflow-hidden rounded-md border border-border" role="group">
+            <div
+              className="order-1 inline-flex h-(--control-h) shrink-0 overflow-hidden rounded-md border border-border sm:order-none"
+              role="group"
+              aria-label="มุมมอง"
+            >
               {views.map((v) => (
                 <button
                   key={v}
@@ -592,8 +721,11 @@ export function MonthCalendar({
                   aria-pressed={view === v}
                   onClick={() => switchTo(v)}
                   className={cn(
-                    "px-2.5 py-1 font-medium",
-                    view === v ? "bg-primary text-white" : "text-foreground hover:bg-muted"
+                    // The ring is drawn inside: the group clips what spills out.
+                    "whitespace-nowrap px-2.5 font-medium pointer-coarse:px-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
+                    view === v
+                      ? "bg-primary text-white focus-visible:ring-white/80 active:opacity-90"
+                      : "text-foreground hover:bg-muted active:bg-muted/70"
                   )}
                 >
                   {VIEW_LABEL[v]}
@@ -609,7 +741,10 @@ export function MonthCalendar({
               setDay(new Date());
               setPicked(null);
             }}
-            className="rounded-md border border-border px-2.5 py-1 font-medium text-foreground hover:bg-muted"
+            className={cn(
+              CONTROL,
+              "order-3 shrink-0 whitespace-nowrap border border-border px-2.5 font-medium text-foreground pointer-coarse:px-3 sm:order-none"
+            )}
           >
             วันนี้
           </button>
@@ -619,96 +754,120 @@ export function MonthCalendar({
       {view === "day" && dayView ? (
         dayView(dayKey)
       ) : view === "week" ? (
-        // A week writes everything out: each day is a tall column, each job a
-        // link straight to it, with its people as tags underneath.
-        <div className="overflow-x-auto">
-          <div className="grid min-w-[760px] grid-cols-7 border-t border-border">
-            {weekDays.map((d) => {
-              const key = ymd(d);
-              const list = byDay.get(key) ?? [];
-              return (
-                <div
-                  key={key}
-                  className={cn(
-                    "min-h-80 border-r border-border p-1.5 last:border-r-0",
-                    (d.getDay() === 0 || offDays?.has(key)) && SUNDAY_BAND
-                  )}
-                >
-                  <div className="mb-1.5 flex items-center gap-1.5 border-b border-border pb-1.5">
-                    <span
+        // A week writes everything out: each job a link straight to it, with
+        // its people as tags underneath. From a tablet up each day is a tall
+        // column; a phone cannot hold seven, so there the days stack into an
+        // agenda, one block each, with room for the whole label and the
+        // sub-line a mouse would read from the tooltip.
+        <div className="grid grid-cols-1 border-t border-border md:grid-cols-7">
+          {weekDays.map((d) => {
+            const key = ymd(d);
+            const list = byDay.get(key) ?? [];
+            const dayNumber = cn(
+              "inline-flex h-7 min-w-7 items-center justify-center rounded-full px-1 text-sm font-medium md:h-6 md:min-w-6",
+              isSameDay(d, today) && "bg-primary text-white"
+            );
+            return (
+              <div
+                key={key}
+                className={cn(
+                  "min-w-0 border-b border-border p-2 last:border-b-0 md:min-h-80 md:border-b-0 md:border-r md:p-1.5 md:last:border-r-0",
+                  (d.getDay() === 0 || offDays?.has(key)) && SUNDAY_BAND
+                )}
+              >
+                {/* The agenda's deeper margin keeps the date's enlarged target
+                    off the first job underneath. */}
+                <div className="mb-2.5 flex items-center gap-1.5 md:mb-1.5 md:border-b md:border-border md:pb-1.5">
+                  <span
+                    className={cn(
+                      "text-xs text-muted-foreground md:text-[11px]",
+                      d.getDay() === 0 && cn(SUNDAY_TEXT, "font-medium")
+                    )}
+                  >
+                    <span className="md:hidden">{format(d, "EEEE", { locale: th })}</span>
+                    <span className="hidden md:inline">{WEEKDAYS[d.getDay()]}</span>
+                  </span>
+                  {dayView ? (
+                    <button
+                      type="button"
+                      onClick={() => openDay(d)}
+                      title="ดูรายวัน"
+                      aria-label={`ดูรายวัน ${format(d, "d MMMM", { locale: th })}`}
                       className={cn(
-                        "text-[11px] text-muted-foreground",
-                        d.getDay() === 0 && cn(SUNDAY_TEXT, "font-medium")
+                        dayNumber,
+                        // The number stays small; under a thumb the target
+                        // around it grows to 44px.
+                        "relative hover:ring-2 hover:ring-primary/40 active:opacity-80 pointer-coarse:after:absolute pointer-coarse:after:-inset-2.5",
+                        FOCUS
                       )}
                     >
-                      {WEEKDAYS[d.getDay()]}
+                      {d.getDate()}
+                    </button>
+                  ) : (
+                    <span className={dayNumber}>{d.getDate()}</span>
+                  )}
+                  {list.length ? (
+                    <span className="ml-auto whitespace-nowrap text-xs text-muted-foreground md:text-[11px]">
+                      {list.length}
+                      <span className="md:hidden"> รายการ</span>
                     </span>
-                    {dayView ? (
-                      <button
-                        type="button"
-                        onClick={() => openDay(d)}
-                        title="ดูรายวัน"
-                        className={cn(
-                          "inline-flex h-6 min-w-6 items-center justify-center rounded-full px-1 text-sm font-medium hover:ring-2 hover:ring-primary/40",
-                          isSameDay(d, today) && "bg-primary text-white"
-                        )}
-                      >
-                        {d.getDate()}
-                      </button>
-                    ) : (
-                      <span
-                        className={cn(
-                          "inline-flex h-6 min-w-6 items-center justify-center rounded-full px-1 text-sm font-medium",
-                          isSameDay(d, today) && "bg-primary text-white"
-                        )}
-                      >
-                        {d.getDate()}
-                      </span>
-                    )}
-                    {list.length ? (
-                      <span className="ml-auto text-[11px] text-muted-foreground">
-                        {list.length}
-                      </span>
-                    ) : null}
-                  </div>
-                  <div className="space-y-1">
-                    {list.map((it) => (
-                      <ItemLink
-                        key={it.id}
-                        href={it.href}
-                        title={[it.label, it.sub].filter(Boolean).join(" — ")}
-                        className={cn(
-                          "block rounded border-l-[3px] bg-muted/50 px-1.5 py-1 text-[11px] leading-tight hover:bg-muted",
-                          TONE_STRIPE[it.tone] ?? TONE_STRIPE.info
-                        )}
-                      >
-                        <div className="truncate font-medium">{it.label}</div>
-                        {it.people?.length ? (
-                          <div className="mt-1 flex flex-wrap items-center gap-0.5">
-                            {it.chip ? (
-                              <span className="mr-0.5 text-muted-foreground">{it.chip}</span>
-                            ) : null}
-                            {it.people.map((p) => (
-                              <PersonTag key={p.id} {...p} />
-                            ))}
-                          </div>
-                        ) : it.sub ? (
-                          <div className="mt-0.5 truncate text-muted-foreground">{it.sub}</div>
-                        ) : null}
-                      </ItemLink>
-                    ))}
-                  </div>
+                  ) : (
+                    <span className="ml-auto text-xs text-muted-foreground md:hidden">
+                      ไม่มีรายการ
+                    </span>
+                  )}
                 </div>
-              );
-            })}
-          </div>
+                <div className="space-y-1">
+                  {list.map((it) => (
+                    <ItemLink
+                      key={it.id}
+                      href={it.href}
+                      title={[it.label, it.sub].filter(Boolean).join(" — ")}
+                      className={cn(
+                        "flex flex-col justify-center rounded border-l-[3px] bg-muted/50 px-2.5 py-1.5 text-sm leading-tight md:px-1.5 md:py-1 md:text-[11px]",
+                        // A full-height row in the agenda and on a tablet's columns.
+                        "max-md:min-h-11 md:pointer-coarse:min-h-11",
+                        it.href && cn("hover:bg-muted active:bg-muted/70", FOCUS),
+                        TONE_STRIPE[it.tone] ?? TONE_STRIPE.info
+                      )}
+                    >
+                      <div className="break-words font-medium md:truncate">{it.label}</div>
+                      {it.sub ? (
+                        <div
+                          className={cn(
+                            "mt-0.5 break-words text-muted-foreground max-md:text-xs md:truncate",
+                            // In a column the people's tags take this line's place.
+                            it.people?.length && "md:hidden"
+                          )}
+                        >
+                          {it.sub}
+                        </div>
+                      ) : null}
+                      {it.people?.length ? (
+                        <div className="mt-1 flex flex-wrap items-center gap-0.5 max-md:text-xs">
+                          {it.chip ? (
+                            <span className="mr-0.5 text-muted-foreground">{it.chip}</span>
+                          ) : null}
+                          {it.people.map((p) => (
+                            <PersonTag key={p.id} {...p} />
+                          ))}
+                        </div>
+                      ) : null}
+                    </ItemLink>
+                  ))}
+                </div>
+              </div>
+            );
+          })}
         </div>
       ) : (
-      /* A month needs its width; on a phone it scrolls rather than squeezing
-         seven columns into a screen that cannot hold them. */
-      <div className="overflow-x-auto">
-        <div className="min-w-[640px]">
-          <div className="grid grid-cols-7 border-b border-border text-center text-[11px] text-muted-foreground">
+      /* Seven columns at every width, never a sideways scroll. Where a column
+         is too narrow to write in (a phone) a day shows a dot per item and
+         the day's list underneath carries the words; there the grid also runs
+         out to the card's edges (-mx-4 undoes the card's p-4), which is what
+         makes each day wide enough for a thumb. */
+      <div className="-mx-4 sm:mx-0">
+          <div className="grid grid-cols-7 border-b border-border text-center text-xs text-muted-foreground">
             {WEEKDAYS.map((w, i) => (
               <div key={w} className={cn("py-1.5", i === 0 && cn(SUNDAY_BAND, SUNDAY_TEXT, "font-medium"))}>
                 {w}
@@ -724,30 +883,60 @@ export function MonthCalendar({
                 <button
                   type="button"
                   key={key}
-                  onClick={() => setPicked((p) => (p === key ? null : key))}
+                  onClick={() => pickDay(key)}
+                  aria-pressed={picked === key}
+                  // The cell's words are hidden on a phone, so it is named in full.
+                  aria-label={`${format(day, "EEEEที่ d MMMM yyyy", { locale: th })} · ${list.length} รายการ`}
                   className={cn(
-                    // The seventh of every row closes on the card's own border, not
-                    // its own — otherwise the right edge is drawn twice and the
-                    // left edge not at all.
-                    tall ? "min-h-40" : "min-h-24",
-                    // A button centres what it holds; a day starts at its top-left corner.
-                    "flex flex-col items-stretch justify-start border-b border-r border-border p-1 text-left [&:nth-child(7n)]:border-r-0",
+                    tall ? "min-h-14 sm:min-h-40" : "min-h-14 sm:min-h-24",
+                    // A button centres what it holds; from a tablet up a day
+                    // starts at its top-left corner. The seventh of every row
+                    // closes on the card's own border, not its own — otherwise
+                    // the right edge is drawn twice and the left edge not at all.
+                    "flex min-w-0 flex-col items-center justify-start overflow-hidden border-b border-r border-border p-1 text-left sm:items-stretch [&:nth-child(7n)]:border-r-0",
+                    "can-hover:hover:bg-muted/40 active:bg-muted/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
                     (day.getDay() === 0 || offDays?.has(key)) && SUNDAY_BAND,
                     other && "bg-muted/30",
-                    picked === key && "bg-accent/60"
+                    // The ring as well as the tint: on a Sunday or a holiday
+                    // the band's own colour would hide the tint.
+                    picked === key && "bg-accent/60 ring-2 ring-inset ring-primary"
                   )}
                 >
                   <div
                     className={cn(
-                      "mb-1 inline-flex h-5 min-w-5 items-center justify-center self-start rounded-full px-0.5 text-xs font-bold",
-                      day.getDay() === 0 && SUNDAY_TEXT,
+                      "inline-flex h-6 min-w-6 items-center justify-center rounded-full px-0.5 text-sm font-bold sm:mb-1 sm:h-5 sm:min-w-5 sm:self-start sm:text-xs",
+                      // Not on today's filled circle: red on blue cannot be read.
+                      day.getDay() === 0 && !isSameDay(day, today) && SUNDAY_TEXT,
                       isSameDay(day, today) && "bg-primary text-white",
                       other && "text-muted-foreground/50"
                     )}
                   >
                     {day.getDate()}
                   </div>
-                  <div className="space-y-0.5">
+                  {list.length ? (
+                    <div
+                      className={cn(
+                        "mt-1 flex flex-col items-center gap-0.5 sm:hidden",
+                        other && "opacity-50"
+                      )}
+                    >
+                      <div className="flex items-center gap-0.5">
+                        {list.slice(0, CELL_DOTS).map((it) => (
+                          <span
+                            key={it.id}
+                            className={cn("h-1.5 w-1.5 rounded-full", toneDot(it))}
+                          />
+                        ))}
+                      </div>
+                      {/* On its own line: beside three dots it does not fit a 46px day. */}
+                      {list.length > CELL_DOTS ? (
+                        <span className="text-[11px] leading-none text-muted-foreground">
+                          +{list.length - CELL_DOTS}
+                        </span>
+                      ) : null}
+                    </div>
+                  ) : null}
+                  <div className="hidden space-y-0.5 sm:block">
                     {list.slice(0, perCell).map((it) =>
                       it.people?.length ? (
                         <div
@@ -794,12 +983,17 @@ export function MonthCalendar({
               );
             })}
           </div>
-        </div>
       </div>
       )}
 
-      {view === "month" && picked ? (
-        <div className="mt-4 border-t border-border pt-3">
+      {view !== "month" ? null : picked ? (
+        // The scroll margins are the air around the list when a tap brings it
+        // into view. The bars a phone pins to the top and bottom of the screen
+        // are not counted here: the root layout's scroll-padding clears them.
+        <div
+          ref={listRef}
+          className="mt-3 scroll-mb-4 scroll-mt-4 sm:mt-4 sm:border-t sm:border-border sm:pt-3"
+        >
           <div className="mb-2 text-sm font-medium">
             {fmtDate(picked)}
             <span className="ml-2 text-xs font-normal text-muted-foreground">
@@ -814,12 +1008,27 @@ export function MonthCalendar({
                 <li key={it.id}>
                   <ItemLink
                     href={it.href}
-                    className="flex items-center gap-3 rounded-md border border-border px-3 py-2 hover:bg-muted/40"
+                    className={cn(
+                      "flex min-h-(--control-h) items-center gap-3 rounded-md border border-border px-3 py-2",
+                      it.href && cn("hover:bg-muted/40 active:bg-muted/70", FOCUS)
+                    )}
                   >
+                    {/* The tone, without repeating the date the heading gives.
+                        The item's own tone, not the cell's: a day cell folds
+                        the quiet tones into one colour, this list tells them
+                        apart. */}
+                    <span
+                      aria-hidden
+                      className={cn("h-2 w-2 shrink-0 rounded-full", TONE_DOT[it.tone])}
+                    />
                     <div className="min-w-0 flex-1">
-                      <div className="truncate text-sm font-medium">{it.label}</div>
+                      {/* On a phone this list is the only place the label is
+                          written, so there it wraps instead of being cut. */}
+                      <div className="break-words text-sm font-medium sm:truncate">{it.label}</div>
                       {it.sub ? (
-                        <div className="truncate text-xs text-muted-foreground">{it.sub}</div>
+                        <div className="break-words text-xs text-muted-foreground sm:truncate">
+                          {it.sub}
+                        </div>
                       ) : null}
                       {it.people?.length ? (
                         <div className="mt-1 flex flex-wrap gap-1">
@@ -829,16 +1038,20 @@ export function MonthCalendar({
                         </div>
                       ) : null}
                     </div>
-                    <Badge className="shrink-0" tone={it.tone}>
-                      {fmtDate(it.date)}
-                    </Badge>
+                    {it.href ? (
+                      <ChevronRight aria-hidden className="h-4 w-4 shrink-0 text-muted-foreground" />
+                    ) : null}
                   </ItemLink>
                 </li>
               ))}
             </ul>
           )}
         </div>
-      ) : null}
+      ) : (
+        <p className="mt-2 text-center text-xs text-muted-foreground sm:hidden">
+          แตะวันที่เพื่อดูรายการ
+        </p>
+      )}
     </div>
   );
 }

@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState, useTransition } from "react";
+import { useMemo, useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -24,15 +24,22 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select } from "@/components/ui/select";
-import { Modal } from "@/components/ui/modal";
+import { Modal, ModalFooter } from "@/components/ui/modal";
+import { Chip } from "@/components/ui/chip";
 import { Combobox } from "@/components/ui/combobox";
 import { EmptyState } from "@/components/ui/empty-state";
 import {
   useDataTable,
-  DataTablePager,
+  DataTableCardFilters,
+  DataTableCardsFooter,
+  DataTableFrame,
   DataTableHead,
   DataTableNoMatch,
   DataTableFilterToggle,
+  DataTableSortSelect,
+  ListCard,
+  listCardsClass,
+  listTableClass,
   type ColumnDef,
 } from "@/components/ui/data-table";
 import { cn, initials } from "@/lib/utils";
@@ -70,6 +77,9 @@ const CERTS = [
   "จป.ที่อับอากาศ",
   "จป.4ผู้",
 ];
+/** A ticked certificate in the form: amber where a ticked skill is blue, as in
+ *  the list. A deep amber, because the label on it is white. */
+const CERT_ON = "border-amber-700 bg-amber-700 text-white";
 
 const EMPTY = {
   name: "",
@@ -139,6 +149,15 @@ export function TechniciansView({
   /** The add/rename-team dialog; null = closed, no id = a new team. */
   const [teamForm, setTeamForm] = useState<{ id?: string; name: string } | null>(null);
   const [teamError, setTeamError] = useState<string | null>(null);
+  const formRef = useRef<HTMLFormElement>(null);
+
+  // The colour, the skills and the certificates are picked with buttons, and a
+  // button that only sets state fires no DOM event. The dialog counts edits by
+  // the change events that reach it, so one is sent by hand; otherwise a stray
+  // tap outside would close a half-edited technician without asking.
+  function markEdited() {
+    formRef.current?.dispatchEvent(new Event("change", { bubbles: true }));
+  }
 
   const teamName = useMemo(() => {
     const m = new Map(teams.map((t) => [t.id, t.name]));
@@ -317,6 +336,7 @@ export function TechniciansView({
     });
   }
   function toggleSkill(s: string) {
+    markEdited();
     setForm((f) => ({
       ...f,
       skills: f.skills.includes(s)
@@ -325,6 +345,7 @@ export function TechniciansView({
     }));
   }
   function toggleCert(c: string) {
+    markEdited();
     setForm((f) => ({
       ...f,
       certifications: f.certifications.includes(c)
@@ -344,18 +365,28 @@ export function TechniciansView({
     setCustomCert("");
   }
   function removeCert(c: string) {
+    markEdited();
     setForm((f) => ({ ...f, certifications: f.certifications.filter((x) => x !== c) }));
+  }
+  function pickColor(color: string) {
+    markEdited();
+    setForm((f) => ({ ...f, color }));
   }
 
   return (
     <div>
       <PageHeader title="กองช่าง" subtitle="ทีมช่างเทคนิคสำหรับงานบริการภาคสนาม — จัดช่างเข้าทีม">
         {isAdmin ? (
+          // A link dressed as the secondary button beside it. The label is
+          // shorter on a phone, where the header's actions share a narrow row.
           <Link
             href="/technicians/report"
-            className="inline-flex h-9 items-center gap-2 rounded-md border border-border bg-card px-4 text-sm font-medium shadow-sm hover:bg-muted"
+            title="รายงานการทำงาน"
+            className="inline-flex h-(--control-h) items-center gap-2 whitespace-nowrap rounded-md border border-border bg-card px-3 text-sm font-medium shadow-sm transition-colors hover:bg-muted active:bg-border/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-background sm:px-4"
           >
-            <FileBarChart className="h-4 w-4 text-primary" /> รายงานการทำงาน
+            <FileBarChart className="h-4 w-4 text-primary" />
+            <span className="sm:hidden">รายงาน</span>
+            <span className="hidden sm:inline">รายงานการทำงาน</span>
           </Link>
         ) : null}
         <Button
@@ -375,7 +406,7 @@ export function TechniciansView({
             ยังไม่มีทีม — กด &ldquo;เพิ่มทีม&rdquo; เพื่อสร้างทีม เช่น ทีม A, ทีม B แล้วใส่ช่างเข้าทีม
           </div>
         ) : (
-          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-4 xl:grid-cols-3 2xl:grid-cols-4">
             {teams.map((team) => {
               const members = membersOf.get(team.id) ?? [];
               const candidates = technicians
@@ -389,43 +420,48 @@ export function TechniciansView({
               return (
                 <div
                   key={team.id}
-                  className="flex flex-col rounded-lg border border-border bg-card p-4 shadow-sm"
+                  className="flex min-w-0 flex-col rounded-lg border border-border bg-card p-4 shadow-sm"
                 >
                   <div className="mb-3 flex items-center gap-2">
                     <UsersRound className="h-4 w-4 shrink-0 text-primary" />
-                    <span className="truncate font-medium">{team.name}</span>
-                    <span className="rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground">
+                    <h3 className="min-w-0 truncate text-sm font-semibold">{team.name}</h3>
+                    <span className="shrink-0 rounded-full bg-muted px-2 py-0.5 text-xs tabular-nums text-muted-foreground">
                       {members.length}
                     </span>
-                    <div className="ml-auto flex">
+                    {/* Small beside the team's name for a mouse; a full target
+                        each under a thumb, pulled out so the card's own padding
+                        absorbs the extra size. */}
+                    <div className="-my-1.5 -mr-2 ml-auto flex shrink-0">
                       <Button
                         variant="ghost"
                         size="icon"
-                        className="h-7 w-7"
+                        className="h-7 w-7 pointer-coarse:h-11 pointer-coarse:w-11"
                         title="เปลี่ยนชื่อทีม"
+                        aria-label={`เปลี่ยนชื่อ ${team.name}`}
                         onClick={() => {
                           setTeamError(null);
                           setTeamForm({ id: team.id, name: team.name });
                         }}
                       >
-                        <Pencil className="h-3.5 w-3.5" />
+                        <Pencil className="h-3.5 w-3.5 pointer-coarse:h-4 pointer-coarse:w-4" />
                       </Button>
                       <Button
                         variant="ghost"
                         size="icon"
-                        className="h-7 w-7"
+                        className="h-7 w-7 pointer-coarse:h-11 pointer-coarse:w-11"
                         title="ลบทีม"
+                        aria-label={`ลบ ${team.name}`}
                         onClick={() => removeTeam(team)}
                         disabled={pending}
                       >
-                        <Trash2 className="h-3.5 w-3.5 text-destructive" />
+                        <Trash2 className="h-3.5 w-3.5 text-destructive pointer-coarse:h-4 pointer-coarse:w-4" />
                       </Button>
                     </div>
                   </div>
                   {members.length === 0 ? (
                     <p className="mb-3 text-xs text-muted-foreground">ยังไม่มีช่างในทีมนี้</p>
                   ) : (
-                    <ul className="mb-3 space-y-1.5">
+                    <ul className="mb-3 space-y-1.5 pointer-coarse:space-y-0.5">
                       {members.map((t) => (
                         <li key={t.id} className="flex items-center gap-2 text-sm">
                           <TechBadge t={t} small />
@@ -444,9 +480,9 @@ export function TechniciansView({
                             disabled={pending}
                             title="เอาออกจากทีม"
                             aria-label={`เอา ${t.name} ออกจากทีม`}
-                            className="rounded p-1 text-muted-foreground hover:bg-muted hover:text-destructive disabled:opacity-50"
+                            className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded text-muted-foreground transition-colors hover:bg-muted hover:text-destructive active:bg-border/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50 pointer-coarse:-mr-2 pointer-coarse:h-11 pointer-coarse:w-11"
                           >
-                            <X className="h-3.5 w-3.5" />
+                            <X className="h-3.5 w-3.5 pointer-coarse:h-4 pointer-coarse:w-4" />
                           </button>
                         </li>
                       ))}
@@ -471,150 +507,240 @@ export function TechniciansView({
           </div>
         )}
         {teams.length > 0 && teamless.length > 0 ? (
-          <p className="mt-3 text-xs text-muted-foreground">
+          <p className="mt-3 break-words text-xs text-muted-foreground">
             {NO_TEAM} {teamless.length} คน: {teamless.map((t) => t.nickname || t.name).join(", ")}
           </p>
         ) : null}
       </section>
 
-      <div className="mb-3 flex flex-wrap items-center gap-2">
-        <div className="relative max-w-xs flex-1">
-          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-          <Input
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="ค้นหาช่าง…"
-            className="pl-9"
-          />
-        </div>
-        <DataTableFilterToggle table={table} />
-      </div>
-
-      {technicians.length === 0 ? (
-        <EmptyState
-          icon={HardHat}
-          title="ยังไม่มีช่าง"
-          description="สร้างผู้ใช้ที่มีบทบาท Technician ที่หน้าผู้ใช้ (แอดมิน) — ช่างจะขึ้นที่หน้านี้เองเมื่อเปิดหน้าครั้งถัดไป"
-        />
-      ) : (
-        // Names and numbers stay on one line, so on a narrow screen the table
-        // scrolls sideways rather than cutting a column off.
-        <div className="overflow-x-auto rounded-lg border border-border bg-card shadow-sm">
-          <table className="w-full text-sm">
-            <DataTableHead
-              table={table}
-              sourceRows={technicians}
-              headClassName="whitespace-nowrap uppercase tracking-wide"
+      {/* The container the list measures itself against: cards while it is
+          narrow or under a thumb, the table otherwise. It ends before the
+          dialogs, which must stay free to cover the screen. */}
+      <div className="@container">
+        <div className="mb-3 flex flex-wrap items-center gap-2">
+          <div className="relative w-full sm:min-w-[11rem] sm:max-w-xs sm:flex-1">
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+            <Input
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="ค้นหาช่าง…"
+              aria-label="ค้นหาช่าง"
+              enterKeyHint="search"
+              className="pl-9"
             />
-            <tbody>
-              {table.rows.map((t) => (
-                <tr
-                  key={t.id}
-                  className="group border-b border-border last:border-0 hover:bg-muted/30"
-                >
-                  <td className="px-4 py-3">
-                    <div className="flex items-center gap-3">
-                      <TechBadge t={t} />
-                      <div className="whitespace-nowrap">
-                        {/* To their record: jobs accepted and declined. */}
-                        <Link
-                          href={`/technicians/${t.id}`}
-                          className="font-medium hover:text-primary hover:underline"
-                        >
-                          {t.name}
-                        </Link>
-                        {t.nickname ? (
-                          <div className="text-xs text-muted-foreground">({t.nickname})</div>
-                        ) : null}
-                      </div>
-                    </div>
-                  </td>
-                  <td className="whitespace-nowrap px-4 py-3">
-                    {teamName(t.team_id) ? (
-                      <Badge tone="info">{teamName(t.team_id)}</Badge>
-                    ) : (
-                      <span className="text-muted-foreground">—</span>
-                    )}
-                  </td>
-                  <td className="px-4 py-3">
-                    {t.skills && t.skills.length ? (
-                      <div className="flex flex-wrap gap-1">
-                        {t.skills.map((s) => (
-                          <Badge key={s} tone="primary">
-                            {s}
-                          </Badge>
-                        ))}
-                      </div>
-                    ) : (
-                      <span className="text-muted-foreground">—</span>
-                    )}
-                  </td>
-                  <td className="px-4 py-3">
-                    {t.certifications && t.certifications.length ? (
-                      <div className="flex flex-wrap gap-1">
-                        {t.certifications.map((c) => (
-                          <Badge key={c} tone="warning">
-                            {c}
-                          </Badge>
-                        ))}
-                      </div>
-                    ) : (
-                      <span className="text-muted-foreground">—</span>
-                    )}
-                  </td>
-                  <td className="whitespace-nowrap px-4 py-3 text-muted-foreground">
-                    <div className="flex flex-col gap-0.5 text-xs">
-                      {t.phone ? (
-                        <span className="inline-flex items-center gap-1">
-                          <Phone className="h-3 w-3" /> {t.phone}
-                        </span>
-                      ) : null}
-                      {t.email ? (
-                        <span className="inline-flex items-center gap-1">
-                          <Mail className="h-3 w-3" /> {t.email}
-                        </span>
-                      ) : null}
-                      {!t.phone && !t.email ? "—" : null}
-                    </div>
-                  </td>
-                  <td className="whitespace-nowrap px-4 py-3">
-                    {t.active ? (
-                      <Badge tone="success">ใช้งาน</Badge>
-                    ) : (
-                      <Badge tone="muted">พักงาน</Badge>
-                    )}
-                  </td>
-                  <td className="px-4 py-3">
-                    <div className="flex justify-end gap-1 transition-opacity md:opacity-0 md:group-hover:opacity-100">
-                      <Button variant="ghost" size="icon" onClick={() => openEdit(t)}>
-                        <Pencil className="h-4 w-4" />
-                      </Button>
-                      <Button variant="ghost" size="icon" onClick={() => remove(t)}>
-                        <Trash2 className="h-4 w-4 text-destructive" />
-                      </Button>
-                    </div>
-                  </td>
-                </tr>
-              ))}
-              <DataTableNoMatch table={table} />
-            </tbody>
-          </table>
-          <DataTablePager table={table} />
+          </div>
+          {technicians.length ? <DataTableSortSelect table={table} /> : null}
+          <DataTableFilterToggle table={table} />
         </div>
-      )}
+
+        {technicians.length === 0 ? (
+          <EmptyState
+            icon={HardHat}
+            title="ยังไม่มีช่าง"
+            description="สร้างผู้ใช้ที่มีบทบาท Technician ที่หน้าผู้ใช้ (แอดมิน) — ช่างจะขึ้นที่หน้านี้เองเมื่อเปิดหน้าครั้งถัดไป"
+          />
+        ) : (
+          <>
+            <DataTableCardFilters table={table} sourceRows={technicians} />
+            <div className={listCardsClass}>
+              {table.rows.map((t) => {
+                const team = teamName(t.team_id);
+                return (
+                  <ListCard
+                    key={t.id}
+                    // To their record: jobs accepted and declined.
+                    href={`/technicians/${t.id}`}
+                    leading={<TechBadge t={t} />}
+                    title={t.name}
+                    badges={
+                      <>
+                        {t.active ? (
+                          <Badge tone="success">ใช้งาน</Badge>
+                        ) : (
+                          <Badge tone="muted">พักงาน</Badge>
+                        )}
+                        {team ? <Badge tone="info">{team}</Badge> : null}
+                      </>
+                    }
+                    meta={
+                      <>
+                        {t.skills?.length ? <span>ความชำนาญ: {t.skills.join(" · ")}</span> : null}
+                        {t.certifications?.length ? (
+                          <span>ใบเซอร์: {t.certifications.join(" · ")}</span>
+                        ) : null}
+                        {t.phone ? (
+                          <span className="flex items-center gap-1.5">
+                            <Phone className="h-3.5 w-3.5 shrink-0" />
+                            <span className="whitespace-nowrap">{t.phone}</span>
+                          </span>
+                        ) : null}
+                        {t.email ? (
+                          // Broken across lines rather than cut short: the
+                          // table shows the whole address, so the card does too.
+                          <span className="flex min-w-0 items-start gap-1.5">
+                            <Mail className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                            <span className="min-w-0 [overflow-wrap:anywhere]">{t.email}</span>
+                          </span>
+                        ) : null}
+                      </>
+                    }
+                    actions={
+                      <>
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          title="แก้ไข"
+                          aria-label={`แก้ไข ${t.name}`}
+                          onClick={() => openEdit(t)}
+                        >
+                          <Pencil className="h-4 w-4" />
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          title="ลบ"
+                          aria-label={`ลบ ${t.name}`}
+                          onClick={() => remove(t)}
+                        >
+                          <Trash2 className="h-4 w-4 text-destructive" />
+                        </Button>
+                      </>
+                    }
+                  />
+                );
+              })}
+              <DataTableCardsFooter table={table} />
+            </div>
+
+            {/* Names and numbers stay on one line, so where the table is
+                narrower than its columns it scrolls sideways rather than
+                cutting one off. */}
+            <DataTableFrame table={table} className={listTableClass} tableClassName="min-w-[48rem]">
+              <DataTableHead
+                table={table}
+                sourceRows={technicians}
+                headClassName="uppercase tracking-wide"
+              />
+              <tbody>
+                {table.rows.map((t) => (
+                  <tr
+                    key={t.id}
+                    className="group border-b border-border last:border-0 hover:bg-muted/30"
+                  >
+                    <td className="px-4 py-3">
+                      <div className="flex items-center gap-3">
+                        <TechBadge t={t} />
+                        <div className="whitespace-nowrap">
+                          {/* To their record: jobs accepted and declined. */}
+                          <Link
+                            href={`/technicians/${t.id}`}
+                            // On a touch screen wide enough for the table, the
+                            // target is the row's height, not the line's.
+                            className="relative rounded-sm font-medium hover:text-primary hover:underline active:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:after:absolute pointer-coarse:after:inset-x-0 pointer-coarse:after:-inset-y-3"
+                          >
+                            {t.name}
+                          </Link>
+                          {t.nickname ? (
+                            <div className="text-xs text-muted-foreground">({t.nickname})</div>
+                          ) : null}
+                        </div>
+                      </div>
+                    </td>
+                    <td className="whitespace-nowrap px-4 py-3">
+                      {teamName(t.team_id) ? (
+                        <Badge tone="info">{teamName(t.team_id)}</Badge>
+                      ) : (
+                        <span className="text-muted-foreground">—</span>
+                      )}
+                    </td>
+                    <td className="px-4 py-3">
+                      {t.skills && t.skills.length ? (
+                        <div className="flex flex-wrap gap-1">
+                          {t.skills.map((s) => (
+                            <Badge key={s} tone="primary" className="whitespace-normal">
+                              {s}
+                            </Badge>
+                          ))}
+                        </div>
+                      ) : (
+                        <span className="text-muted-foreground">—</span>
+                      )}
+                    </td>
+                    <td className="px-4 py-3">
+                      {t.certifications && t.certifications.length ? (
+                        <div className="flex flex-wrap gap-1">
+                          {t.certifications.map((c) => (
+                            // A certificate's name is typed in freely and can
+                            // run long, so this one may break inside the pill.
+                            <Badge key={c} tone="warning" className="whitespace-normal">
+                              {c}
+                            </Badge>
+                          ))}
+                        </div>
+                      ) : (
+                        <span className="text-muted-foreground">—</span>
+                      )}
+                    </td>
+                    <td className="whitespace-nowrap px-4 py-3 text-muted-foreground">
+                      <div className="flex flex-col gap-0.5 text-xs">
+                        {t.phone ? (
+                          <span className="inline-flex items-center gap-1">
+                            <Phone className="h-3 w-3" /> {t.phone}
+                          </span>
+                        ) : null}
+                        {t.email ? (
+                          <span className="inline-flex items-center gap-1">
+                            <Mail className="h-3 w-3" /> {t.email}
+                          </span>
+                        ) : null}
+                        {!t.phone && !t.email ? "—" : null}
+                      </div>
+                    </td>
+                    <td className="whitespace-nowrap px-4 py-3">
+                      {t.active ? (
+                        <Badge tone="success">ใช้งาน</Badge>
+                      ) : (
+                        <Badge tone="muted">พักงาน</Badge>
+                      )}
+                    </td>
+                    <td className="px-4 py-3">
+                      <div className="row-actions flex justify-end gap-1">
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          title="แก้ไข"
+                          aria-label={`แก้ไข ${t.name}`}
+                          onClick={() => openEdit(t)}
+                        >
+                          <Pencil className="h-4 w-4" />
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          title="ลบ"
+                          aria-label={`ลบ ${t.name}`}
+                          onClick={() => remove(t)}
+                        >
+                          <Trash2 className="h-4 w-4 text-destructive" />
+                        </Button>
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+                <DataTableNoMatch table={table} />
+              </tbody>
+            </DataTableFrame>
+          </>
+        )}
+      </div>
 
       <Modal
         open={open}
         onClose={() => setOpen(false)}
         title="แก้ไขช่าง"
       >
-        <form onSubmit={submit} className="space-y-4">
-          {error ? (
-            <p className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">
-              {error}
-            </p>
-          ) : null}
-          <div className="grid grid-cols-[1fr_140px] gap-3">
+        <form ref={formRef} onSubmit={submit} className="space-y-4">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-[minmax(0,1fr)_140px]">
             <div>
               <Label htmlFor="name">ชื่อ-นามสกุล *</Label>
               <Input
@@ -651,18 +777,18 @@ export function TechniciansView({
                   variant="outline"
                   size="sm"
                   onClick={() =>
-                    setForm({
-                      ...form,
-                      color: randomTechColor(
+                    pickColor(
+                      randomTechColor(
                         technicians.filter((x) => x.id !== editing?.id).map((x) => x.color)
-                      ),
-                    })
+                      )
+                    )
                   }
                 >
                   <Shuffle className="h-3.5 w-3.5" /> สุ่ม
                 </Button>
               </div>
             </div>
+            {/* Ten to a row at every width: each row is one hue, dark to light. */}
             <div className="grid grid-cols-10 gap-1" role="radiogroup" aria-label="สีประจำตัว">
               {TECH_COLORS.map((c) => {
                 const on = form.color === c;
@@ -675,9 +801,10 @@ export function TechniciansView({
                     aria-checked={on}
                     aria-label={c}
                     title={owner ? `${c} — ${owner.nickname || owner.name} ใช้อยู่` : c}
-                    onClick={() => setForm({ ...form, color: c })}
+                    onClick={() => pickColor(c)}
                     className={cn(
-                      "relative aspect-square rounded-md transition-transform hover:scale-110",
+                      "relative aspect-square rounded-md transition-transform hover:scale-110 active:scale-95",
+                      "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-card",
                       on && "ring-2 ring-foreground ring-offset-2 ring-offset-card"
                     )}
                     style={{ backgroundColor: c }}
@@ -698,11 +825,14 @@ export function TechniciansView({
               จุดบนสี = มีช่างคนอื่นใช้อยู่แล้ว
             </p>
           </div>
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div>
               <Label htmlFor="phone">โทรศัพท์</Label>
               <Input
                 id="phone"
+                type="tel"
+                inputMode="tel"
+                autoComplete="off"
                 value={form.phone}
                 onChange={(e) => setForm({ ...form, phone: e.target.value })}
               />
@@ -712,71 +842,70 @@ export function TechniciansView({
               <Input
                 id="email"
                 type="email"
+                autoCapitalize="none"
+                autoCorrect="off"
+                spellCheck={false}
                 value={form.email}
                 onChange={(e) => setForm({ ...form, email: e.target.value })}
               />
             </div>
           </div>
+          {/* Both sets of chips wrap rather than swipe: these are answers to
+              tick, and every one of them has to be in sight to be ticked. */}
           <div>
-            <Label>ความชำนาญ (เลือกได้หลายอย่าง)</Label>
-            <div className="flex flex-wrap gap-2">
-              {SKILLS.map((s) => {
-                const on = form.skills.includes(s);
-                return (
-                  <button
-                    type="button"
-                    key={s}
-                    onClick={() => toggleSkill(s)}
-                    className={cn(
-                      "rounded-full border px-3 py-1 text-xs font-medium transition-colors",
-                      on
-                        ? "border-primary bg-primary text-white"
-                        : "border-border bg-card text-muted-foreground hover:bg-muted"
-                    )}
-                  >
-                    {s}
-                  </button>
-                );
-              })}
+            <Label id="skills_label">ความชำนาญ (เลือกได้หลายอย่าง)</Label>
+            <div role="group" aria-labelledby="skills_label" className="flex flex-wrap gap-2">
+              {SKILLS.map((s) => (
+                <Chip key={s} active={form.skills.includes(s)} onClick={() => toggleSkill(s)}>
+                  {s}
+                </Chip>
+              ))}
             </div>
           </div>
           <div>
-            <Label className="flex items-center gap-1.5">
-              <ShieldCheck className="h-4 w-4 text-amber-600" /> ใบเซอร์ (เลือกได้หลายใบ)
+            <Label id="certs_label" className="flex items-center gap-1.5">
+              <ShieldCheck className="h-4 w-4 text-amber-600 dark:text-amber-400" /> ใบเซอร์
+              (เลือกได้หลายใบ)
             </Label>
-            <div className="flex flex-wrap gap-2">
+            <div role="group" aria-labelledby="certs_label" className="flex flex-wrap gap-2">
               {CERTS.map((c) => {
                 const on = form.certifications.includes(c);
                 return (
-                  <button
-                    type="button"
+                  <Chip
                     key={c}
+                    active={on}
                     onClick={() => toggleCert(c)}
-                    className={cn(
-                      "rounded-full border px-3 py-1 text-xs font-medium transition-colors",
-                      on
-                        ? "border-amber-500 bg-amber-500 text-white"
-                        : "border-border bg-card text-muted-foreground hover:bg-muted"
-                    )}
+                    className={on ? CERT_ON : undefined}
                   >
                     {c}
-                  </button>
+                  </Chip>
                 );
               })}
             </div>
             {/* Custom certs not in the preset list. */}
             {form.certifications.filter((c) => !CERTS.includes(c)).length ? (
-              <div className="mt-2 flex flex-wrap gap-1.5">
+              <div className="mt-2 flex flex-wrap gap-2">
                 {form.certifications
                   .filter((c) => !CERTS.includes(c))
                   .map((c) => (
                     <span
                       key={c}
-                      className="inline-flex items-center gap-1 rounded-full border border-amber-500 bg-amber-500 px-3 py-1 text-xs font-medium text-white"
+                      className={cn(
+                        "inline-flex min-h-8 max-w-full items-center gap-1 rounded-full border py-0.5 pl-3 pr-1 text-xs font-medium pointer-coarse:min-h-10 pointer-coarse:text-sm",
+                        CERT_ON
+                      )}
                     >
-                      {c}
-                      <button type="button" onClick={() => removeCert(c)} aria-label="ลบ">
-                        <X className="h-3 w-3" />
+                      <span className="min-w-0 break-words">{c}</span>
+                      <button
+                        type="button"
+                        onClick={() => removeCert(c)}
+                        aria-label={`ลบ ${c}`}
+                        title="ลบ"
+                        // Under a thumb, as big as the pill allows; the rest of
+                        // the target is an unseen margin round it.
+                        className="relative inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full transition-colors hover:bg-black/15 active:bg-black/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white pointer-coarse:h-9 pointer-coarse:w-9 pointer-coarse:after:absolute pointer-coarse:after:-inset-1"
+                      >
+                        <X className="h-3.5 w-3.5" />
                       </button>
                     </span>
                   ))}
@@ -787,6 +916,8 @@ export function TechniciansView({
                 value={customCert}
                 onChange={(e) => setCustomCert(e.target.value)}
                 placeholder="เพิ่มใบเซอร์อื่น…"
+                aria-label="เพิ่มใบเซอร์อื่น"
+                enterKeyHint="done"
                 onKeyDown={(e) => {
                   if (e.key === "Enter") {
                     e.preventDefault();
@@ -797,6 +928,7 @@ export function TechniciansView({
               <Button
                 type="button"
                 variant="secondary"
+                className="shrink-0"
                 onClick={addCustomCert}
                 disabled={!customCert.trim()}
               >
@@ -804,40 +936,47 @@ export function TechniciansView({
               </Button>
             </div>
           </div>
-          <div>
-            <Label htmlFor="team_id">ทีม</Label>
-            <Select
-              id="team_id"
-              value={form.team_id}
-              onChange={(e) => setForm({ ...form, team_id: e.target.value })}
-            >
-              <option value="">— {NO_TEAM} —</option>
-              {teams.map((team) => (
-                <option key={team.id} value={team.id}>
-                  {team.name}
-                </option>
-              ))}
-            </Select>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div>
+              <Label htmlFor="team_id">ทีม</Label>
+              <Select
+                id="team_id"
+                value={form.team_id}
+                onChange={(e) => setForm({ ...form, team_id: e.target.value })}
+              >
+                <option value="">— {NO_TEAM} —</option>
+                {teams.map((team) => (
+                  <option key={team.id} value={team.id}>
+                    {team.name}
+                  </option>
+                ))}
+              </Select>
+            </div>
+            <div>
+              <Label htmlFor="active">สถานะ</Label>
+              <Select
+                id="active"
+                value={form.active}
+                onChange={(e) => setForm({ ...form, active: e.target.value })}
+              >
+                <option value="true">ใช้งาน</option>
+                <option value="false">พักงาน</option>
+              </Select>
+            </div>
           </div>
-          <div>
-            <Label htmlFor="active">สถานะ</Label>
-            <Select
-              id="active"
-              value={form.active}
-              onChange={(e) => setForm({ ...form, active: e.target.value })}
-            >
-              <option value="true">ใช้งาน</option>
-              <option value="false">พักงาน</option>
-            </Select>
-          </div>
-          <div className="flex justify-end gap-2 pt-2">
+          <ModalFooter>
+            {error ? (
+              <p role="alert" className="text-destructive">
+                {error}
+              </p>
+            ) : null}
             <Button type="button" variant="secondary" onClick={() => setOpen(false)}>
               ยกเลิก
             </Button>
             <Button type="submit" disabled={pending}>
               {pending ? "กำลังบันทึก…" : "บันทึกการแก้ไข"}
             </Button>
-          </div>
+          </ModalFooter>
         </form>
       </Modal>
 
@@ -847,9 +986,6 @@ export function TechniciansView({
         title={teamForm?.id ? "เปลี่ยนชื่อทีม" : "เพิ่มทีม"}
       >
         <form onSubmit={submitTeam} className="space-y-4">
-          {teamError ? (
-            <p className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">{teamError}</p>
-          ) : null}
           <div>
             <Label htmlFor="team_name">ชื่อทีม *</Label>
             <Input
@@ -862,14 +998,19 @@ export function TechniciansView({
               autoFocus
             />
           </div>
-          <div className="flex justify-end gap-2 pt-2">
+          <ModalFooter>
+            {teamError ? (
+              <p role="alert" className="text-destructive">
+                {teamError}
+              </p>
+            ) : null}
             <Button type="button" variant="secondary" onClick={() => setTeamForm(null)}>
               ยกเลิก
             </Button>
             <Button type="submit" disabled={pending || !teamForm?.name.trim()}>
               {pending ? "กำลังบันทึก…" : "บันทึก"}
             </Button>
-          </div>
+          </ModalFooter>
         </form>
       </Modal>
     </div>

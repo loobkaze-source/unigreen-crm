@@ -8,8 +8,9 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select } from "@/components/ui/select";
 import { Combobox } from "@/components/ui/combobox";
+import { DatePicker } from "@/components/ui/date-picker";
 import { Textarea } from "@/components/ui/textarea";
-import { Modal } from "@/components/ui/modal";
+import { Modal, ModalFooter } from "@/components/ui/modal";
 import { SERVICE_BOARDS } from "@/lib/departments";
 import { sitesOf, withCompany, withSite } from "@/lib/linked-pickers";
 import { SERVICE_TYPES } from "./constants";
@@ -17,6 +18,11 @@ import { saveContract } from "./actions";
 
 export type Option = { id: string; name: string };
 export type SiteOption = Option & { company_id: string | null };
+
+// The calendar speaks datetime-local; a contract's dates are days with no
+// time on them. Midnight local going in, the day alone coming out.
+const toPicker = (day: string) => (day ? `${day.slice(0, 10)}T00:00` : "");
+const dayOf = (picked: string) => picked.slice(0, 10);
 
 /**
  * The contract form, in a modal, for wherever a contract gets written:
@@ -99,6 +105,12 @@ export function ContractFormModal({
   function submit(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
+    // The calendar is a button, which the browser cannot mark as required —
+    // so the one date that must be given is asked for here, in the server's
+    // own words, before the round trip.
+    if (!form.first_visit_date) {
+      return setError("กรุณาระบุวันที่เข้าบริการครั้งแรก");
+    }
     startTransition(async () => {
       const res = await saveContract({
         id: editing?.id,
@@ -129,11 +141,6 @@ export function ContractFormModal({
       size="lg"
     >
       <form onSubmit={submit} className="space-y-4">
-        {error ? (
-          <p className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">
-            {error}
-          </p>
-        ) : null}
         <div>
           <Label htmlFor="title">ชื่อสัญญา *</Label>
           <Input
@@ -145,7 +152,7 @@ export function ContractFormModal({
             autoFocus
           />
         </div>
-        <div className="grid grid-cols-2 gap-3">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <div>
             <Label htmlFor="service_type">ประเภทบริการ</Label>
             <Select
@@ -176,7 +183,7 @@ export function ContractFormModal({
             />
           </div>
         </div>
-        <div className="grid grid-cols-2 gap-3">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <div>
             <Label htmlFor="company_id">นิติบุคคล (ลูกค้า)</Label>
             <Combobox
@@ -227,29 +234,27 @@ export function ContractFormModal({
             เลือกบอร์ดเพื่อให้รอบบริการของสัญญานี้แสดงในหน้า Service Board
           </p>
         </div>
-        <div className="grid grid-cols-2 gap-3">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <div>
             <Label htmlFor="start_date">วันที่เริ่มสัญญา</Label>
-            <Input
+            <DatePicker
               id="start_date"
-              type="date"
-              value={form.start_date}
-              onChange={(e) => setForm({ ...form, start_date: e.target.value })}
+              withTime={false}
+              value={toPicker(form.start_date)}
+              onChange={(v) => setForm({ ...form, start_date: dayOf(v) })}
             />
           </div>
           <div>
             {/* Asked, not assumed. Nobody cleans the panels on the day the
                 paperwork is signed; the first visit is agreed with the
                 customer, and every later round is counted from it. */}
-            <Label htmlFor="first_visit_date">วันที่เข้าบริการครั้งแรก</Label>
-            <Input
+            <Label htmlFor="first_visit_date">วันที่เข้าบริการครั้งแรก *</Label>
+            <DatePicker
               id="first_visit_date"
-              type="date"
-              required
-              min={form.start_date || undefined}
-              value={form.first_visit_date}
-              onChange={(e) =>
-                setForm({ ...form, first_visit_date: e.target.value })
+              withTime={false}
+              value={toPicker(form.first_visit_date)}
+              onChange={(v) =>
+                setForm({ ...form, first_visit_date: dayOf(v) })
               }
             />
           </div>
@@ -260,6 +265,7 @@ export function ContractFormModal({
             <Input
               id="frequency_per_year"
               type="number"
+              inputMode="numeric"
               min="1"
               value={form.frequency_per_year}
               onChange={(e) =>
@@ -272,6 +278,7 @@ export function ContractFormModal({
             <Input
               id="duration_years"
               type="number"
+              inputMode="decimal"
               min="1"
               step="0.5"
               value={form.duration_years}
@@ -310,7 +317,12 @@ export function ContractFormModal({
             onChange={(e) => setForm({ ...form, notes: e.target.value })}
           />
         </div>
-        <div className="flex justify-end gap-2 pt-2">
+        <ModalFooter>
+          {error ? (
+            <p role="alert" className="text-destructive">
+              {error}
+            </p>
+          ) : null}
           <Button type="button" variant="secondary" onClick={onClose}>
             ยกเลิก
           </Button>
@@ -321,7 +333,7 @@ export function ContractFormModal({
                 ? "บันทึกการแก้ไข"
                 : "สร้างสัญญา"}
           </Button>
-        </div>
+        </ModalFooter>
       </form>
     </Modal>
   );

@@ -47,7 +47,7 @@ export function ExportButtons({ files, printable = true }: { files: CsvFile[]; p
           key={f.filename}
           type="button"
           onClick={() => download(f.rows, f.filename)}
-          className="inline-flex h-9 items-center gap-2 rounded-md border border-border bg-card px-3 text-sm font-medium shadow-sm hover:bg-muted"
+          className="inline-flex h-(--control-h) items-center gap-2 whitespace-nowrap rounded-md border border-border bg-card px-3 text-sm font-medium shadow-sm transition-colors hover:bg-muted active:bg-muted/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-background"
         >
           <FileSpreadsheet className="h-4 w-4 text-success" />
           {f.label}
@@ -58,7 +58,7 @@ export function ExportButtons({ files, printable = true }: { files: CsvFile[]; p
           type="button"
           onClick={print}
           disabled={printing}
-          className="inline-flex h-9 items-center gap-2 rounded-md bg-primary px-3 text-sm font-semibold text-white shadow-sm hover:bg-primary/90 disabled:opacity-70"
+          className="inline-flex h-(--control-h) items-center gap-2 whitespace-nowrap rounded-md bg-primary px-3 text-sm font-semibold text-primary-foreground shadow-sm transition-colors hover:bg-primary/90 active:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-background disabled:opacity-70"
         >
           {printing ? <Loader2 className="h-4 w-4 animate-spin" /> : <Printer className="h-4 w-4" />}
           {printing ? "กำลังเตรียม…" : "พิมพ์ / บันทึก PDF"}

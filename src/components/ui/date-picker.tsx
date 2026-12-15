@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import {
   addMonths,
   eachDayOfInterval,
@@ -15,6 +15,7 @@ import {
 import { th } from "date-fns/locale";
 import { CalendarDays, ChevronLeft, ChevronRight } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { clampPopover } from "@/components/ui/combobox";
 
 const pad = (n: number) => String(n).padStart(2, "0");
 const parse = (s: string): Date | null => {
@@ -39,6 +40,9 @@ export function DatePicker({
   withTime = true,
   placeholder = "เลือกวันที่",
   defaultTime = "09:00",
+  align = "left",
+  disabled = false,
+  id,
 }: {
   value: string;
   onChange: (value: string) => void;
@@ -46,35 +50,95 @@ export function DatePicker({
   placeholder?: string;
   /** The time a day gets when picked with no value yet, "HH:mm". */
   defaultTime?: string;
+  /**
+   * Which edge of the field the calendar lines up with when there is room for
+   * either. It is kept on screen whichever is asked for, so this is a
+   * preference, not something a narrow column needs.
+   */
+  align?: "left" | "right";
+  disabled?: boolean;
+  /** For a <Label htmlFor>. */
+  id?: string;
 }) {
   const d = parse(value);
-  const [open, setOpen] = useState(false);
+  // Open is "has somewhere to be drawn": the calendar is placed as it opens.
+  const [place, setPlace] = useState<{ left: number; width: number } | null>(null);
+  const open = place !== null;
   const [view, setView] = useState<Date>(d ?? new Date());
+  // Read when the calendar opens rather than while drawing it.
+  const [today, setToday] = useState<Date | null>(null);
   const ref = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+
+  /** 300px where there is room, and never past the edge of the screen. */
+  function measure() {
+    return ref.current
+      ? clampPopover(ref.current, (available) => Math.min(300, available), align)
+      : null;
+  }
+
+  // Turning a phone changes where the edge is; the calendar follows it.
+  const reposition = useEffectEvent(() => setPlace(measure()));
 
   useEffect(() => {
     if (!open) return;
-    function onDoc(ev: MouseEvent) {
-      if (ref.current && !ref.current.contains(ev.target as Node)) setOpen(false);
+    // pointerdown, not mousedown: iOS only makes mouse events for taps on
+    // things it considers clickable, so a tap on blank space left it open.
+    function onDown(ev: PointerEvent) {
+      if (ref.current && !ref.current.contains(ev.target as Node)) setPlace(null);
     }
-    document.addEventListener("mousedown", onDoc);
-    return () => document.removeEventListener("mousedown", onDoc);
+    // Escape closes the calendar and nothing else — stopped here so the same
+    // key press does not go on to close the dialog this field sits in.
+    function onKey(ev: KeyboardEvent) {
+      if (ev.key !== "Escape") return;
+      ev.stopPropagation();
+      setPlace(null);
+      triggerRef.current?.focus({ preventScroll: true });
+    }
+    const onResize = () => reposition();
+    document.addEventListener("pointerdown", onDown);
+    document.addEventListener("keydown", onKey, true);
+    window.addEventListener("resize", onResize);
+    return () => {
+      document.removeEventListener("pointerdown", onDown);
+      document.removeEventListener("keydown", onKey, true);
+      window.removeEventListener("resize", onResize);
+    };
   }, [open]);
 
   function toggleOpen() {
+    if (open) {
+      setPlace(null);
+      return;
+    }
     // Jump the calendar to the selected month at the moment of opening.
-    if (!open && d) setView(startOfMonth(d));
-    setOpen(!open);
+    if (d) setView(startOfMonth(d));
+    setToday(new Date());
+    setPlace(measure());
   }
 
   const time = d ? `${pad(d.getHours())}:${pad(d.getMinutes())}` : defaultTime;
+
+  /**
+   * Hands the value up, and tells the DOM around it that something changed.
+   * A day is picked by clicking a button, which fires none of the events a
+   * field would — and a dialog deciding whether a stray tap outside it would
+   * lose anything listens for exactly those. Same contract as Combobox.
+   */
+  function emit(next: string) {
+    onChange(next);
+    ref.current?.dispatchEvent(new Event("change", { bubbles: true }));
+  }
 
   function clickDay(day: Date) {
     const [h, m] = time.split(":").map(Number);
     const nd = new Date(day);
     nd.setHours(h || 0, m || 0, 0, 0);
-    onChange(toStr(nd));
-    if (!withTime) setOpen(false);
+    emit(toStr(nd));
+    if (!withTime) {
+      setPlace(null);
+      triggerRef.current?.focus({ preventScroll: true });
+    }
   }
 
   const days = eachDayOfInterval({
@@ -85,34 +149,50 @@ export function DatePicker({
   const summary = d ? dmy(d) + (withTime ? ` ${time}` : "") : placeholder;
 
   return (
-    <div className="relative" ref={ref}>
+    <div
+      className="relative"
+      ref={ref}
+      // Tells the dialog around it that Escape belongs to the calendar for now.
+      data-popover-open={open ? "" : undefined}
+    >
       <button
+        ref={triggerRef}
         type="button"
+        id={id}
+        disabled={disabled}
+        aria-expanded={open}
         onClick={toggleOpen}
-        className="flex h-9 w-full items-center gap-2 rounded-md border border-input bg-card px-3 text-left text-sm shadow-sm hover:bg-muted/40"
+        className={cn(
+          "flex h-(--control-h) w-full items-center gap-2 rounded-md border border-input bg-card px-3 text-left text-sm shadow-sm transition-colors hover:bg-muted/40 active:bg-muted/70",
+          "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:border-ring",
+          "disabled:cursor-not-allowed disabled:opacity-50"
+        )}
       >
         <CalendarDays className="h-4 w-4 shrink-0 text-muted-foreground" />
         <span className={cn("truncate", !d && "text-muted-foreground")}>{summary}</span>
       </button>
 
-      {open ? (
-        <div className="absolute z-50 mt-1 w-[300px] max-w-[calc(100vw-3rem)] rounded-md border border-border bg-card p-3 shadow-lg">
+      {place ? (
+        <div
+          className="absolute z-50 mt-1 rounded-md border border-border bg-card p-3 shadow-lg"
+          style={{ left: place.left, width: place.width }}
+        >
           <div className="mb-2 flex items-center justify-between">
             <button
               type="button"
               onClick={() => setView(addMonths(view, -1))}
-              className="rounded p-1 hover:bg-muted"
+              className="rounded p-1 hover:bg-muted active:bg-border/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:p-3"
               aria-label="เดือนก่อนหน้า"
             >
               <ChevronLeft className="h-4 w-4" />
             </button>
-            <div className="text-sm font-medium">
+            <div className="whitespace-nowrap text-sm font-medium">
               {format(view, "MMMM yyyy", { locale: th })}
             </div>
             <button
               type="button"
               onClick={() => setView(addMonths(view, 1))}
-              className="rounded p-1 hover:bg-muted"
+              className="rounded p-1 hover:bg-muted active:bg-border/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:p-3"
               aria-label="เดือนถัดไป"
             >
               <ChevronRight className="h-4 w-4" />
@@ -127,56 +207,72 @@ export function DatePicker({
             ))}
           </div>
           <div className="grid grid-cols-7 gap-0.5">
-            {days.map((day) => (
-              <button
-                key={day.toISOString()}
-                type="button"
-                onClick={() => clickDay(day)}
-                className={cn(
-                  "h-8 rounded text-sm transition-colors",
-                  !isSameMonth(day, view) && "text-muted-foreground/40",
-                  d && isSameDay(day, d)
-                    ? "bg-primary font-medium text-white"
-                    : "hover:bg-muted"
-                )}
-              >
-                {day.getDate()}
-              </button>
-            ))}
+            {days.map((day) => {
+              const picked = d !== null && isSameDay(day, d);
+              const isToday = today !== null && isSameDay(day, today);
+              return (
+                <button
+                  key={day.toISOString()}
+                  type="button"
+                  onClick={() => clickDay(day)}
+                  aria-pressed={picked}
+                  aria-current={isToday ? "date" : undefined}
+                  className={cn(
+                    "h-8 rounded text-sm transition-colors pointer-coarse:h-10",
+                    "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                    !isSameMonth(day, view) && "text-muted-foreground/40",
+                    picked
+                      ? "bg-primary font-medium text-primary-foreground"
+                      : "hover:bg-muted active:bg-border/70",
+                    // Today is marked whether or not it is the day picked.
+                    isToday && !picked && "font-semibold text-primary ring-1 ring-inset ring-primary/40"
+                  )}
+                >
+                  {day.getDate()}
+                </button>
+              );
+            })}
           </div>
 
           {withTime ? (
             <div className="mt-3">
-              <label className="mb-1 block text-xs text-muted-foreground">เวลา</label>
-              <input
-                type="time"
-                lang="en-GB"
-                value={time}
-                disabled={!d}
-                onChange={(ev) => {
-                  if (!d) return;
-                  const [h, m] = ev.target.value.split(":").map(Number);
-                  const nd = new Date(d);
-                  nd.setHours(h || 0, m || 0, 0, 0);
-                  onChange(toStr(nd));
-                }}
-                className="h-8 w-full rounded-md border border-input bg-card px-2 text-sm disabled:opacity-50"
-              />
+              <label className="mb-1 block text-xs text-muted-foreground">
+                เวลา
+                <input
+                  type="time"
+                  lang="en-GB"
+                  value={time}
+                  disabled={!d}
+                  onChange={(ev) => {
+                    if (!d) return;
+                    const [h, m] = ev.target.value.split(":").map(Number);
+                    const nd = new Date(d);
+                    nd.setHours(h || 0, m || 0, 0, 0);
+                    onChange(toStr(nd));
+                  }}
+                  className="mt-1 block h-8 w-full rounded-md border border-input bg-card px-2 text-sm text-foreground focus-visible:border-ring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50 pointer-coarse:h-11"
+                />
+              </label>
             </div>
           ) : null}
 
           <div className="mt-3 flex items-center justify-between">
+            {/* Erasing the date sits on the same row as "done": the padding
+                gives each its own target, the margin keeps the text in line. */}
             <button
               type="button"
-              onClick={() => onChange("")}
-              className="text-xs text-muted-foreground hover:text-destructive"
+              onClick={() => emit("")}
+              className="-my-1 -ml-2 rounded px-2 py-1 text-xs text-muted-foreground hover:text-destructive active:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:-my-2 pointer-coarse:-ml-3 pointer-coarse:px-3 pointer-coarse:py-3 pointer-coarse:text-sm"
             >
               ล้าง
             </button>
             <button
               type="button"
-              onClick={() => setOpen(false)}
-              className="rounded bg-primary px-3 py-1 text-xs font-medium text-white"
+              onClick={() => {
+                setPlace(null);
+                triggerRef.current?.focus({ preventScroll: true });
+              }}
+              className="rounded bg-primary px-3 py-1 text-xs font-medium text-primary-foreground hover:bg-primary/90 active:bg-primary/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-card pointer-coarse:px-5 pointer-coarse:py-2.5 pointer-coarse:text-sm"
             >
               เสร็จ
             </button>

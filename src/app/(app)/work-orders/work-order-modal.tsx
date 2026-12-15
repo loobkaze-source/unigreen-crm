@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState, useTransition } from "react";
+import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import type { SlaPriority, WorkOrder } from "@/lib/database.types";
 import { woPriorityForSla } from "@/lib/sla";
 import { useNow } from "@/lib/use-now";
@@ -10,10 +10,10 @@ import { Label } from "@/components/ui/label";
 import { Select } from "@/components/ui/select";
 import { Combobox } from "@/components/ui/combobox";
 import { Textarea } from "@/components/ui/textarea";
-import { Modal } from "@/components/ui/modal";
+import { Modal, ModalFooter } from "@/components/ui/modal";
+import { Chip } from "@/components/ui/chip";
 import { DatePicker } from "@/components/ui/date-picker";
 import { SERVICE_BOARDS } from "@/lib/departments";
-import { cn } from "@/lib/utils";
 import { isoToBangkokInput } from "@/lib/format";
 import {
   DEFAULT_WO_TYPE,
@@ -259,6 +259,7 @@ export function WorkOrderModal({
   const [error, setError] = useState<string | null>(null);
   const [assetQuery, setAssetQuery] = useState("");
   const [pending, startTransition] = useTransition();
+  const formRef = useRef<HTMLFormElement>(null);
 
   // Build the form at the moment of opening — state adjusted during render
   // (not in an effect) so the fresh form paints on the very first open frame.
@@ -342,6 +343,15 @@ export function WorkOrderModal({
   /** Which of the two the job answers. Switching drops the other, because it is
    *  one or the other — a job is not raised under a contract and a case both. */
   function switchSource(next: "case" | "contract") {
+    // Switching throws away the case or contract already picked, so then it
+    // is an edit like any other. A chip fires no DOM event of its own, and the
+    // dialog counts edits by the change events that reach it — one is sent by
+    // hand. With nothing picked there is nothing to lose, and a form nobody
+    // has filled in should still close without being asked about.
+    const dropped = next === "case" ? form.contract_id : form.case_id;
+    if (next !== source && dropped) {
+      formRef.current?.dispatchEvent(new Event("change", { bubbles: true }));
+    }
     setSource(next);
     setForm((f) => ({ ...f, [next === "case" ? "contract_id" : "case_id"]: "" }));
   }
@@ -496,38 +506,27 @@ export function WorkOrderModal({
       open={open}
       onClose={onClose}
       title={editing ? "แก้ไขใบสั่งงาน" : "สร้างใบสั่งงาน"}
-      size="lg"
+      size="xl"
     >
-      <form onSubmit={submit} className="space-y-4">
-        {error ? (
-          <p className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">
-            {error}
-          </p>
-        ) : null}
-
+      <form ref={formRef} onSubmit={submit} className="space-y-4">
         {/* First, because it is the question that answers most of the others:
             a case or a contract fills in the customer, the site and the rest. */}
         <div>
-          <Label>งานนี้มาจาก</Label>
-          <div className="mb-2 mt-1 flex gap-2">
+          <Label htmlFor={source === "case" ? "case_id" : "contract_id"}>งานนี้มาจาก</Label>
+          <div role="group" aria-label="งานนี้มาจาก" className="mb-2 flex flex-wrap gap-2">
             {([
               { key: "case", label: "เคส (แจ้งซ่อม)" },
               { key: "contract", label: "สัญญาบริการ" },
             ] as const).map((s) => (
-              <button
+              // A form control, so the full height of one under a thumb.
+              <Chip
                 key={s.key}
-                type="button"
+                active={source === s.key}
                 onClick={() => switchSource(s.key)}
-                aria-pressed={source === s.key}
-                className={cn(
-                  "rounded-full border px-3.5 py-1.5 text-sm font-medium transition-colors",
-                  source === s.key
-                    ? "border-primary bg-primary text-white"
-                    : "border-border bg-card text-muted-foreground hover:bg-muted"
-                )}
+                className="text-sm pointer-coarse:h-11"
               >
                 {s.label}
-              </button>
+              </Chip>
             ))}
           </div>
           {source === "case" ? (
@@ -561,8 +560,8 @@ export function WorkOrderModal({
           />
         </div>
 
-        <div className="grid grid-cols-3 gap-3">
-          <div>
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+          <div className="min-w-0">
             <Label htmlFor="type">ประเภทงาน</Label>
             {/* Typed into rather than scrolled: the list of machines keeps
                 growing. A job filed under a value this list no longer has keeps
@@ -577,7 +576,7 @@ export function WorkOrderModal({
               options={woTypeOptions(form.type)}
             />
           </div>
-          <div>
+          <div className="min-w-0">
             <Label htmlFor="status">สถานะ</Label>
             <Select id="status" value={form.status} onChange={(e) => set("status", e.target.value)}>
               {WO_STATUSES.map((s) => (
@@ -587,7 +586,7 @@ export function WorkOrderModal({
               ))}
             </Select>
           </div>
-          <div>
+          <div className="min-w-0">
             <Label htmlFor="priority">ความสำคัญ</Label>
             <Select
               id="priority"
@@ -601,7 +600,7 @@ export function WorkOrderModal({
               ))}
             </Select>
             {slaHint ? (
-              <p className="mt-1 text-xs text-muted-foreground">
+              <p className="mt-1 break-words text-xs text-muted-foreground">
                 {slaHint.reason} · แนะนำ “
                 {WO_PRIORITIES.find((p) => p.value === slaHint.priority)?.label}”
               </p>
@@ -610,8 +609,8 @@ export function WorkOrderModal({
         </div>
 
         {/* Cascade: เลือกลูกค้า -> ไซต์ -> (Asset ด้านล่าง) */}
-        <div className="grid grid-cols-3 gap-3">
-          <div>
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+          <div className="min-w-0">
             <Label htmlFor="company_id">ลูกค้า (บริษัท)</Label>
             <Combobox
               id="company_id"
@@ -621,7 +620,7 @@ export function WorkOrderModal({
               options={companies.map((c) => ({ value: c.id, label: c.name }))}
             />
           </div>
-          <div>
+          <div className="min-w-0">
             <Label htmlFor="site_id">ไซต์งาน</Label>
             <Combobox
               id="site_id"
@@ -631,7 +630,7 @@ export function WorkOrderModal({
               options={siteOptions}
             />
           </div>
-          <div>
+          <div className="min-w-0">
             <Label htmlFor="contact_id">ผู้ติดต่อ</Label>
             <Combobox
               id="contact_id"
@@ -643,8 +642,8 @@ export function WorkOrderModal({
           </div>
         </div>
 
-        <div className="grid grid-cols-3 gap-3">
-          <div>
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+          <div className="min-w-0">
             <Label htmlFor="job_class">ประเภทงาน (CM/PM)</Label>
             <Select id="job_class" value={form.job_class} onChange={(e) => set("job_class", e.target.value)}>
               <option value="">— ไม่ระบุ —</option>
@@ -655,7 +654,7 @@ export function WorkOrderModal({
               ))}
             </Select>
           </div>
-          <div>
+          <div className="min-w-0">
             <Label htmlFor="billing">การเรียกเก็บ</Label>
             <Select id="billing" value={form.billing} onChange={(e) => set("billing", e.target.value)}>
               <option value="">— ไม่ระบุ —</option>
@@ -666,7 +665,7 @@ export function WorkOrderModal({
               ))}
             </Select>
           </div>
-          <div>
+          <div className="min-w-0">
             <Label htmlFor="board_key">Service Board</Label>
             <Select id="board_key" value={form.board_key} onChange={(e) => set("board_key", e.target.value)}>
               <option value="">— ไม่ระบุ —</option>
@@ -679,8 +678,8 @@ export function WorkOrderModal({
           </div>
         </div>
 
-        <div className="grid grid-cols-2 gap-3">
-          <div>
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <div className="min-w-0">
             <Label htmlFor="technician_id">ช่างผู้รับผิดชอบ</Label>
             <Combobox
               id="technician_id"
@@ -707,13 +706,22 @@ export function WorkOrderModal({
                   value={assetQuery}
                   onChange={(e) => setAssetQuery(e.target.value)}
                   placeholder="พิมพ์ค้นหา Asset (รหัส / ชื่อ / Serial)…"
-                  className="h-8"
+                  aria-label="ค้นหา Asset"
+                  enterKeyHint="search"
+                  // Enter here is "search", and the list filters as it is
+                  // typed; left alone it would submit the whole form.
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") e.preventDefault();
+                  }}
+                  // Compact for a mouse; under a thumb the usual field height,
+                  // which is also what fits the 16px text a touch field gets.
+                  className="h-8 pointer-coarse:h-(--control-h)"
                 />
               </div>
-              <label className="flex cursor-pointer items-center gap-2 border-b border-border bg-muted/40 px-3 py-2 text-sm font-medium">
+              <label className="flex cursor-pointer items-center gap-2 border-b border-border bg-muted/40 px-3 py-2 text-sm font-medium pointer-coarse:min-h-11">
                 <input
                   type="checkbox"
-                  className="h-4 w-4 accent-[color:var(--primary)]"
+                  className="h-4 w-4 shrink-0 accent-[color:var(--primary)]"
                   checked={allShownSelected}
                   onChange={toggleAllShown}
                   disabled={shownAssets.length === 0}
@@ -722,19 +730,23 @@ export function WorkOrderModal({
               </label>
               <div className="max-h-48 overflow-y-auto">
                 {assetError ? (
-                  <p className="px-3 py-3 text-sm text-destructive">
-                    โหลดรายการ Asset ไม่สำเร็จ: {assetError}{" "}
-                    <button
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-2 px-3 py-3 text-sm text-destructive">
+                    <p role="alert" className="min-w-0 break-words">
+                      โหลดรายการ Asset ไม่สำเร็จ: {assetError}
+                    </p>
+                    <Button
                       type="button"
-                      className="underline"
+                      variant="outline"
+                      size="sm"
+                      className="text-foreground"
                       onClick={() => {
                         setAssetError(null);
                         setTriedKeys(new Set());
                       }}
                     >
                       ลองใหม่
-                    </button>
-                  </p>
+                    </Button>
+                  </div>
                 ) : shownAssets.length === 0 ? (
                   <p className="px-3 py-3 text-sm text-muted-foreground">
                     {assetsLoading ? "กำลังโหลดรายการ Asset…" : "ไม่พบ Asset ในไซต์นี้"}
@@ -743,15 +755,17 @@ export function WorkOrderModal({
                   shownAssets.map((a) => (
                     <label
                       key={a.id}
-                      className="flex cursor-pointer items-center gap-2 px-3 py-1.5 text-sm hover:bg-muted/40"
+                      className="flex cursor-pointer items-center gap-2 px-3 py-1.5 text-sm hover:bg-muted/40 active:bg-muted/70 pointer-coarse:min-h-11"
                     >
                       <input
                         type="checkbox"
-                        className="h-4 w-4 accent-[color:var(--primary)]"
+                        className="h-4 w-4 shrink-0 accent-[color:var(--primary)]"
                         checked={form.asset_ids.includes(a.id)}
                         onChange={() => toggleAsset(a.id)}
                       />
-                      <span className="truncate">{a.name}</span>
+                      {/* Wraps rather than cuts: two machines of one model
+                          differ only at the end of the name, by serial. */}
+                      <span className="min-w-0 break-words">{a.name}</span>
                     </label>
                   ))
                 )}
@@ -766,10 +780,11 @@ export function WorkOrderModal({
         {/* Two fields rather than one range: the time to be on site is what a
             technician is held to, and the return is often set later or not at
             all. Moving the start past the return clears the return. */}
-        <div className="grid gap-4 sm:grid-cols-2">
-          <div>
-            <Label>เวลาไป</Label>
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <div className="min-w-0">
+            <Label htmlFor="scheduled_start">เวลาไป</Label>
             <DatePicker
+              id="scheduled_start"
               value={form.scheduled_start}
               placeholder="เลือกวันเวลาไป"
               onChange={(v) =>
@@ -781,9 +796,10 @@ export function WorkOrderModal({
               }
             />
           </div>
-          <div>
-            <Label>เวลากลับ</Label>
+          <div className="min-w-0">
+            <Label htmlFor="scheduled_end">เวลากลับ</Label>
             <DatePicker
+              id="scheduled_end"
               value={form.scheduled_end}
               placeholder="เลือกวันเวลากลับ"
               defaultTime="17:00"
@@ -807,6 +823,13 @@ export function WorkOrderModal({
             value={form.site_map_url}
             onChange={(e) => set("site_map_url", e.target.value)}
             placeholder="https://maps.google.com/…"
+            // The link keyboard without type="url": that type has the browser
+            // refuse the form over a link saved without its https://, and the
+            // rest of the job could not be edited until it was fixed.
+            inputMode="url"
+            autoCapitalize="none"
+            autoCorrect="off"
+            spellCheck={false}
           />
         </div>
         <div>
@@ -818,14 +841,22 @@ export function WorkOrderModal({
           />
         </div>
 
-        <div className="flex justify-end gap-2 pt-2">
+        {/* The error sits with the buttons, which stay on screen: at the top of
+            a form this long it would be out of sight of the Save that caused
+            it. */}
+        <ModalFooter>
+          {error ? (
+            <p role="alert" className="break-words text-destructive">
+              {error}
+            </p>
+          ) : null}
           <Button type="button" variant="secondary" onClick={onClose}>
             ยกเลิก
           </Button>
           <Button type="submit" disabled={pending}>
             {pending ? "กำลังบันทึก…" : editing ? "บันทึกการแก้ไข" : "สร้างใบสั่งงาน"}
           </Button>
-        </div>
+        </ModalFooter>
       </form>
     </Modal>
   );
