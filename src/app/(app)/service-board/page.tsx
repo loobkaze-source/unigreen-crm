@@ -8,7 +8,8 @@ import { requireFullAccess } from "@/lib/page-access";
 import { UI_COOKIE } from "./ui-state";
 
 const OPEN_STATUSES = ["new", "scheduled", "in_progress", "on_hold"];
-const OPEN_CASE_STATUSES = ["open", "in_progress"];
+// A case on hold is still open work, as a job on hold is.
+const OPEN_CASE_STATUSES = ["open", "in_progress", "on_hold"];
 
 /** A to-one embed comes back as an object; the generated types say array. */
 const embeddedName = (v: unknown): string | null => {

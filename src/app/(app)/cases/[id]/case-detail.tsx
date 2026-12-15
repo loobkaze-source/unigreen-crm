@@ -336,7 +336,7 @@ export function CaseDetail({
           ) : null}
         </div>
         {canManage ? (
-          <div className="flex gap-1">
+          <div className="flex flex-wrap gap-1">
             {CASE_STATUS.map((s) => (
               <button
                 key={s.value}
