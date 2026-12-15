@@ -230,9 +230,10 @@ export function CompaniesView({ companies }: { companies: Company[] }) {
         </div>
 
         {allTags.length ? (
-          // The label and ล้าง stay put while the tags swipe under a thumb, so
-          // a filter that is on is never scrolled out of sight. Both are as
-          // tall as a chip, to sit on the first line when the tags wrap.
+          // The label and ล้าง stay put while the tags scroll sideways, so a
+          // filter that is on is never scrolled out of sight. Both are as tall
+          // as a chip, to sit level with the tags and not with the scrollbar
+          // a mouse gets underneath them.
           <div className="mb-3 flex items-start gap-1.5">
             <span className="inline-flex h-8 shrink-0 items-center gap-1 whitespace-nowrap text-xs text-muted-foreground pointer-coarse:h-10">
               <Tag className="h-3.5 w-3.5" />
@@ -256,7 +257,7 @@ export function CompaniesView({ companies }: { companies: Company[] }) {
                 ล้าง
               </Button>
             ) : null}
-            <ChipRow className="flex-1" aria-label="กรองแท็ก">
+            <ChipRow oneLine className="flex-1" aria-label="กรองแท็ก">
               {allTags.map((t) => (
                 <Chip
                   key={t}

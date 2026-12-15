@@ -75,16 +75,23 @@ export function Chip({ active, onClick, href, count, className, children }: Chip
  * was most of a phone's first screen. Decided by the pointer and not the
  * width, because a wheel cannot scroll a row that hides its scrollbar.
  *
+ * `oneLine` is for a row too long to wrap — dozens of tags, which under a
+ * mouse were three lines of a toolbar. It is one line at every pointer, and
+ * under a mouse the scrollbar shows, being the only way to move the row.
+ *
  * `className` goes to the outer box — margins, and `flex-1` inside a toolbar.
  */
 export function ChipRow({
   label,
+  oneLine,
   className,
   children,
   ...props
 }: Omit<React.HTMLAttributes<HTMLDivElement>, "children"> & {
   /** What the row filters by ("สังกัดงาน"), shown ahead of the chips. */
   label?: React.ReactNode;
+  /** Never wrap: one line that scrolls sideways under a mouse as well. */
+  oneLine?: boolean;
   children: React.ReactNode;
 }) {
   const rowRef = useRef<HTMLDivElement>(null);
@@ -123,7 +130,12 @@ export function ChipRow({
           inside the scroller, which would otherwise clip it. */}
       <div
         ref={rowRef}
-        className="no-scrollbar flex flex-wrap items-center gap-1.5 pointer-coarse:-m-1 pointer-coarse:flex-nowrap pointer-coarse:gap-2 pointer-coarse:overflow-x-auto pointer-coarse:overscroll-x-contain pointer-coarse:p-1"
+        className={cn(
+          "flex items-center gap-1.5 pointer-coarse:gap-2",
+          oneLine
+            ? "-m-1 flex-nowrap overflow-x-auto overscroll-x-contain p-1 pointer-coarse:[scrollbar-width:none] pointer-coarse:[&::-webkit-scrollbar]:hidden"
+            : "no-scrollbar flex-wrap pointer-coarse:-m-1 pointer-coarse:flex-nowrap pointer-coarse:overflow-x-auto pointer-coarse:overscroll-x-contain pointer-coarse:p-1"
+        )}
       >
         {label ? (
           <span className="mr-0.5 shrink-0 whitespace-nowrap text-xs font-medium text-muted-foreground">
