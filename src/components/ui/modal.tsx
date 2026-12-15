@@ -352,10 +352,12 @@ export function Modal({
         // The page is drawn edge to edge (viewport-fit=cover), so the gutter
         // round the card is the usual one or the notch / home indicator,
         // whichever is wider. The phone sheet has no gutter; its own bars
-        // carry the insets instead.
+        // carry the insets instead. Only the sides are padding: above and
+        // below, the gutter is the panel's margin, because sticky bars stop
+        // at a scroller's padding and the fields would scroll past in the gap.
         !sheet &&
-          "pt-[max(0.75rem,env(safe-area-inset-top))] pr-[max(0.75rem,env(safe-area-inset-right))] pb-[max(0.75rem,env(safe-area-inset-bottom))] pl-[max(0.75rem,env(safe-area-inset-left))]",
-        "sm:pt-[max(1.5rem,env(safe-area-inset-top))] sm:pr-[max(1.5rem,env(safe-area-inset-right))] sm:pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:pl-[max(1.5rem,env(safe-area-inset-left))]"
+          "pr-[max(0.75rem,env(safe-area-inset-right))] pl-[max(0.75rem,env(safe-area-inset-left))]",
+        "sm:pr-[max(1.5rem,env(safe-area-inset-right))] sm:pl-[max(1.5rem,env(safe-area-inset-left))]"
       )}
     >
       <div
@@ -380,22 +382,24 @@ export function Modal({
           "[--modal-pb:1rem] [--modal-px:1rem] sm:[--modal-px:1.25rem]",
           sheet
             ? "max-sm:min-h-full max-sm:rounded-none max-sm:border-0 max-sm:[--modal-pb:max(1rem,env(safe-area-inset-bottom))]"
-            : "mt-4",
-          // A little air above the card — less of it on a short screen (a
-          // phone on its side), where 40px is a tenth of the height.
-          "sm:mt-[min(2.5rem,4vh)]",
+            : "mt-[calc(1rem+max(0.75rem,env(safe-area-inset-top)))] mb-[max(0.75rem,env(safe-area-inset-bottom))]",
+          // The gutter, plus a little air above the card — less of it on a
+          // short screen (a phone on its side), where 40px is a tenth of the
+          // height.
+          "sm:mt-[calc(min(2.5rem,4vh)+max(1.5rem,env(safe-area-inset-top)))] sm:mb-[max(1.5rem,env(safe-area-inset-bottom))]",
           WIDTHS[size]
         )}
       >
         {/* Sticky, so the title and the way out stay on screen down a long form. */}
         <div
           className={cn(
-            "sticky top-0 z-20 flex items-start justify-between gap-3 border-b border-border bg-card px-(--modal-px) py-3 sm:py-4",
+            "sticky z-20 flex items-start justify-between gap-3 border-b border-border bg-card px-(--modal-px) py-3 sm:py-4",
             // One pixel inside the panel's own radius, to sit within its
-            // border. The sheet has no corners, and starts below the notch.
+            // border. The sheet has no corners, and starts below the notch;
+            // a card's bar stops below the notch instead of sliding under it.
             sheet
-              ? "max-sm:pt-[calc(0.75rem+env(safe-area-inset-top))] sm:rounded-t-[calc(0.75rem-1px)]"
-              : "rounded-t-[calc(0.75rem-1px)]"
+              ? "max-sm:top-0 max-sm:pt-[calc(0.75rem+env(safe-area-inset-top))] sm:top-[env(safe-area-inset-top)] sm:rounded-t-[calc(0.75rem-1px)]"
+              : "top-[env(safe-area-inset-top)] rounded-t-[calc(0.75rem-1px)]"
           )}
         >
           <div className="min-w-0 py-0.5">
