@@ -88,6 +88,7 @@ type Attachment = {
   url: string;
 };
 const STATUS = CASE_STATUS;
+const STATUS_CHOICES: readonly (CaseStatus | "all")[] = ["all", ...STATUS.map((s) => s.value)];
 const statusMeta = caseStatusMeta;
 const BOARD_CHOICES: readonly (CaseDept | "all")[] = ["all", ...CASE_DEPTS];
 
@@ -154,7 +155,13 @@ export function CasesView({
       setQuery(initialQuery);
     }
   }
-  const [statusFilter, setStatusFilter] = useState<CaseStatus | "all">("all");
+  // Opens on เปิด, the cases still waiting for someone; after that, on the
+  // status picked last time in this browser.
+  const [statusFilter, setStatusFilter] = useStoredChoice<CaseStatus | "all">(
+    "cases.status",
+    STATUS_CHOICES,
+    "open"
+  );
   // Each person mostly works one board — open on the one they picked last time.
   const [boardFilter, setBoardFilter] = useStoredChoice<CaseDept | "all">(
     "cases.board",

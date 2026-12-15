@@ -49,6 +49,10 @@ import { useStoredChoice } from "@/lib/use-stored-choice";
 /** Filter value for jobs with no board — not a real board key. */
 const NO_BOARD = "__none__";
 const BOARD_CHOICES: readonly string[] = ["all", ...SERVICE_BOARDS.map((b) => b.value), NO_BOARD];
+const STATUS_CHOICES: readonly (WorkOrderStatus | "all")[] = [
+  "all",
+  ...WO_STATUSES.map((s) => s.value),
+];
 
 // Loaded on demand — the 500-line modal stays out of the list page's chunk,
 // and its pickers' options are fetched when it opens (form-options.ts).
@@ -100,7 +104,13 @@ export function WorkOrdersView({
     }, 300);
     return () => clearTimeout(t);
   }, [query, router, lastPushedQ]);
-  const [statusFilter, setStatusFilter] = useState<WorkOrderStatus | "all">("all");
+  // Opens on ใหม่, the jobs nobody has scheduled yet; after that, on the
+  // status picked last time in this browser.
+  const [statusFilter, setStatusFilter] = useStoredChoice<WorkOrderStatus | "all">(
+    "work-orders.status",
+    STATUS_CHOICES,
+    "new"
+  );
   // สังกัดงาน — the service board a job belongs to. NO_BOARD catches the few
   // jobs filed before boards existed, so they can still be found. Remembered,
   // like the cases page: each person mostly works one board.
