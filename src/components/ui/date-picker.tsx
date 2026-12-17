@@ -13,9 +13,10 @@ import {
   startOfWeek,
 } from "date-fns";
 import { th } from "date-fns/locale";
-import { CalendarDays, ChevronLeft, ChevronRight } from "lucide-react";
+import { CalendarDays, ChevronLeft, ChevronRight, Clock } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { clampPopover } from "@/components/ui/combobox";
+import { ClockPicker } from "@/components/ui/clock-picker";
 
 const pad = (n: number) => String(n).padStart(2, "0");
 const parse = (s: string): Date | null => {
@@ -67,6 +68,8 @@ export function DatePicker({
   const [view, setView] = useState<Date>(d ?? new Date());
   // Read when the calendar opens rather than while drawing it.
   const [today, setToday] = useState<Date | null>(null);
+  // The clock face takes the calendar's place while a time is being picked.
+  const [clock, setClock] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
 
@@ -114,6 +117,7 @@ export function DatePicker({
     // Jump the calendar to the selected month at the moment of opening.
     if (d) setView(startOfMonth(d));
     setToday(new Date());
+    setClock(false);
     setPlace(measure());
   }
 
@@ -177,6 +181,22 @@ export function DatePicker({
           className="absolute z-50 mt-1 rounded-md border border-border bg-card p-3 shadow-lg"
           style={{ left: place.left, width: place.width }}
         >
+          {clock && d ? (
+            <ClockPicker
+              value={time}
+              onCancel={() => setClock(false)}
+              onOk={(t) => {
+                const [h, m] = t.split(":").map(Number);
+                const nd = new Date(d);
+                nd.setHours(h, m, 0, 0);
+                emit(toStr(nd));
+                setClock(false);
+                setPlace(null);
+                triggerRef.current?.focus({ preventScroll: true });
+              }}
+            />
+          ) : (
+          <>
           <div className="mb-2 flex items-center justify-between">
             <button
               type="button"
@@ -235,24 +255,19 @@ export function DatePicker({
           </div>
 
           {withTime ? (
-            <div className="mt-3">
-              <label className="mb-1 block text-xs text-muted-foreground">
-                เวลา
-                <input
-                  type="time"
-                  lang="en-GB"
-                  value={time}
-                  disabled={!d}
-                  onChange={(ev) => {
-                    if (!d) return;
-                    const [h, m] = ev.target.value.split(":").map(Number);
-                    const nd = new Date(d);
-                    nd.setHours(h || 0, m || 0, 0, 0);
-                    onChange(toStr(nd));
-                  }}
-                  className="mt-1 block h-8 w-full rounded-md border border-input bg-card px-2 text-sm text-foreground focus-visible:border-ring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50 pointer-coarse:h-11"
-                />
-              </label>
+            <div className="mt-3 flex items-center justify-between gap-2">
+              <span className="text-xs text-muted-foreground">เวลา</span>
+              {/* Opens the clock face; a day has to be picked first. */}
+              <button
+                type="button"
+                disabled={!d}
+                onClick={() => setClock(true)}
+                aria-label={`เลือกเวลา ${time}`}
+                className="flex h-8 items-center gap-2 rounded-md border border-input bg-card px-3 text-sm font-medium tabular-nums hover:bg-muted/40 active:bg-muted/70 focus-visible:border-ring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50 pointer-coarse:h-11"
+              >
+                <Clock className="h-4 w-4 text-muted-foreground" />
+                {time}
+              </button>
             </div>
           ) : null}
 
@@ -277,6 +292,8 @@ export function DatePicker({
               เสร็จ
             </button>
           </div>
+          </>
+          )}
         </div>
       ) : null}
     </div>
