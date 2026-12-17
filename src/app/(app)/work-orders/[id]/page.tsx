@@ -44,6 +44,7 @@ export default async function WorkOrderDetailPage({
     conflicts,
     myTechRes,
     lastResponseRes,
+    catalogRes,
   ] = await Promise.all([
     supabase
       .from("work_order_photos")
@@ -144,6 +145,16 @@ export default async function WorkOrderDetailPage({
       .order("created_at", { ascending: false })
       .limit(1)
       .maybeSingle(),
+    // คลังอะไหล่ — what the parts cards offer to pick from. Active items only;
+    // PostgREST caps a response at 1,000 rows.
+    supabase
+      .from("products")
+      .select("id, sku, name, unit, price, category")
+      .eq("org_id", org.id)
+      .eq("active", true)
+      .order("category")
+      .order("name")
+      .limit(1000),
   ]);
   // The embed is to-one (technician_id), whatever the inferred type says.
   const lastResponse = lastResponseRes.data as unknown as {
@@ -229,6 +240,7 @@ export default async function WorkOrderDetailPage({
           : null
       }
       parts={parts}
+      catalog={rows(catalogRes)}
       technicians={techList}
       assets={linkedAssets}
       contractName={contractName}

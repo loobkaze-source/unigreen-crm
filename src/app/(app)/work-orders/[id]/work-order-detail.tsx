@@ -154,6 +154,16 @@ const SECTION_IDEAS = [
   "Housekeeping / Site Cleared",
 ];
 
+/** A catalogue item (คลังอะไหล่) a part line can be picked from. */
+type CatalogItem = {
+  id: string;
+  sku: string | null;
+  name: string;
+  unit: string | null;
+  price: number | string | null;
+  category: string | null;
+};
+
 type PartRow = {
   id: string;
   name: string;
@@ -187,6 +197,7 @@ export function WorkOrderDetail({
   workOrder,
   photos,
   parts,
+  catalog = [],
   technicians,
   assets,
   contractName,
@@ -215,6 +226,8 @@ export function WorkOrderDetail({
   workOrder: WorkOrder;
   photos: PhotoWithUrl[];
   parts: PartRow[];
+  /** คลังอะไหล่: the products the material and store cards can pick from. */
+  catalog?: CatalogItem[];
   technicians: Option[];
   /** This job's own assets — not the org's register. */
   assets: AssetOption[];
@@ -941,6 +954,7 @@ export function WorkOrderDetail({
           title="วัสดุที่ใช้"
           emptyText="ยังไม่มีวัสดุที่ใช้ในงานนี้"
           source="material"
+          catalog={catalog}
           parts={parts.filter((p) => p.source !== "store" && p.source !== "labor")}
           linkedAssets={linkedAssets}
           workOrderId={workOrder.id}
@@ -951,6 +965,7 @@ export function WorkOrderDetail({
           title="ของที่เบิกจาก store"
           emptyText="ยังไม่มีการเบิกของจาก store สำหรับงานนี้"
           source="store"
+          catalog={catalog}
           parts={parts.filter((p) => p.source === "store")}
           linkedAssets={linkedAssets}
           workOrderId={workOrder.id}
@@ -1640,6 +1655,7 @@ function PartsCard({
   pricePlaceholder = "ราคาต่อหน่วย (บาท)",
   perUnit = "หน่วย",
   parts,
+  catalog = [],
   linkedAssets,
   workOrderId,
   onChanged,
@@ -1654,19 +1670,34 @@ function PartsCard({
   pricePlaceholder?: string;
   perUnit?: string;
   parts: PartRow[];
+  /** Offered as a picker above the name; labour has none. */
+  catalog?: CatalogItem[];
   /** Only the assets on this job — the picker and labels never need more. */
   linkedAssets: AssetOption[];
   workOrderId: string;
   onChanged: () => void;
 }) {
   const { run, busy } = useBusyTransition();
-  const [draft, setDraft] = useState({
+  const EMPTY = {
     name: "",
     qty: "1",
     unit: "",
     unit_price: "",
     equipment_id: "",
-  });
+    product_id: "",
+  };
+  const [draft, setDraft] = useState(EMPTY);
+
+  /** Picking an item fills the line; it can still be edited before เพิ่ม. */
+  function pick(item: CatalogItem) {
+    setDraft({
+      ...draft,
+      product_id: item.id,
+      name: item.sku ? `${item.name} (${item.sku})` : item.name,
+      unit: item.unit ?? draft.unit,
+      unit_price: item.price != null ? String(Number(item.price)) : "",
+    });
+  }
 
   // Derived, never stored: a stored total would drift from the lines.
   const total = parts.reduce(
@@ -1686,10 +1717,11 @@ function PartsCard({
         draft.equipment_id || null,
         draft.unit || null,
         draft.unit_price === "" ? null : Number(draft.unit_price),
-        source
+        source,
+        draft.product_id || null
       );
       if (!res.ok) return alert(res.error);
-      setDraft({ name: "", qty: "1", unit: "", unit_price: "", equipment_id: "" });
+      setDraft(EMPTY);
       onChanged();
     });
   }
@@ -1809,11 +1841,15 @@ function PartsCard({
           className={cn("mt-3 space-y-2", formOpen ? null : "hidden sm:block")}
         >
           <div className="flex gap-2">
-            <Input
+            <PartNameField
               value={draft.name}
-              onChange={(e) => setDraft({ ...draft, name: e.target.value })}
-              aria-label="ชื่อรายการ"
-              placeholder={namePlaceholder}
+              // Typing over a picked item makes it a typed-in line again.
+              onType={(name) => setDraft({ ...draft, name, product_id: "" })}
+              onPick={pick}
+              catalog={catalog}
+              placeholder={
+                catalog.length > 0 ? "พิมพ์หรือเลือกจากคลังอะไหล่ (ชื่อ / Part No.)" : namePlaceholder
+              }
             />
             <Input
               type="number"
@@ -1878,5 +1914,156 @@ function PartsCard({
         </form>
       </CardContent>
     </Card>
+  );
+}
+
+/** How many catalogue rows the pop-up draws; typing more narrows the rest. */
+const PART_SUGGESTIONS = 50;
+
+/**
+ * The part-name box, with the คลังอะไหล่ catalogue popping up under it on focus
+ * and narrowing as the technician types (name, part number or group). Picking
+ * a row fills the line; anything not in the catalogue is still typed freely.
+ */
+function PartNameField({
+  value,
+  onType,
+  onPick,
+  catalog,
+  placeholder,
+}: {
+  value: string;
+  onType: (name: string) => void;
+  onPick: (item: CatalogItem) => void;
+  catalog: CatalogItem[];
+  placeholder: string;
+}) {
+  const [open, setOpen] = useState(false);
+  const [active, setActive] = useState(0);
+  const [box, setBox] = useState<{ left: number; width: number } | null>(null);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const listId = useId();
+
+  const matches = useMemo(() => {
+    const words = value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    const hits = words.length
+      ? catalog.filter((p) => {
+          const text = `${p.name} ${p.sku ?? ""} ${p.category ?? ""}`.toLowerCase();
+          return words.every((w) => text.includes(w));
+        })
+      : catalog;
+    return hits;
+  }, [catalog, value]);
+  const shown = matches.slice(0, PART_SUGGESTIONS);
+  const visible = open && catalog.length > 0;
+
+  function show() {
+    // At least 20rem wide, so a long part name is readable on a phone too.
+    if (rootRef.current) {
+      setBox(clampPopover(rootRef.current, (avail, own) => Math.max(own, Math.min(320, avail))));
+    }
+    setOpen(true);
+  }
+
+  function choose(item: CatalogItem) {
+    onPick(item);
+    setOpen(false);
+  }
+
+  function onKeyDown(e: React.KeyboardEvent<HTMLInputElement>) {
+    if (!visible) {
+      if (e.key === "ArrowDown") {
+        e.preventDefault();
+        show();
+      }
+      return;
+    }
+    if (e.key === "ArrowDown") {
+      e.preventDefault();
+      setActive((i) => Math.min(i + 1, shown.length - 1));
+    } else if (e.key === "ArrowUp") {
+      e.preventDefault();
+      setActive((i) => Math.max(i - 1, 0));
+    } else if (e.key === "Enter" && shown[active]) {
+      // Choose the row rather than submit the half-typed name.
+      e.preventDefault();
+      choose(shown[active]);
+    } else if (e.key === "Escape") {
+      setOpen(false);
+    }
+  }
+
+  return (
+    <div ref={rootRef} className="relative min-w-0 flex-1">
+      <Input
+        value={value}
+        onChange={(e) => {
+          onType(e.target.value);
+          setActive(0);
+          if (!open) show();
+        }}
+        onFocus={show}
+        onClick={() => !open && show()}
+        onBlur={() => setOpen(false)}
+        onKeyDown={onKeyDown}
+        aria-label="ชื่อรายการ"
+        placeholder={placeholder}
+        autoComplete="off"
+        role="combobox"
+        aria-expanded={visible}
+        aria-controls={listId}
+      />
+      {visible ? (
+        <div
+          className="absolute top-full z-50 mt-1 overflow-hidden rounded-md border border-border bg-card text-foreground shadow-lg"
+          style={box ? { left: box.left, width: box.width } : { left: 0, right: 0 }}
+        >
+          <div className="border-b border-border px-3 py-1.5 text-xs text-muted-foreground">
+            คลังอะไหล่ · {matches.length} รายการ
+          </div>
+          <ul id={listId} role="listbox" className="max-h-72 overflow-y-auto py-1">
+            {shown.map((p, i) => (
+              <li
+                key={p.id}
+                role="option"
+                aria-selected={i === active}
+                // mousedown, not click: the input's blur would close the list first.
+                onMouseDown={(e) => {
+                  e.preventDefault();
+                  choose(p);
+                }}
+                onMouseEnter={() => setActive(i)}
+                className={cn(
+                  "cursor-pointer px-3 py-2 text-sm",
+                  i === active && "bg-muted"
+                )}
+              >
+                <div className="flex items-baseline justify-between gap-3">
+                  <span className="min-w-0 break-words">{p.name}</span>
+                  {p.price != null ? (
+                    <span className="shrink-0 whitespace-nowrap font-medium">
+                      {formatCurrency(Number(p.price))}
+                    </span>
+                  ) : null}
+                </div>
+                <div className="text-xs text-muted-foreground">
+                  {[p.sku, p.category].filter(Boolean).join(" · ")}
+                </div>
+              </li>
+            ))}
+            {shown.length === 0 ? (
+              <li className="px-3 py-2 text-sm text-muted-foreground">
+                ไม่พบในคลัง — กด เพิ่ม เพื่อใช้ชื่อที่พิมพ์
+              </li>
+            ) : null}
+          </ul>
+          {matches.length > shown.length ? (
+            <div className="border-t border-border px-3 py-1.5 text-xs text-muted-foreground">
+              แสดง {shown.length} จาก {matches.length} — พิมพ์เพิ่มเพื่อค้นหา
+            </div>
+          ) : null}
+        </div>
+      ) : null}
+    </div>
   );
 }

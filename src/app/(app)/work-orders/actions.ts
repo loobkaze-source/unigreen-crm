@@ -686,7 +686,9 @@ export async function addWorkOrderPart(
   equipmentId?: string | null,
   unit?: string | null,
   unitPrice?: number | null,
-  source: "material" | "store" | "labor" = "material"
+  source: "material" | "store" | "labor" = "material",
+  /** The catalogue item the line was picked from, if it was. */
+  productId?: string | null
 ): Promise<ActionResult> {
   const ctx = await getSessionContext();
   const denied = await assertMayWork(ctx, workOrderId);
@@ -694,6 +696,17 @@ export async function addWorkOrderPart(
 
   const label = name?.trim();
   if (!label) return fail("กรุณากรอกชื่ออะไหล่");
+  // A foreign key is checked without RLS, so an id from another org would
+  // link; look it up in this org first.
+  if (productId) {
+    const { data: product } = await ctx.supabase
+      .from("products")
+      .select("id")
+      .eq("id", productId)
+      .eq("org_id", ctx.org.id)
+      .maybeSingle();
+    if (!product) return fail("ไม่พบอะไหล่นี้ในคลัง");
+  }
   // "No price recorded" stays null — Number(null) is 0, which on a billed job
   // is a real (and wrong) price.
   const price = unitPrice == null ? null : Number(unitPrice);
@@ -706,6 +719,7 @@ export async function addWorkOrderPart(
     unit: unit?.trim() || null,
     unit_price: price != null && Number.isFinite(price) && price >= 0 ? price : null,
     source: source === "store" || source === "labor" ? source : "material",
+    product_id: productId || null,
   });
   if (error) return fail(error.message);
   // "layout" also refreshes the nested /report page these fields print on.
