@@ -27,6 +27,12 @@ export type Sort = {
    * first: "which jobs have no appointment yet".
    */
   blanksFirst?: boolean;
+  /**
+   * For a date column: what is still to come first, nearest at the top, then
+   * what has passed, latest first; blanks last. "Still to come" counts from
+   * `soonFrom` (see useDataTable), and `dir` is ignored.
+   */
+  soonest?: boolean;
 } | null;
 
 /**
@@ -107,7 +113,16 @@ const SEARCHABLE_FROM = 12;
 export function useDataTable<T>(
   rows: T[],
   columns: ColumnDef<T>[],
-  opts?: { initialSort?: { key: string; dir: SortDir }; pageSizes?: number[] }
+  opts?: {
+    initialSort?: NonNullable<Sort>;
+    pageSizes?: number[];
+    /**
+     * Where a `soonest` sort divides coming from past, as epoch ms. Null (the
+     * server render, before the browser knows the time) sorts it as plain
+     * ascending until it arrives.
+     */
+    soonFrom?: number | null;
+  }
 ): DataTable<T> {
   const pageSizes = opts?.pageSizes?.length ? opts.pageSizes : PAGE_SIZES;
   const [sort, setSort] = useState<Sort>(opts?.initialSort ?? null);
@@ -162,7 +177,26 @@ export function useDataTable<T>(
       }
     }
 
-    if (sort) {
+    const soonFrom = opts?.soonFrom ?? null;
+    if (sort?.soonest && soonFrom !== null) {
+      const acc = colByKey.get(sort.key)?.sortAccessor;
+      if (acc) {
+        const when = (r: T) => {
+          const v = acc(r);
+          const t = typeof v === "number" ? v : v ? Date.parse(v) : NaN;
+          return Number.isNaN(t) ? null : t;
+        };
+        out = [...out].sort((a, b) => {
+          const at = when(a);
+          const bt = when(b);
+          if (at === null || bt === null) return at === bt ? 0 : at === null ? 1 : -1;
+          const aSoon = at >= soonFrom;
+          const bSoon = bt >= soonFrom;
+          if (aSoon !== bSoon) return aSoon ? -1 : 1;
+          return aSoon ? at - bt : bt - at;
+        });
+      }
+    } else if (sort) {
       const col = colByKey.get(sort.key);
       if (col?.sortAccessor) {
         const acc = col.sortAccessor;
@@ -186,7 +220,7 @@ export function useDataTable<T>(
     }
 
     return out;
-  }, [rows, filters, sort, colByKey]);
+  }, [rows, filters, sort, colByKey, opts?.soonFrom]);
 
   const pageCount = Math.max(1, Math.ceil(processed.length / pageSize));
   // Narrowing a filter can strand the reader on a page past the end.
@@ -723,8 +757,9 @@ export function DataTableSortSelect<T>({
     sort === null || c.sort === null
       ? sort === c.sort
       : c.sort.key === sort.key &&
-        c.sort.dir === sort.dir &&
-        !!c.sort.blanksFirst === !!sort.blanksFirst
+        (c.sort.dir === sort.dir || !!sort.soonest) &&
+        !!c.sort.blanksFirst === !!sort.blanksFirst &&
+        !!c.sort.soonest === !!sort.soonest
   );
 
   return (

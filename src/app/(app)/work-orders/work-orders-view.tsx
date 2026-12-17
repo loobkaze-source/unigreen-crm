@@ -52,6 +52,11 @@ import type { Option } from "./work-order-modal";
 import { deleteWorkOrder } from "./actions";
 import { SERVICE_BOARDS } from "@/lib/departments";
 import { useStoredChoice } from "@/lib/use-stored-choice";
+import { useNow } from "@/lib/use-now";
+import type { Sort } from "@/components/ui/data-table";
+
+/** Today, then the days ahead nearest first, then the past; see Sort.soonest. */
+const SOONEST: NonNullable<Sort> = { key: "scheduled_start", dir: "asc", soonest: true };
 
 /** Filter value for jobs with no board — not a real board key. */
 const NO_BOARD = "__none__";
@@ -247,8 +252,13 @@ export function WorkOrdersView({
     ],
     [techName, technicians, companyName]
   );
+  // Opens on what is coming up: today's jobs first (all of today, so a 09:00
+  // job stays at the top after nine), then the days ahead, then the past.
+  const now = useNow();
+  const startOfToday = now === null ? null : Date.parse(`${bangkokDay(new Date(now))}T00:00:00+07:00`);
   const table = useDataTable(filtered, columns, {
-    initialSort: { key: "scheduled_start", dir: "desc" },
+    initialSort: SOONEST,
+    soonFrom: startOfToday,
   });
 
   // Agenda: scheduled grouped by date, then "ยังไม่นัดหมาย".
@@ -402,6 +412,7 @@ export function WorkOrdersView({
               table={table}
               className="min-w-28 flex-1 sm:order-1 sm:flex-none"
               options={[
+                { label: "ใกล้นัดก่อน", sort: SOONEST },
                 {
                   label: "ยังไม่นัดก่อน",
                   sort: { key: "scheduled_start", dir: "asc", blanksFirst: true },
