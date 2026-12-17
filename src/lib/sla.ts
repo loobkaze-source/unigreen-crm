@@ -224,7 +224,7 @@ export function lastFix(jobs: SlaJob[] | null | undefined): string | null {
   let best: string | null = null;
   for (const j of jobs ?? []) {
     if (j.status && OPEN_JOB.has(j.status)) return null;
-    if (j.status !== "completed") continue;
+    if (j.status !== "completed" && j.status !== "review") continue;
     const at = j.finished_at ?? j.completed_at ?? null;
     if (at && (!best || Date.parse(at) > Date.parse(best))) best = at;
   }

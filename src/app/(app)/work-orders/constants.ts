@@ -54,6 +54,8 @@ export const WO_STATUSES: { value: WorkOrderStatus; label: string; tone: Tone }[
   { value: "scheduled", label: "นัดหมายแล้ว", tone: "info" },
   { value: "in_progress", label: "กำลังดำเนินการ", tone: "warning" },
   { value: "on_hold", label: "พักไว้", tone: "default" },
+  // Closed by the technician, waiting for an admin to sign it off.
+  { value: "review", label: "ตรวจสอบ", tone: "primary" },
   { value: "completed", label: "เสร็จสิ้น", tone: "success" },
   { value: "cancelled", label: "ยกเลิก", tone: "danger" },
 ];
@@ -123,3 +125,6 @@ export const woCode = (
 
 const serial = (n: number | null) =>
   n == null ? "WO-—" : `WO-${String(n).padStart(4, "0")}`;
+
+/** Work finished on site: closed by the technician, whether or not signed off yet. */
+export const WORK_DONE: readonly WorkOrderStatus[] = ["review", "completed"];

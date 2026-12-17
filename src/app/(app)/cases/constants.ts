@@ -5,13 +5,15 @@ import type { CaseStatus } from "@/lib/database.types";
 export const CASE_STATUS: {
   value: CaseStatus;
   label: string;
-  tone: "default" | "info" | "warning" | "success" | "muted";
+  tone: "default" | "primary" | "info" | "warning" | "success" | "muted";
 }[] = [
   { value: "open", label: "เปิด", tone: "info" },
   { value: "in_progress", label: "กำลังดำเนินการ", tone: "warning" },
   // Waiting on something outside the team (a part, the customer). Same label
   // and tone as a job on hold.
   { value: "on_hold", label: "พักไว้", tone: "default" },
+  // Every job on it is signed off (เสร็จสิ้น); waiting for someone to close it.
+  { value: "review", label: "ตรวจสอบ", tone: "primary" },
   { value: "closed", label: "ปิดแล้ว", tone: "success" },
 ];
 export const caseStatusMeta = (s: CaseStatus) =>

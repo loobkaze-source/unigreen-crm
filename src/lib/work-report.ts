@@ -346,8 +346,9 @@ export function buildTechReport(tech: ReportTech, data: PeriodData): TechReport 
       dayOffDaysWorked: days.filter((d) => d.dayOff).length,
       daysOff: offTitle.size,
       jobs: jobs.length,
-      completed: jobs.filter((j) => j.status === "completed").length,
-      unfinished: jobs.filter((j) => j.status !== "completed").length,
+      // Closed on site (ตรวจสอบ) is work done, whether or not signed off yet.
+      completed: jobs.filter((j) => j.status === "completed" || j.status === "review").length,
+      unfinished: jobs.filter((j) => j.status !== "completed" && j.status !== "review").length,
       lead: jobs.filter((j) => j.role === "lead").length,
       helper: jobs.filter((j) => j.role === "helper").length,
       cm: jobs.filter((j) => j.jobClass === "CM").length,

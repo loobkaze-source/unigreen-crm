@@ -54,6 +54,16 @@ export function primaryRole(roles: readonly string[] | null | undefined): string
   return roles.includes("admin") ? "admin" : roles[0];
 }
 
+/** Roles that sign a job off as เสร็จสิ้น after the technician closes it (admin always can). */
+export const APPROVE_ROLES = ["Dispatcher"] as const;
+
+export function canApproveJobs(
+  isAdmin: boolean,
+  roles: readonly string[] | null | undefined
+) {
+  return isAdmin || hasRole(roles, ...APPROVE_ROLES);
+}
+
 /** Field technicians get a reduced nav — but only when that is ALL they are.
  *  Someone who is Technician *and* Sales still needs the full app. */
 export function isTechnicianOnly(roles: readonly string[] | null | undefined) {

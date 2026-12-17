@@ -376,6 +376,50 @@ export async function notifyDeclined(
   }, { orgId });
 }
 
+/**
+ * Tells the admins and dispatchers a technician has closed a job and it waits
+ * at ตรวจสอบ for them to sign it off: they are the ones who can move it on.
+ */
+export async function notifyReview(
+  orgId: string,
+  job: JobSnapshot | null,
+  actorUserId: string
+): Promise<void> {
+  if (!job) return;
+  let users: string[] = [];
+  try {
+    const { data, error } = await createAdminClient()
+      .from("organization_members")
+      .select("user_id, role, app_roles")
+      .eq("org_id", orgId);
+    if (error) throw error;
+    users = (data ?? [])
+      .filter((m) => {
+        const roles = (m.app_roles as string[] | null) ?? [];
+        return (
+          m.role === "owner" ||
+          m.role === "admin" ||
+          roles.includes("admin") ||
+          roles.includes("Dispatcher")
+        );
+      })
+      .map((m) => m.user_id as string)
+      .filter((u) => u !== actorUserId);
+  } catch (e) {
+    console.error("push: could not look up approvers", e);
+    return;
+  }
+  if (!users.length) return;
+  const what = [job.title, job.site].filter(Boolean).join(" · ");
+  const by = job.lead ? `\nช่าง: ${job.lead}` : "";
+  await pushToUsers(users, {
+    title: `ช่างปิดงานแล้ว รอตรวจสอบ ${code(job)}`,
+    body: `${what}${by}\nตรวจแล้วเปลี่ยนสถานะเป็นเสร็จสิ้น`,
+    url: `/work-orders/${job.id}`,
+    tag: `wo-${job.id}-review`,
+  }, { orgId });
+}
+
 /** How long before a job's เวลาไป its technicians are reminded, largest first. */
 export const REMINDER_MINUTES = [15, 10, 5] as const;
 

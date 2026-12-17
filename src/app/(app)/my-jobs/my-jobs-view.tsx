@@ -69,7 +69,7 @@ export type Job = {
   signedAt: string | null;
 };
 
-const DONE: WorkOrderStatus[] = ["completed", "cancelled"];
+const DONE: WorkOrderStatus[] = ["review", "completed", "cancelled"];
 
 /** Filter value for jobs with no board — not a real board key. */
 const NO_BOARD = "__none__";
@@ -704,7 +704,7 @@ function JobCard({
         <button
           type="button"
           disabled={busy}
-          onClick={() => (signed ? onStatus("completed") : onSign())}
+          onClick={() => (signed ? onStatus("review") : onSign())}
           // Fills deep enough for white on them to be read outdoors. The ring
           // is white because the theme's blue one disappears on the green.
           className={cn(

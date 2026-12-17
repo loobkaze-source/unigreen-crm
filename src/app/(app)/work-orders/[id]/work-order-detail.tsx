@@ -210,6 +210,7 @@ export function WorkOrderDetail({
   orgId,
   signatureUrl,
   canEdit = true,
+  canApprove = false,
   canAccept = false,
   declined = null,
   backHref = "/work-orders",
@@ -246,6 +247,8 @@ export function WorkOrderDetail({
   signatureUrl: string | null;
   /** Field technicians work the job but never restructure or remove it. */
   canEdit?: boolean;
+  /** An admin or dispatcher: signs a job at ตรวจสอบ off as เสร็จสิ้น. */
+  canApprove?: boolean;
   /** The signed-in user is this job's technician, so may press รับงาน. */
   canAccept?: boolean;
   /** The last technician turned this job down and it has nobody yet. */
@@ -712,7 +715,10 @@ export function WorkOrderDetail({
             aria-label="สถานะใบงาน"
             className="w-full sm:w-44"
           >
-            {WO_STATUSES.map((st) => (
+            {WO_STATUSES.filter(
+              // Only an admin or dispatcher signs a job off; for anyone else closing it is ตรวจสอบ.
+              (st) => st.value !== "completed" || canApprove || workOrder.status === "completed"
+            ).map((st) => (
               <option key={st.value} value={st.value}>
                 {st.label}
               </option>
@@ -1337,12 +1343,37 @@ export function WorkOrderDetail({
       {/* The last thing that happens on the job, at the end of the page it
           happens on. Same rule as งานของฉัน: unsigned, it leads to the pad
           rather than refusing, because that is the step it is waiting on. */}
-      {workOrder.status === "completed" || workOrder.status === "cancelled" ? null : (
+      {workOrder.status === "review" ? (
+        canApprove ? (
+          <button
+            type="button"
+            disabled={busy("status")}
+            onClick={() => changeStatus("completed")}
+            className={cn(
+              "mt-4 flex w-full items-center justify-center gap-2 rounded-lg bg-emerald-700 py-4 text-base font-semibold text-white shadow-sm transition-colors hover:bg-emerald-800 active:bg-emerald-900 disabled:opacity-50 sm:mt-6",
+              FOCUS_RING
+            )}
+          >
+            {busy("status") ? (
+              <Loader2 className="h-5 w-5 animate-spin" />
+            ) : (
+              <CheckCircle2 className="h-5 w-5" />
+            )}
+            {busy("status") ? "กำลังบันทึก…" : "ตรวจแล้ว เปลี่ยนเป็นเสร็จสิ้น"}
+          </button>
+        ) : (
+          <p className="mt-4 rounded-lg border border-border bg-muted/50 px-4 py-3 text-center text-sm text-muted-foreground sm:mt-6">
+            ปิดงานแล้ว รอแอดมินหรือผู้จ่ายงานตรวจสอบ
+          </p>
+        )
+      ) : workOrder.status === "completed" || workOrder.status === "cancelled" ? null : (
         <button
           type="button"
           disabled={busy("status")}
           onClick={() =>
-            workOrder.signature_path ? changeStatus("completed") : setSigning(true)
+            workOrder.signature_path
+              ? changeStatus(canApprove ? "completed" : "review")
+              : setSigning(true)
           }
           className={cn(
             "mt-4 flex w-full items-center justify-center gap-2 rounded-lg py-4 text-base font-semibold text-white shadow-sm transition-colors disabled:opacity-50 sm:mt-6",

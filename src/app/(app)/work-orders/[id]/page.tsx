@@ -6,6 +6,7 @@ import { loadConflicts } from "@/lib/schedule-conflicts";
 import { SUPABASE_URL } from "@/lib/supabase/env";
 import { ASSET_LABEL_COLUMNS, assetLabel } from "@/lib/asset";
 import { WorkOrderDetail } from "./work-order-detail";
+import { canApproveJobs } from "@/lib/roles";
 import { loadVisibleWorkOrder } from "./load-work-order";
 
 /** A to-one embed comes back as an object; the generated types say array. */
@@ -18,7 +19,7 @@ export default async function WorkOrderDetailPage({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
-  const { supabase, org, userId } = await getSessionContext();
+  const { supabase, org, userId, isAdmin, appRoles } = await getSessionContext();
 
   // Not in this org, or (for a field technician) not assigned to them.
   const { workOrder, fieldOnly } = await loadVisibleWorkOrder(id);
@@ -259,6 +260,7 @@ export default async function WorkOrderDetailPage({
       orgId={org.id}
       clashes={conflicts.byRecord[id] ?? []}
       canEdit={!fieldOnly}
+      canApprove={canApproveJobs(isAdmin, appRoles)}
       declined={
         !workOrder.technician_id && lastResponse?.response === "declined"
           ? {

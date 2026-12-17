@@ -23,7 +23,7 @@ type JobRow = WorkOrder & {
     | null;
 };
 
-const DONE_STATUSES = ["completed", "cancelled"];
+const DONE_STATUSES = ["review", "completed", "cancelled"];
 /** Finished jobs shown — enough to re-open one to re-sign or print. */
 const RECENT_DONE = 20;
 

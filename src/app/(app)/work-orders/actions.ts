@@ -3,12 +3,18 @@
 import { revalidatePath } from "next/cache";
 import { getSessionContext } from "@/lib/data";
 import { type ActionResult, ok, fail } from "@/lib/action-result";
-import { isTechnicianOnly } from "@/lib/roles";
+import { canApproveJobs, isTechnicianOnly } from "@/lib/roles";
 import { isOwnStoragePath } from "@/lib/storage-path";
 import { bangkokInputToIso } from "@/lib/format";
 import { SERVICE_BOARDS } from "@/lib/departments";
-import { DEFAULT_WO_TYPE, woCode } from "./constants";
-import { loadJobSnapshot, notifyDeclined, notifyJob, type JobNotice } from "@/lib/push";
+import { DEFAULT_WO_TYPE, WORK_DONE, woCode } from "./constants";
+import {
+  loadJobSnapshot,
+  notifyDeclined,
+  notifyJob,
+  notifyReview,
+  type JobNotice,
+} from "@/lib/push";
 import type {
   WorkOrderPriority,
   WorkOrderStatus,
@@ -82,6 +88,18 @@ async function syncAssets(
 /** A field-only technician works jobs; they don't create, edit or delete them. */
 const NO_EDIT = "ช่างไม่มีสิทธิ์สร้าง แก้ไข หรือลบใบสั่งงาน";
 
+/**
+ * Only an admin or a dispatcher signs a job off as เสร็จสิ้น. Anyone else
+ * closing it sends it to ตรวจสอบ, where one of them looks it over. A job already signed off stays so:
+ * editing its description is not closing it again.
+ */
+function closeAs(mayApprove: boolean, status: WorkOrderStatus, was?: string | null): WorkOrderStatus {
+  if (status !== "completed" || mayApprove || was === "completed") return status;
+  return "review";
+}
+
+const isDone = (s: string | null | undefined) => WORK_DONE.includes(s as WorkOrderStatus);
+
 export async function saveWorkOrder(input: WorkOrderInput): Promise<ActionResult> {
   const ctx = await getSessionContext();
   const { supabase, org, userId } = ctx;
@@ -100,7 +118,7 @@ export async function saveWorkOrder(input: WorkOrderInput): Promise<ActionResult
     org_id: org.id,
     title,
     type: input.type || DEFAULT_WO_TYPE,
-    status: input.status || "new",
+    status: closeAs(canApproveJobs(ctx.isAdmin, ctx.appRoles), input.status || "new"),
     priority: input.priority || "normal",
     job_class: oneOf(input.job_class, ["CM", "PM"]),
     billing: oneOf(input.billing, ["warranty", "contract", "paid"]),
@@ -142,10 +160,12 @@ export async function saveWorkOrder(input: WorkOrderInput): Promise<ActionResult
       .maybeSingle();
     if (exErr) return fail(exErr.message);
     if (!existing) return fail("ไม่พบใบสั่งงานนี้ในองค์กรของคุณ");
-    const becameCompleted =
-      input.status === "completed" && existing.status !== "completed";
+    payload.status = closeAs(canApproveJobs(ctx.isAdmin, ctx.appRoles), input.status || "new", existing.status);
+    // Closed by the technician (ตรวจสอบ) is when the work finished; signing it
+    // off afterwards keeps that stamp rather than restamping it.
+    const becameCompleted = isDone(payload.status as string) && !isDone(existing.status);
     if (becameCompleted) payload.completed_at = new Date().toISOString();
-    else if (input.status !== "completed" && existing.status === "completed")
+    else if (!isDone(payload.status as string) && isDone(existing.status))
       payload.completed_at = null;
     // "Accepted" belongs to the technician who pressed รับงาน. Hand the job to
     // someone else and it is theirs to accept — otherwise it lands on the new
@@ -170,6 +190,13 @@ export async function saveWorkOrder(input: WorkOrderInput): Promise<ActionResult
     }
     const cErr = await startCase(supabase, org.id, payload);
     if (cErr) return fail("บันทึกงานแล้ว แต่ปรับสถานะเคสไม่สำเร็จ: " + cErr);
+    if (
+      (payload.status === "completed" || payload.status === "cancelled") &&
+      payload.status !== existing.status
+    ) {
+      const rcErr = await reviewCase(supabase, org.id, input.id);
+      if (rcErr) return fail("บันทึกงานแล้ว แต่ปรับสถานะเคสไม่สำเร็จ: " + rcErr);
+    }
     const notices = editNotices(
       existing,
       {
@@ -186,7 +213,7 @@ export async function saveWorkOrder(input: WorkOrderInput): Promise<ActionResult
     revalidatePath(`/work-orders/${input.id}`, "layout");
     revalidatePath("/my-jobs");
   } else {
-    if (input.status === "completed") payload.completed_at = new Date().toISOString();
+    if (isDone(payload.status as string)) payload.completed_at = new Date().toISOString();
     // New WO is owned by its creator (the Dispatcher).
     payload.owner_id = userId;
     const { data, error } = await supabase
@@ -199,6 +226,10 @@ export async function saveWorkOrder(input: WorkOrderInput): Promise<ActionResult
     if (aErr) return fail(aErr);
     const cErr = await startCase(supabase, org.id, payload);
     if (cErr) return fail("สร้างใบสั่งงานแล้ว แต่ปรับสถานะเคสไม่สำเร็จ: " + cErr);
+    if (payload.status === "completed") {
+      const rcErr = await reviewCase(supabase, org.id, data.id);
+      if (rcErr) return fail("สร้างใบสั่งงานแล้ว แต่ปรับสถานะเคสไม่สำเร็จ: " + rcErr);
+    }
     if (payload.technician_id && !CLOSED.includes(payload.status as WorkOrderStatus)) {
       await notifyJob(
         org.id,
@@ -232,7 +263,7 @@ export async function saveWorkOrder(input: WorkOrderInput): Promise<ActionResult
   return ok(input.id);
 }
 
-const CLOSED: WorkOrderStatus[] = ["completed", "cancelled"];
+const CLOSED: WorkOrderStatus[] = ["review", "completed", "cancelled"];
 
 /**
  * A case with a job raised for it is being worked on: เปิด becomes กำลังดำเนินการ.
@@ -253,6 +284,47 @@ async function startCase(
     .eq("id", caseId)
     .eq("org_id", orgId)
     .eq("status", "open")
+    .select("id");
+  if (error) return error.message;
+  if (data?.length) revalidatePath("/cases", "layout");
+  return null;
+}
+
+/**
+ * A case whose jobs are all signed off (เสร็จสิ้น) moves to ตรวจสอบ, for
+ * someone to look it over and close it. Cancelled jobs count for nothing, but
+ * a case with only cancelled jobs has had no work done and stays where it is.
+ * Only from an open state: a case already closed is left alone.
+ * Returns an error message or null.
+ */
+async function reviewCase(
+  supabase: Supabase,
+  orgId: string,
+  workOrderId: string
+): Promise<string | null> {
+  const { data: wo, error: wErr } = await supabase
+    .from("work_orders")
+    .select("case_id")
+    .eq("id", workOrderId)
+    .eq("org_id", orgId)
+    .maybeSingle();
+  if (wErr) return wErr.message;
+  const caseId = (wo?.case_id as string | null) ?? null;
+  if (!caseId) return null;
+  const { data: jobs, error: jErr } = await supabase
+    .from("work_orders")
+    .select("status")
+    .eq("org_id", orgId)
+    .eq("case_id", caseId);
+  if (jErr) return jErr.message;
+  const live = (jobs ?? []).filter((j) => j.status !== "cancelled");
+  if (!live.length || live.some((j) => j.status !== "completed")) return null;
+  const { data, error } = await supabase
+    .from("cases")
+    .update({ status: "review" })
+    .eq("id", caseId)
+    .eq("org_id", orgId)
+    .in("status", ["open", "in_progress", "on_hold"])
     .select("id");
   if (error) return error.message;
   if (data?.length) revalidatePath("/cases", "layout");
@@ -322,7 +394,7 @@ function editNotices(before: JobState, after: JobState, crew: string[] = []): Jo
   const wasOpen = !CLOSED.includes(before.status as WorkOrderStatus);
   const helpers = (kind: JobNotice["kind"]): JobNotice[] =>
     helpersOf(crew, [was, now]).map((t) => ({ kind, technicianId: t, helper: true }));
-  if (after.status === "completed") return [];
+  if (isDone(after.status)) return [];
   if (after.status === "cancelled") {
     if (!wasOpen) return [];
     return [
@@ -572,7 +644,7 @@ export async function declineWorkOrder(id: string, reason: string): Promise<Acti
 
 export async function updateWorkOrderStatus(
   id: string,
-  status: WorkOrderStatus
+  asked: WorkOrderStatus
 ): Promise<ActionResult> {
   const ctx = await getSessionContext();
   const { supabase, org } = ctx;
@@ -592,12 +664,18 @@ export async function updateWorkOrderStatus(
   // Read before the change: only a job that was open can be called off.
   const { data: before } = await supabase
     .from("work_orders")
-    .select("status, technician_id")
+    .select("status, technician_id, completed_at")
     .eq("id", id)
     .eq("org_id", org.id)
     .maybeSingle();
 
-  if (status === "completed") {
+  // ปิดงาน by a technician waits at ตรวจสอบ for an admin to sign it off.
+  const status = closeAs(canApproveJobs(ctx.isAdmin, ctx.appRoles), asked, before?.status as string | null);
+  if (asked === "completed" && status === "review" && before?.status === "review") {
+    return fail("งานนี้รอตรวจสอบ — เฉพาะแอดมินหรือผู้จ่ายงานเปลี่ยนเป็นเสร็จสิ้นได้");
+  }
+
+  if (isDone(status) && !isDone(before?.status as string | null)) {
     const { data: wo } = await supabase
       .from("work_orders")
       .select("signature_path")
@@ -609,18 +687,36 @@ export async function updateWorkOrderStatus(
     }
   }
 
+  // The work finished when the technician closed it; an admin signing it off
+  // afterwards keeps that time.
+  const finishing = isDone(status) && !isDone(before?.status as string | null);
   const { error } = await supabase
     .from("work_orders")
     .update({
       status,
-      completed_at: status === "completed" ? new Date().toISOString() : null,
+      completed_at: finishing
+        ? new Date().toISOString()
+        : isDone(status)
+          ? ((before?.completed_at as string | null) ?? new Date().toISOString())
+          : null,
     })
     .eq("id", id)
     .eq("org_id", org.id);
   if (error) return fail(error.message);
-  if (status === "completed") {
+  if (finishing) {
     const rErr = await restoreAssetsOnComplete(supabase, org.id, id);
     if (rErr) return fail("ปิดงานแล้ว แต่ปรับสถานะเครื่องไม่สำเร็จ: " + rErr);
+  }
+  if ((status === "completed" || status === "cancelled") && before?.status !== status) {
+    const rcErr = await reviewCase(supabase, org.id, id);
+    if (rcErr) return fail("เปลี่ยนสถานะงานแล้ว แต่ปรับสถานะเคสไม่สำเร็จ: " + rcErr);
+  }
+  if (status === "review" && before?.status !== "review") {
+    await notifyReview(
+      org.id,
+      await loadJobSnapshot(org.id, id),
+      ctx.userId
+    );
   }
   if (status === "cancelled" && before && !CLOSED.includes(before.status as WorkOrderStatus)) {
     const lead = (before.technician_id as string | null) ?? null;

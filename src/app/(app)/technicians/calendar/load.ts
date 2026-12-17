@@ -152,7 +152,7 @@ export async function loadCalendarData(
       label: `${code} · ${w.title}`,
       statusLabel: s.label,
       tone: s.tone as CalEntry["tone"],
-      closed: w.status === "completed" || w.status === "cancelled",
+      closed: w.status === "review" || w.status === "completed" || w.status === "cancelled",
       board: (w.board_key as string) ?? null,
       site: embeddedName(w.sites),
       people: [...people],

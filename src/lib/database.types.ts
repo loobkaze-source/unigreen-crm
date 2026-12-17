@@ -142,6 +142,7 @@ export type WorkOrderStatus =
   | "scheduled"
   | "in_progress"
   | "on_hold"
+  | "review"
   | "completed"
   | "cancelled";
 export type WorkOrderPriority = "low" | "normal" | "high" | "urgent";
@@ -427,7 +428,7 @@ export interface Warranty extends Mutable {
   mirrored: boolean;
 }
 
-export type CaseStatus = "open" | "in_progress" | "on_hold" | "closed";
+export type CaseStatus = "open" | "in_progress" | "on_hold" | "review" | "closed";
 
 export interface Case extends Mutable {
   id: string;

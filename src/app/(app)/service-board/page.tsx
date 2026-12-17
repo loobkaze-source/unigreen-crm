@@ -7,9 +7,10 @@ import { ServiceBoardView } from "./service-board-view";
 import { requireFullAccess } from "@/lib/page-access";
 import { UI_COOKIE } from "./ui-state";
 
-const OPEN_STATUSES = ["new", "scheduled", "in_progress", "on_hold"];
+// ตรวจสอบ stays on the board: the work is done but an admin has yet to sign it off.
+const OPEN_STATUSES = ["new", "scheduled", "in_progress", "on_hold", "review"];
 // A case on hold is still open work, as a job on hold is.
-const OPEN_CASE_STATUSES = ["open", "in_progress", "on_hold"];
+const OPEN_CASE_STATUSES = ["open", "in_progress", "on_hold", "review"];
 
 /** A to-one embed comes back as an object; the generated types say array. */
 const embeddedName = (v: unknown): string | null => {
