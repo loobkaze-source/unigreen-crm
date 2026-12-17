@@ -10,18 +10,20 @@ import {
   LifeBuoy,
   List,
   Repeat,
+  Search,
   Wrench,
 } from "lucide-react";
 import { PageHeader } from "@/components/app/page-header";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Chip, ChipRow } from "@/components/ui/chip";
+import { Input } from "@/components/ui/input";
 import { EmptyState } from "@/components/ui/empty-state";
 import { LinkPendingLabel } from "@/components/ui/link-pending";
 import { cn } from "@/lib/utils";
 import { bangkokDay, fmtDate } from "@/lib/format";
 import { statusMeta, woCode, jobClassLabel, billingMeta, typeLabel } from "../work-orders/constants";
-import { caseStatusMeta } from "../cases/constants";
+import { CASE_STATUS, caseStatusMeta } from "../cases/constants";
 import type { CaseStatus, SlaPriority } from "@/lib/database.types";
 import { slaMeta, slaState } from "@/lib/sla";
 import { useNow } from "@/lib/use-now";
@@ -157,6 +159,12 @@ export function ServiceBoardView({
   const [visitLimit, setVisitLimit] = useState(PAGE);
   const [woLimit, setWoLimit] = useState(PAGE);
   const [caseLimit, setCaseLimit] = useState(PAGE);
+  // Filters on the open-cases card: a status (or "เลยกำหนด", the cases past
+  // their SLA), a case type, and words to find. Not remembered: a board opened
+  // tomorrow should show every open case again.
+  const [caseShow, setCaseShow] = useState<string>("all");
+  const [caseType, setCaseType] = useState<string>("all");
+  const [caseQuery, setCaseQuery] = useState("");
   const now = useNow();
   // Switching department starts both lists over — carrying a "showing 100"
   // into a board with six rows on it just looks broken.
@@ -166,6 +174,9 @@ export function ServiceBoardView({
     setVisitLimit(PAGE);
     setWoLimit(PAGE);
     setCaseLimit(PAGE);
+    setCaseShow("all");
+    setCaseType("all");
+    setCaseQuery("");
   }
 
   const contractMap = useMemo(
@@ -198,6 +209,31 @@ export function ServiceBoardView({
     },
     [cases, active]
   );
+  const caseOverdue = (c: CaseRow) =>
+    now !== null && slaState(c, c.responded_at, now)?.key === "overdue";
+  // Each filter's chips count what the other filters leave, so a chip never
+  // promises rows that picking it would not show.
+  const caseByType = boardCases.filter((c) => caseType === "all" || c.case_type === caseType);
+  const caseByShow = boardCases.filter((c) =>
+    caseShow === "all" ? true : caseShow === "overdue" ? caseOverdue(c) : c.status === caseShow
+  );
+  const caseWords = caseQuery.trim().toLowerCase();
+  const caseFound = (c: CaseRow) =>
+    !caseWords ||
+    [caseCode(c), c.subject, c.site, c.employee]
+      .filter(Boolean)
+      .join(" ")
+      .toLowerCase()
+      .includes(caseWords);
+  const shownCases = caseByShow.filter(
+    (c) => (caseType === "all" || c.case_type === caseType) && caseFound(c)
+  );
+  const caseStatuses = CASE_STATUS.filter((s) => boardCases.some((c) => c.status === s.value));
+  const caseTypes = [...new Set(boardCases.map((c) => c.case_type).filter(Boolean) as string[])];
+  const pickCases = (f: () => void) => {
+    f();
+    setCaseLimit(PAGE);
+  };
   const boardWOs = useMemo(
     () => workOrders.filter((w) => w.board_key === active),
     [workOrders, active]
@@ -427,13 +463,83 @@ export function ServiceBoardView({
         {/* Open cases — what customers have reported and is not closed yet */}
         <section className={cn(!shows("cases") && "hidden", "min-w-0 rounded-lg border border-border bg-card p-4 shadow-sm")}>
           <h2 className="mb-3 flex items-center gap-2 text-sm font-semibold">
-            <LifeBuoy className="h-4 w-4 shrink-0 text-primary" /> เคสที่เปิดอยู่ ({boardCases.length})
+            <LifeBuoy className="h-4 w-4 shrink-0 text-primary" /> เคสที่เปิดอยู่ (
+            {shownCases.length === boardCases.length
+              ? boardCases.length
+              : `${shownCases.length} จาก ${boardCases.length}`}
+            )
           </h2>
+          {boardCases.length > 0 ? (
+            <div className="mb-3 space-y-2">
+              <div className="relative">
+                <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                <Input
+                  value={caseQuery}
+                  onChange={(e) => pickCases(() => setCaseQuery(e.target.value))}
+                  placeholder="ค้นหาเลขเคส หัวข้อ ไซต์ ผู้แจ้ง…"
+                  aria-label="ค้นหาเคส"
+                  enterKeyHint="search"
+                  className="pl-9"
+                />
+              </div>
+              <ChipRow aria-label="สถานะเคส" oneLine>
+                <Chip
+                  active={caseShow === "all"}
+                  onClick={() => pickCases(() => setCaseShow("all"))}
+                  count={caseByType.length}
+                >
+                  ทั้งหมด
+                </Chip>
+                {caseStatuses.map((s) => (
+                  <Chip
+                    key={s.value}
+                    active={caseShow === s.value}
+                    onClick={() => pickCases(() => setCaseShow(s.value))}
+                    count={caseByType.filter((c) => c.status === s.value).length}
+                  >
+                    {s.label}
+                  </Chip>
+                ))}
+                {boardCases.some((c) => c.sla_priority) ? (
+                  <Chip
+                    active={caseShow === "overdue"}
+                    onClick={() => pickCases(() => setCaseShow("overdue"))}
+                    count={now === null ? undefined : caseByType.filter(caseOverdue).length}
+                  >
+                    เลยกำหนด SLA
+                  </Chip>
+                ) : null}
+              </ChipRow>
+              {caseTypes.length > 1 ? (
+                <ChipRow aria-label="ประเภทเคส" oneLine>
+                  <Chip
+                    active={caseType === "all"}
+                    onClick={() => pickCases(() => setCaseType("all"))}
+                    count={caseByShow.length}
+                  >
+                    ทุกประเภท
+                  </Chip>
+                  {caseTypes.map((t) => (
+                    <Chip
+                      key={t}
+                      active={caseType === t}
+                      onClick={() => pickCases(() => setCaseType(t))}
+                      count={caseByShow.filter((c) => c.case_type === t).length}
+                    >
+                      {typeLabel(t)}
+                    </Chip>
+                  ))}
+                </ChipRow>
+              ) : null}
+            </div>
+          ) : null}
           {boardCases.length === 0 ? (
             <p className="py-4 text-center text-sm text-muted-foreground">ไม่มีเคสที่เปิดอยู่</p>
+          ) : shownCases.length === 0 ? (
+            <p className="py-4 text-center text-sm text-muted-foreground">ไม่มีเคสที่ตรงกับตัวกรอง</p>
           ) : (
             <ul className="space-y-2">
-              {boardCases.slice(0, caseLimit).map((c) => {
+              {shownCases.slice(0, caseLimit).map((c) => {
                 const s = caseStatusMeta(c.status as CaseStatus);
                 return (
                   <li key={c.id}>
@@ -469,8 +575,8 @@ export function ServiceBoardView({
             </ul>
           )}
           <ShowMore
-            shown={Math.min(caseLimit, boardCases.length)}
-            total={boardCases.length}
+            shown={Math.min(caseLimit, shownCases.length)}
+            total={shownCases.length}
             onMore={() => setCaseLimit((n) => Math.min(n + PAGE, MAX))}
             restHref="/cases"
             restLabel="ดูทั้งหมดที่เคส"
