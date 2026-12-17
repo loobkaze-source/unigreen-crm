@@ -1,6 +1,6 @@
 import webpush, { type PushSubscription as WebPushSubscription } from "web-push";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { fmtDateTime } from "@/lib/format";
+import { fmtDateTime, fmtTime } from "@/lib/format";
 
 /**
  * Web Push to technicians' phones. Server-only: it signs with the VAPID
@@ -55,7 +55,12 @@ export function isPushConfigured(): boolean {
 type SubRow = { id: string; endpoint: string; p256dh: string; auth: string };
 
 /** Sends one message to every browser the given users have subscribed. */
-export async function pushToUsers(userIds: string[], msg: PushMessage): Promise<number> {
+export async function pushToUsers(
+  userIds: string[],
+  msg: PushMessage,
+  /** Seconds the push service keeps it for a phone that is off. */
+  ttl = 60 * 60 * 24
+): Promise<number> {
   const ids = [...new Set(userIds.filter(Boolean))];
   if (!ids.length || !configure()) return 0;
   try {
@@ -77,7 +82,7 @@ export async function pushToUsers(userIds: string[], msg: PushMessage): Promise<
           // Kept for a day if the phone is off; a job notice older than that
           // is stale. The timeout keeps a dead push service from holding up
           // the save that triggered it.
-          { TTL: 60 * 60 * 24, urgency: "high", timeout: 5000 }
+          { TTL: ttl, urgency: "high", timeout: 5000 }
         )
       )
     );
@@ -332,4 +337,156 @@ export async function notifyDeclined(
     tag: `wo-${job.id}-declined`,
     urgent: job.urgent || undefined,
   });
+}
+
+/** How long before a job's เวลาไป its technicians are reminded, largest first. */
+export const REMINDER_MINUTES = [15, 10, 5] as const;
+
+/** Jobs not started, not stopped and not over: the ones a reminder is for. */
+const REMINDABLE = ["new", "scheduled"];
+
+type ReminderJob = {
+  id: string;
+  number: number | null;
+  report_no: string | null;
+  title: string;
+  priority: string;
+  scheduled_start: string;
+  technician_id: string | null;
+  accepted_at: string | null;
+  sites: { name: string | null } | { name: string | null }[] | null;
+  technicians: Named | Named[] | null;
+  work_order_technicians: { technician_id: string }[] | null;
+};
+
+/**
+ * Reminds technicians that a job is about to start: 15, 10 and 5 minutes
+ * before its เวลาไป, the lead and every helper on its crew. Run once a minute
+ * (src/app/api/cron/job-reminders, called by netlify/functions).
+ *
+ * Only the reminder due now is sent. A job given out 7 minutes before it
+ * starts reminds once at 10 and once at 5, not three times at once; one whose
+ * time has passed is not reminded at all. Each reminder is claimed in
+ * work_order_reminders before it is sent, so two runs in the same minute send
+ * it once.
+ *
+ * Returns how many reminders went to at least one phone.
+ */
+export async function sendJobReminders(now = new Date()): Promise<{ due: number; sent: number }> {
+  if (!configure()) return { due: 0, sent: 0 };
+  const admin = createAdminClient();
+  const until = new Date(now.getTime() + REMINDER_MINUTES[0] * 60_000);
+  const { data, error } = await admin
+    .from("work_orders")
+    .select(
+      "id, number, report_no, title, priority, scheduled_start, technician_id, accepted_at, " +
+        "sites(name), technicians(name, nickname), work_order_technicians(technician_id)"
+    )
+    .in("status", REMINDABLE)
+    .gt("scheduled_start", now.toISOString())
+    .lte("scheduled_start", until.toISOString());
+  if (error) {
+    console.error("push: could not read jobs to remind", error);
+    return { due: 0, sent: 0 };
+  }
+
+  let due = 0;
+  let sent = 0;
+  for (const j of (data ?? []) as unknown as ReminderJob[]) {
+    const left = Math.ceil((new Date(j.scheduled_start).getTime() - now.getTime()) / 60_000);
+    // The tightest mark the job is inside: 12 minutes left is the 15 reminder.
+    const mark = [...REMINDER_MINUTES].reverse().find((m) => left <= m);
+    if (!mark) continue;
+
+    const crew = (j.work_order_technicians ?? []).map((c) => c.technician_id);
+    const helpers = helpersOfJob(crew, j.technician_id);
+    if (!j.technician_id && !helpers.length) continue;
+
+    // Claim it; whoever's insert lands sends it, a second run finds it taken.
+    const { data: claimed, error: cErr } = await admin
+      .from("work_order_reminders")
+      .upsert(
+        { work_order_id: j.id, scheduled_start: j.scheduled_start, minutes_before: mark },
+        { onConflict: "work_order_id,scheduled_start,minutes_before", ignoreDuplicates: true }
+      )
+      .select("id");
+    if (cErr) {
+      console.error("push: could not claim a reminder", cErr);
+      continue;
+    }
+    if (!claimed?.length) continue;
+    due++;
+
+    const site = one(j.sites);
+    const lead = one(j.technicians);
+    const snap: JobSnapshot = {
+      id: j.id,
+      number: j.number,
+      report_no: j.report_no,
+      title: j.title,
+      scheduled_start: j.scheduled_start,
+      site: site?.name ?? null,
+      lead: lead ? lead.nickname || lead.name : null,
+      urgent: j.priority === "urgent",
+    };
+    const ids = [j.technician_id, ...helpers].filter(Boolean) as string[];
+    const users = await usersOfTechniciansAnyOrg(ids);
+    const leadUser = j.technician_id ? users.get(j.technician_id) : undefined;
+    const helperUsers = helpers
+      .map((t) => users.get(t))
+      .filter((u): u is string => !!u && u !== leadUser);
+    // A reminder past its time is no use: the push service drops it then.
+    const ttl = Math.max(60, left * 60);
+    const results = await Promise.all([
+      leadUser
+        ? pushToUsers([leadUser], reminderMessage(snap, left, mark, false, !j.accepted_at), ttl)
+        : 0,
+      helperUsers.length
+        ? pushToUsers(helperUsers, reminderMessage(snap, left, mark, true, false), ttl)
+        : 0,
+    ]);
+    if (results.some((n) => n > 0)) sent++;
+  }
+  return { due, sent };
+}
+
+const helpersOfJob = (crew: string[], lead: string | null) =>
+  [...new Set(crew)].filter((t) => t && t !== lead);
+
+/** usersOfTechnicians, for a run that is not inside any one organization. */
+async function usersOfTechniciansAnyOrg(technicianIds: string[]): Promise<Map<string, string>> {
+  const out = new Map<string, string>();
+  if (!technicianIds.length) return out;
+  try {
+    const { data, error } = await createAdminClient()
+      .from("technicians")
+      .select("id, user_id")
+      .in("id", [...new Set(technicianIds)]);
+    if (error) throw error;
+    for (const t of data ?? []) if (t.user_id) out.set(t.id as string, t.user_id as string);
+  } catch (e) {
+    console.error("push: could not look up technicians", e);
+  }
+  return out;
+}
+
+function reminderMessage(
+  j: JobSnapshot,
+  left: number,
+  mark: number,
+  helper: boolean,
+  notAccepted: boolean
+): PushMessage {
+  const what = [j.title, j.site].filter(Boolean).join(" · ");
+  const lead = helper && j.lead ? `\nหัวหน้างาน ${j.lead}` : "";
+  const ask = notAccepted ? "\nยังไม่ได้กดรับงาน" : "";
+  return {
+    title: `${j.urgent ? "ด่วน! " : ""}อีก ${left} นาที ถึงเวลานัด ${code(j)}`,
+    body: `${what}\nเข้าเวลา ${fmtTime(j.scheduled_start)}${lead}${ask}`,
+    url: helper ? "/my-jobs" : `/work-orders/${j.id}`,
+    // One reminder replaces the one before it, and still buzzes.
+    tag: `wo-${j.id}-remind`,
+    // The last one stays on screen until the technician sees it.
+    urgent: mark === REMINDER_MINUTES[REMINDER_MINUTES.length - 1] || j.urgent || undefined,
+  };
 }

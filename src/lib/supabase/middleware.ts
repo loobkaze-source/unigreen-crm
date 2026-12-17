@@ -3,7 +3,8 @@ import { NextResponse, type NextRequest } from "next/server";
 import { SUPABASE_ANON_KEY, SUPABASE_URL, isSupabaseConfigured } from "./env";
 
 /** Routes that are reachable without an authenticated session. */
-const PUBLIC_PATHS = ["/login", "/signup", "/auth", "/setup"];
+// /api/cron is guarded by its own secret (src/lib/cron-secret.ts), not a login.
+const PUBLIC_PATHS = ["/login", "/signup", "/auth", "/setup", "/api/cron"];
 
 function isPublic(pathname: string) {
   return PUBLIC_PATHS.some((p) => pathname === p || pathname.startsWith(p + "/"));
