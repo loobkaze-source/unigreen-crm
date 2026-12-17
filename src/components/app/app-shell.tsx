@@ -35,6 +35,7 @@ import {
 } from "lucide-react";
 import { cn, initials } from "@/lib/utils";
 import { ThemeToggle } from "@/components/app/theme-toggle";
+import { NotificationBell } from "@/components/app/notification-bell";
 import { LinkPending } from "@/components/ui/link-pending";
 import { OpenRecordsInTabs } from "@/components/app/open-records-in-tabs";
 import { LoadingScreen } from "@/components/ui/spinner";
@@ -701,8 +702,17 @@ export function AppShell({
               className="hidden dark:block"
             />
           </Link>
-          <ThemeToggle className={cn(TOP_BAR_BUTTON, "-mr-3 ml-auto")} iconClassName="h-5 w-5" />
+          <div className="-mr-3 ml-auto flex items-center">
+            <NotificationBell className={TOP_BAR_BUTTON} />
+            <ThemeToggle className={TOP_BAR_BUTTON} iconClassName="h-5 w-5" />
+          </div>
         </header>
+
+        {/* Desk only: the bell, top right, where the sidebar has no room for
+            it. Stays put while the page scrolls, as the phone's bar does. */}
+        <div className="sticky top-0 z-20 hidden h-12 shrink-0 items-center justify-end border-b border-border bg-card px-6 desk:flex print:hidden">
+          <NotificationBell className={cn(TOP_BAR_BUTTON, "h-10 w-10")} />
+        </div>
 
         <OpenRecordsInTabs />
         <main

@@ -54,15 +54,52 @@ export function isPushConfigured(): boolean {
 
 type SubRow = { id: string; endpoint: string; p256dh: string; auth: string };
 
-/** Sends one message to every browser the given users have subscribed. */
+/**
+ * Keeps a notice under each user's bell (migration 0070). A notice with a tag
+ * replaces the user's last one with that tag, unread again.
+ */
+async function recordNotice(orgId: string, userIds: string[], msg: PushMessage): Promise<void> {
+  try {
+    const rows = userIds.map((user_id) => ({
+      org_id: orgId,
+      user_id,
+      title: msg.title,
+      body: msg.body,
+      url: msg.url,
+      tag: msg.tag ?? null,
+      urgent: !!msg.urgent,
+      read_at: null,
+      created_at: new Date().toISOString(),
+    }));
+    const admin = createAdminClient();
+    const { error } = msg.tag
+      ? await admin.from("notifications").upsert(rows, { onConflict: "user_id,tag" })
+      : await admin.from("notifications").insert(rows);
+    if (error) throw error;
+  } catch (e) {
+    console.error("push: could not keep the notice for the bell", e);
+  }
+}
+
+/**
+ * Sends one message to every browser the given users have subscribed, and,
+ * given the organization, keeps it under their bell too.
+ */
 export async function pushToUsers(
   userIds: string[],
   msg: PushMessage,
-  /** Seconds the push service keeps it for a phone that is off. */
-  ttl = 60 * 60 * 24
+  opts: {
+    /** Seconds the push service keeps it for a phone that is off. */
+    ttl?: number;
+    /** Keeps it under the bell. Left out for a test push. */
+    orgId?: string;
+  } = {}
 ): Promise<number> {
   const ids = [...new Set(userIds.filter(Boolean))];
-  if (!ids.length || !configure()) return 0;
+  if (!ids.length) return 0;
+  if (opts.orgId) await recordNotice(opts.orgId, ids, msg);
+  if (!configure()) return 0;
+  const ttl = opts.ttl ?? 60 * 60 * 24;
   try {
     const admin = createAdminClient();
     const { data, error } = await admin
@@ -287,7 +324,7 @@ export async function notifyJob(
     groups.set(key, g);
   }
   await Promise.allSettled(
-    [...groups.values()].map((g) => pushToUsers(g.users, jobMessage(g.kind, job, g.helper)))
+    [...groups.values()].map((g) => pushToUsers(g.users, jobMessage(g.kind, job, g.helper), { orgId }))
   );
 }
 
@@ -336,11 +373,17 @@ export async function notifyDeclined(
     url: `/work-orders/${job.id}`,
     tag: `wo-${job.id}-declined`,
     urgent: job.urgent || undefined,
-  });
+  }, { orgId });
 }
 
 /** How long before a job's เวลาไป its technicians are reminded, largest first. */
 export const REMINDER_MINUTES = [15, 10, 5] as const;
+
+/**
+ * Kept in work_order_reminders.minutes_before for the one notice that tells the
+ * dispatcher a job's technician has not accepted it; the reminders keep 15/10/5.
+ */
+const UNACCEPTED_MARK = 0;
 
 /** Jobs not started, not stopped and not over: the ones a reminder is for. */
 const REMINDABLE = ["new", "scheduled"];
@@ -354,6 +397,8 @@ type ReminderJob = {
   scheduled_start: string;
   technician_id: string | null;
   accepted_at: string | null;
+  org_id: string;
+  owner_id: string | null;
   sites: { name: string | null } | { name: string | null }[] | null;
   technicians: Named | Named[] | null;
   work_order_technicians: { technician_id: string }[] | null;
@@ -379,7 +424,7 @@ export async function sendJobReminders(now = new Date()): Promise<{ due: number;
   const { data, error } = await admin
     .from("work_orders")
     .select(
-      "id, number, report_no, title, priority, scheduled_start, technician_id, accepted_at, " +
+      "id, org_id, owner_id, number, report_no, title, priority, scheduled_start, technician_id, accepted_at, " +
         "sites(name), technicians(name, nickname), work_order_technicians(technician_id)"
     )
     .in("status", REMINDABLE)
@@ -403,19 +448,17 @@ export async function sendJobReminders(now = new Date()): Promise<{ due: number;
     if (!j.technician_id && !helpers.length) continue;
 
     // Claim it; whoever's insert lands sends it, a second run finds it taken.
-    const { data: claimed, error: cErr } = await admin
-      .from("work_order_reminders")
-      .upsert(
-        { work_order_id: j.id, scheduled_start: j.scheduled_start, minutes_before: mark },
-        { onConflict: "work_order_id,scheduled_start,minutes_before", ignoreDuplicates: true }
-      )
-      .select("id");
-    if (cErr) {
-      console.error("push: could not claim a reminder", cErr);
-      continue;
-    }
-    if (!claimed?.length) continue;
-    due++;
+    const claim = async (minutes: number) => {
+      const { data: claimed, error: cErr } = await admin
+        .from("work_order_reminders")
+        .upsert(
+          { work_order_id: j.id, scheduled_start: j.scheduled_start, minutes_before: minutes },
+          { onConflict: "work_order_id,scheduled_start,minutes_before", ignoreDuplicates: true }
+        )
+        .select("id");
+      if (cErr) console.error("push: could not claim a reminder", cErr);
+      return !cErr && !!claimed?.length;
+    };
 
     const site = one(j.sites);
     const lead = one(j.technicians);
@@ -429,6 +472,16 @@ export async function sendJobReminders(now = new Date()): Promise<{ due: number;
       lead: lead ? lead.nickname || lead.name : null,
       urgent: j.priority === "urgent",
     };
+
+    // Not accepted by now: whoever gave the job out hears it once, with the
+    // first reminder, while there is still time to find someone else.
+    if (j.technician_id && !j.accepted_at && (await claim(UNACCEPTED_MARK))) {
+      await notifyUnaccepted(j.org_id, j.owner_id, snap, left);
+    }
+
+    if (!(await claim(mark))) continue;
+    due++;
+
     const ids = [j.technician_id, ...helpers].filter(Boolean) as string[];
     const users = await usersOfTechniciansAnyOrg(ids);
     const leadUser = j.technician_id ? users.get(j.technician_id) : undefined;
@@ -439,10 +492,10 @@ export async function sendJobReminders(now = new Date()): Promise<{ due: number;
     const ttl = Math.max(60, left * 60);
     const results = await Promise.all([
       leadUser
-        ? pushToUsers([leadUser], reminderMessage(snap, left, mark, false, !j.accepted_at), ttl)
+        ? pushToUsers([leadUser], reminderMessage(snap, left, mark, false, !j.accepted_at), { ttl, orgId: j.org_id })
         : 0,
       helperUsers.length
-        ? pushToUsers(helperUsers, reminderMessage(snap, left, mark, true, false), ttl)
+        ? pushToUsers(helperUsers, reminderMessage(snap, left, mark, true, false), { ttl, orgId: j.org_id })
         : 0,
     ]);
     if (results.some((n) => n > 0)) sent++;
@@ -489,4 +542,26 @@ function reminderMessage(
     // The last one stays on screen until the technician sees it.
     urgent: mark === REMINDER_MINUTES[REMINDER_MINUTES.length - 1] || j.urgent || undefined,
   };
+}
+
+/**
+ * Tells whoever gave a job out that its technician has not pressed รับงาน and
+ * it starts in `left` minutes. Same people as a decline: the job's owner, or
+ * the dispatchers and admins when nobody owns it.
+ */
+async function notifyUnaccepted(orgId: string, ownerId: string | null, j: JobSnapshot, left: number) {
+  const users = await declineRecipients(orgId, ownerId, "");
+  if (!users.length) return;
+  const what = [j.title, j.site].filter(Boolean).join(" · ");
+  await pushToUsers(
+    users,
+    {
+      title: `ช่างยังไม่รับงาน ${code(j)}`,
+      body: `${what}\nเข้าเวลา ${fmtTime(j.scheduled_start)} (อีก ${left} นาที)${j.lead ? `\nช่าง ${j.lead}` : ""}\nโทรตามช่างหรือมอบหมายใหม่`,
+      url: `/work-orders/${j.id}`,
+      tag: `wo-${j.id}-unaccepted`,
+      urgent: true,
+    },
+    { ttl: Math.max(60, left * 60), orgId }
+  );
 }
