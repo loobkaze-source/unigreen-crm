@@ -498,6 +498,8 @@ export interface Product extends Mutable {
   quantity: number | null;
   active: boolean;
   source: string | null;
+  /** The customer whose price list this is; null = a general item. */
+  company_id: string | null;
 }
 
 /** Helper to derive Insert/Update shapes: generated columns are optional. */

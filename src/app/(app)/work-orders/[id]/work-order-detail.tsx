@@ -954,7 +954,6 @@ export function WorkOrderDetail({
           title="วัสดุที่ใช้"
           emptyText="ยังไม่มีวัสดุที่ใช้ในงานนี้"
           source="material"
-          catalog={catalog}
           parts={parts.filter((p) => p.source !== "store" && p.source !== "labor")}
           linkedAssets={linkedAssets}
           workOrderId={workOrder.id}
@@ -1670,7 +1669,7 @@ function PartsCard({
   pricePlaceholder?: string;
   perUnit?: string;
   parts: PartRow[];
-  /** Offered as a picker above the name; labour has none. */
+  /** คลังอะไหล่ popped up under the name box — only the store card gets it. */
   catalog?: CatalogItem[];
   /** Only the assets on this job — the picker and labels never need more. */
   linkedAssets: AssetOption[];

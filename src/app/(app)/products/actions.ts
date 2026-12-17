@@ -16,6 +16,8 @@ export type ProductInput = {
   unit?: string;
   quantity?: string | number | null;
   active?: boolean;
+  /** The customer whose price list it belongs to; empty = general. */
+  company_id?: string | null;
 };
 
 function num(v: string | number | null | undefined): number | null {
@@ -41,6 +43,7 @@ export async function saveProduct(input: ProductInput): Promise<ActionResult> {
     unit: input.unit?.trim() || null,
     quantity: num(input.quantity),
     active: input.active ?? true,
+    company_id: input.company_id || null,
   };
 
   if (input.id) {

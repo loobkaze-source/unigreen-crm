@@ -145,13 +145,19 @@ export default async function WorkOrderDetailPage({
       .order("created_at", { ascending: false })
       .limit(1)
       .maybeSingle(),
-    // คลังอะไหล่ — what the parts cards offer to pick from. Active items only;
-    // PostgREST caps a response at 1,000 rows.
+    // คลังอะไหล่ — what the store card offers to pick from: general items and
+    // this job's own customer's price list, never another customer's prices.
+    // Active items only; PostgREST caps a response at 1,000 rows.
     supabase
       .from("products")
       .select("id, sku, name, unit, price, category")
       .eq("org_id", org.id)
       .eq("active", true)
+      .or(
+        workOrder.company_id
+          ? `company_id.is.null,company_id.eq.${workOrder.company_id}`
+          : "company_id.is.null"
+      )
       .order("category")
       .order("name")
       .limit(1000),

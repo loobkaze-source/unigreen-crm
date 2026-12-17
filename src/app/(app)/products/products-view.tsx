@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState, useTransition } from "react";
+import { useCallback, useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Package, Pencil, Plus, Search, Trash2 } from "lucide-react";
 import type { Product } from "@/lib/database.types";
@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select } from "@/components/ui/select";
+import { Combobox } from "@/components/ui/combobox";
 import { Textarea } from "@/components/ui/textarea";
 import { Modal, ModalFooter } from "@/components/ui/modal";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -41,13 +42,30 @@ const EMPTY = {
   quantity: "",
   description: "",
   active: "true",
+  company_id: "",
 };
 
 /** What is in stock, with its unit ("12 EA"); a dash when it is not counted. */
 const stock = (p: Product) =>
   p.quantity != null ? `${p.quantity} ${p.unit || ""}`.trim() : "—";
 
-export function ProductsView({ products }: { products: Product[] }) {
+export function ProductsView({
+  products,
+  companies,
+}: {
+  products: Product[];
+  /** Customers, for whose price list a product is. */
+  companies: { id: string; name: string }[];
+}) {
+  const companyName = useMemo(() => new Map(companies.map((c) => [c.id, c.name])), [companies]);
+  const customer = useCallback(
+    (p: Product) => (p.company_id ? companyName.get(p.company_id) ?? null : null),
+    [companyName]
+  );
+  const companyOptions = useMemo(
+    () => companies.map((c) => ({ value: c.id, label: c.name })),
+    [companies]
+  );
   const router = useRouter();
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState(false);
@@ -63,9 +81,10 @@ export function ProductsView({ products }: { products: Product[] }) {
       (p) =>
         p.name.toLowerCase().includes(q) ||
         (p.sku || "").toLowerCase().includes(q) ||
-        (p.category || "").toLowerCase().includes(q)
+        (p.category || "").toLowerCase().includes(q) ||
+        (customer(p) || "").toLowerCase().includes(q)
     );
-  }, [products, query]);
+  }, [products, query, customer]);
 
   const columns = useMemo<ColumnDef<Product>[]>(
     () => [
@@ -80,6 +99,12 @@ export function ProductsView({ products }: { products: Product[] }) {
         header: "หมวดหมู่",
         sortAccessor: (p) => p.category,
         filter: { kind: "text", accessor: (p) => p.category },
+      },
+      {
+        key: "company",
+        header: "ลูกค้า (Price list)",
+        sortAccessor: (p) => customer(p),
+        filter: { kind: "select", accessor: (p) => customer(p) ?? "ทั่วไป" },
       },
       {
         key: "cost",
@@ -101,7 +126,7 @@ export function ProductsView({ products }: { products: Product[] }) {
       },
       { key: "_actions", header: "" },
     ],
-    []
+    [customer]
   );
   const table = useDataTable(filtered, columns, {
     initialSort: { key: "name", dir: "asc" },
@@ -126,6 +151,7 @@ export function ProductsView({ products }: { products: Product[] }) {
       quantity: p.quantity != null ? String(p.quantity) : "",
       description: p.description || "",
       active: p.active ? "true" : "false",
+      company_id: p.company_id || "",
     });
     setError(null);
     setOpen(true);
@@ -146,6 +172,7 @@ export function ProductsView({ products }: { products: Product[] }) {
         quantity: form.quantity,
         description: form.description,
         active: form.active === "true",
+        company_id: form.company_id || null,
       });
       if (!res.ok) return setError(res.error);
       setOpen(false);
@@ -212,9 +239,10 @@ export function ProductsView({ products }: { products: Product[] }) {
                   title={p.name}
                   badges={!p.active ? <Badge tone="muted">ปิดขาย</Badge> : undefined}
                   meta={
-                    p.category || p.cost != null || p.quantity != null ? (
+                    p.category || customer(p) || p.cost != null || p.quantity != null ? (
                       <>
                         {p.category ? <span>{p.category}</span> : null}
+                        {customer(p) ? <span>{customer(p)}</span> : null}
                         {p.cost != null || p.quantity != null ? (
                           <span className="tabular-nums">
                             {[
@@ -257,7 +285,7 @@ export function ProductsView({ products }: { products: Product[] }) {
             <DataTableFrame
               table={table}
               className={listTableClass}
-              tableClassName="min-w-[44rem]"
+              tableClassName="min-w-[56rem]"
             >
               <DataTableHead
                 table={table}
@@ -283,6 +311,9 @@ export function ProductsView({ products }: { products: Product[] }) {
                     </td>
                     <td className="break-words px-4 py-3 text-muted-foreground">
                       {p.category || "—"}
+                    </td>
+                    <td className="break-words px-4 py-3 text-muted-foreground">
+                      {customer(p) || "ทั่วไป"}
                     </td>
                     <td className="whitespace-nowrap px-4 py-3 text-right tabular-nums text-muted-foreground">
                       {formatCurrency(p.cost)}
@@ -352,6 +383,19 @@ export function ProductsView({ products }: { products: Product[] }) {
                 spellCheck={false}
               />
             </div>
+          </div>
+          <div>
+            <Label htmlFor="company_id">ลูกค้า (Price list ของ)</Label>
+            <Combobox
+              id="company_id"
+              options={companyOptions}
+              value={form.company_id}
+              onChange={(v) => setForm({ ...form, company_id: v })}
+              placeholder="ทั่วไป — ใช้ได้กับทุกลูกค้า"
+            />
+            <p className="mt-1 text-xs text-muted-foreground">
+              ใบสั่งงานของลูกค้ารายนี้จะเห็นราคานี้ในคลังอะไหล่ ลูกค้ารายอื่นจะไม่เห็น
+            </p>
           </div>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div>
