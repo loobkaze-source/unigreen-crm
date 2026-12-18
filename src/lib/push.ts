@@ -1,6 +1,7 @@
 import webpush, { type PushSubscription as WebPushSubscription } from "web-push";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { fmtDateTime, fmtTime } from "@/lib/format";
+import { SETTLE_ROLES, hasRole } from "@/lib/roles";
 
 /**
  * Web Push to technicians' phones. Server-only: it signs with the VAPID
@@ -418,6 +419,51 @@ export async function notifyReview(
     url: `/work-orders/${job.id}`,
     tag: `wo-${job.id}-review`,
   }, { orgId });
+}
+
+/**
+ * Tells Accounting a case has been closed with a repair charge and waits at
+ * วางบิล for them to collect and mark ชำระแล้ว.
+ */
+export async function notifyBilling(
+  orgId: string,
+  caseId: string,
+  actorUserId: string
+): Promise<void> {
+  try {
+    const admin = createAdminClient();
+    const [members, found] = await Promise.all([
+      admin.from("organization_members").select("user_id, app_roles").eq("org_id", orgId),
+      admin
+        .from("cases")
+        .select("code, subject, companies(name), sites(name)")
+        .eq("org_id", orgId)
+        .eq("id", caseId)
+        .maybeSingle(),
+    ]);
+    if (members.error) throw members.error;
+    if (found.error) throw found.error;
+    const c = found.data;
+    if (!c) return;
+    const users = (members.data ?? [])
+      .filter((m) => hasRole(m.app_roles as string[] | null, ...SETTLE_ROLES))
+      .map((m) => m.user_id as string)
+      .filter((u) => u !== actorUserId);
+    if (!users.length) return;
+    const nameOf = (v: unknown) =>
+      one(v as { name: string | null } | { name: string | null }[] | null)?.name ?? null;
+    const where = [nameOf(c.companies), nameOf(c.sites)].filter(Boolean).join(" · ");
+    await pushToUsers(users, {
+      title: `เคสรอวางบิล ${(c.code as string | null) ?? ""}`.trim(),
+      body: [c.subject as string, where, "ชำระแล้วให้เปลี่ยนสถานะเป็นชำระแล้ว"]
+        .filter(Boolean)
+        .join("\n"),
+      url: `/cases/${caseId}`,
+      tag: `case-${caseId}-billing`,
+    }, { orgId });
+  } catch (e) {
+    console.error("push: could not tell accounting about a billed case", e);
+  }
 }
 
 /** How long before a job's เวลาไป its technicians are reminded, largest first. */

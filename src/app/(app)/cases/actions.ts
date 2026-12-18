@@ -6,6 +6,7 @@ import { getSessionContext, fetchAll, type SessionContext } from "@/lib/data";
 import { type ActionResult, ok, fail } from "@/lib/action-result";
 import { CASE_ROLES, canSettleCases, hasRole } from "@/lib/roles";
 import { canMoveCase, isCaseClosed } from "@/lib/case-status";
+import { notifyBilling } from "@/lib/push";
 import { isOwnStoragePath } from "@/lib/storage-path";
 import { bangkokInputToIso } from "@/lib/format";
 import { isSlaPriority, proposedDue } from "@/lib/sla";
@@ -139,6 +140,13 @@ async function nextStatus(
   return { status: asked, was };
 }
 
+/**
+ * The case has just come to วางบิล from work. Not when Accounting takes a
+ * payment back (ชำระแล้ว → วางบิล), which is their own correction.
+ */
+const entersBilling = (next: { status: CaseStatus; was: CaseStatus }) =>
+  next.status === "billing" && next.was !== "billing" && next.was !== "settled";
+
 export async function saveCase(input: CaseInput): Promise<ActionResult> {
   const ctx = await getSessionContext();
   const { supabase, org } = ctx;
@@ -271,6 +279,7 @@ export async function saveCase(input: CaseInput): Promise<ActionResult> {
       .select("id");
     if (error) return fail(error.message);
     if (!updated?.length) return fail("ไม่พบเคสนี้ในองค์กรของคุณ");
+    if (entersBilling(next)) await notifyBilling(org.id, caseId, ctx.userId);
     const aErr = await syncCaseAssets(caseId);
     if (aErr) return fail("บันทึกเคสแล้ว แต่จัดการ Asset ไม่สำเร็จ: " + aErr);
     // "layout" also refreshes the per-case pages under /cases/[id].
@@ -291,6 +300,7 @@ export async function saveCase(input: CaseInput): Promise<ActionResult> {
     .select("id")
     .single();
   if (error) return fail(error.message);
+  if (entersBilling(next)) await notifyBilling(org.id, created.id, ctx.userId);
   const aErr = await syncCaseAssets(created.id);
   if (aErr) return fail("บันทึกเคสแล้ว แต่จัดการ Asset ไม่สำเร็จ: " + aErr);
 
@@ -409,6 +419,7 @@ export async function updateCaseStatus(
     .select("id");
   if (error) return fail(error.message);
   if (!updated?.length) return fail("สถานะเคสเพิ่งถูกเปลี่ยนโดยคนอื่น — โหลดหน้าใหม่แล้วลองอีกครั้ง");
+  if (entersBilling(next)) await notifyBilling(org.id, id, ctx.userId);
   // "layout" also refreshes the per-case pages under /cases/[id].
   revalidatePath("/cases", "layout");
   return ok();
