@@ -42,7 +42,7 @@ export default async function ServiceBoardPage() {
     supabase
       .from("work_orders")
       .select(
-        "id, number, report_no, title, status, board_key, scheduled_start, job_class, billing, technician_id"
+        "id, number, report_no, title, status, board_key, scheduled_start, job_class, billing, technician_id, sites(name)"
       )
       .eq("org_id", org.id)
       .in("board_key", boardKeys)
@@ -111,7 +111,19 @@ export default async function ServiceBoardPage() {
         sla_due_at: (c.sla_due_at as string) ?? null,
         responded_at: slaStop(c.sla_priority as SlaPriority | null, c.work_orders as SlaJob[] | null),
       }))}
-      workOrders={rows(woRes)}
+      workOrders={rows(woRes).map((w) => ({
+        id: w.id as string,
+        number: (w.number as number) ?? null,
+        report_no: (w.report_no as string) ?? null,
+        title: w.title as string,
+        status: w.status as string,
+        board_key: (w.board_key as string) ?? null,
+        scheduled_start: (w.scheduled_start as string) ?? null,
+        job_class: (w.job_class as string) ?? null,
+        billing: (w.billing as string) ?? null,
+        technician_id: (w.technician_id as string) ?? null,
+        site: embeddedName(w.sites),
+      }))}
       // The title alone is "Solar PM 5Y" 57 times over; the site is what
       // tells one row from the next.
       contracts={rows(contractsRes).map((c) => ({

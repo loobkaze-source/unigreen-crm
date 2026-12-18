@@ -22,7 +22,15 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { LinkPendingLabel } from "@/components/ui/link-pending";
 import { cn } from "@/lib/utils";
 import { bangkokDay, fmtDate } from "@/lib/format";
-import { statusMeta, woCode, jobClassLabel, billingMeta, typeLabel } from "../work-orders/constants";
+import {
+  WO_JOB_CLASS,
+  WO_STATUSES,
+  statusMeta,
+  woCode,
+  jobClassLabel,
+  billingMeta,
+  typeLabel,
+} from "../work-orders/constants";
 import { CASE_STATUS, caseStatusMeta } from "../cases/constants";
 import type { CaseStatus, SlaPriority } from "@/lib/database.types";
 import { slaMeta, slaState } from "@/lib/sla";
@@ -68,6 +76,7 @@ type WO = {
   job_class: string | null;
   billing: string | null;
   technician_id: string | null;
+  site: string | null;
 };
 type Contract = {
   id: string;
@@ -165,6 +174,10 @@ export function ServiceBoardView({
   const [caseShow, setCaseShow] = useState<string>("all");
   const [caseType, setCaseType] = useState<string>("all");
   const [caseQuery, setCaseQuery] = useState("");
+  // The same for the open-jobs card: a status, CM or PM, and words to find.
+  const [woShow, setWoShow] = useState<string>("all");
+  const [woClass, setWoClass] = useState<string>("all");
+  const [woQuery, setWoQuery] = useState("");
   const now = useNow();
   // Switching department starts both lists over — carrying a "showing 100"
   // into a board with six rows on it just looks broken.
@@ -177,6 +190,9 @@ export function ServiceBoardView({
     setCaseShow("all");
     setCaseType("all");
     setCaseQuery("");
+    setWoShow("all");
+    setWoClass("all");
+    setWoQuery("");
   }
 
   const contractMap = useMemo(
@@ -238,6 +254,27 @@ export function ServiceBoardView({
     () => workOrders.filter((w) => w.board_key === active),
     [workOrders, active]
   );
+  const woByClass = boardWOs.filter((w) => woClass === "all" || w.job_class === woClass);
+  const woByShow = boardWOs.filter((w) => woShow === "all" || w.status === woShow);
+  const woWords = woQuery.trim().toLowerCase();
+  const woFound = (w: WO) => {
+    if (!woWords) return true;
+    const tech = technicians.find((t) => t.id === w.technician_id);
+    return [woCode(w), w.title, w.site, tech?.name, tech?.nickname]
+      .filter(Boolean)
+      .join(" ")
+      .toLowerCase()
+      .includes(woWords);
+  };
+  const shownWOs = woByShow.filter(
+    (w) => (woClass === "all" || w.job_class === woClass) && woFound(w)
+  );
+  const woStatuses = WO_STATUSES.filter((s) => boardWOs.some((w) => w.status === s.value));
+  const woClasses = WO_JOB_CLASS.filter((j) => boardWOs.some((w) => w.job_class === j.value));
+  const pickWOs = (f: () => void) => {
+    f();
+    setWoLimit(PAGE);
+  };
 
   /**
    * Both lists as one, keyed by the day they fall on. A round and a job are
@@ -586,13 +623,74 @@ export function ServiceBoardView({
         {/* Open work orders */}
         <section className={cn(!shows("workOrders") && "hidden", "min-w-0 rounded-lg border border-border bg-card p-4 shadow-sm")}>
           <h2 className="mb-3 flex items-center gap-2 text-sm font-semibold">
-            <Wrench className="h-4 w-4 shrink-0 text-primary" /> ใบงานที่เปิดอยู่ ({boardWOs.length})
+            <Wrench className="h-4 w-4 shrink-0 text-primary" /> ใบงานที่เปิดอยู่ (
+            {shownWOs.length === boardWOs.length
+              ? boardWOs.length
+              : `${shownWOs.length} จาก ${boardWOs.length}`}
+            )
           </h2>
+          {boardWOs.length > 0 ? (
+            <div className="mb-3 space-y-2">
+              <div className="relative">
+                <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                <Input
+                  value={woQuery}
+                  onChange={(e) => pickWOs(() => setWoQuery(e.target.value))}
+                  placeholder="ค้นหาเลขใบงาน ชื่องาน ไซต์ ช่าง…"
+                  aria-label="ค้นหาใบงาน"
+                  enterKeyHint="search"
+                  className="pl-9"
+                />
+              </div>
+              <ChipRow aria-label="สถานะใบงาน" oneLine>
+                <Chip
+                  active={woShow === "all"}
+                  onClick={() => pickWOs(() => setWoShow("all"))}
+                  count={woByClass.length}
+                >
+                  ทั้งหมด
+                </Chip>
+                {woStatuses.map((s) => (
+                  <Chip
+                    key={s.value}
+                    active={woShow === s.value}
+                    onClick={() => pickWOs(() => setWoShow(s.value))}
+                    count={woByClass.filter((w) => w.status === s.value).length}
+                  >
+                    {s.label}
+                  </Chip>
+                ))}
+              </ChipRow>
+              {woClasses.length > 1 ? (
+                <ChipRow aria-label="ประเภทงาน" oneLine>
+                  <Chip
+                    active={woClass === "all"}
+                    onClick={() => pickWOs(() => setWoClass("all"))}
+                    count={woByShow.length}
+                  >
+                    ทุกประเภท
+                  </Chip>
+                  {woClasses.map((j) => (
+                    <Chip
+                      key={j.value}
+                      active={woClass === j.value}
+                      onClick={() => pickWOs(() => setWoClass(j.value))}
+                      count={woByShow.filter((w) => w.job_class === j.value).length}
+                    >
+                      {j.label}
+                    </Chip>
+                  ))}
+                </ChipRow>
+              ) : null}
+            </div>
+          ) : null}
           {boardWOs.length === 0 ? (
             <p className="py-4 text-center text-sm text-muted-foreground">ไม่มีงานที่เปิดอยู่</p>
+          ) : shownWOs.length === 0 ? (
+            <p className="py-4 text-center text-sm text-muted-foreground">ไม่มีใบงานที่ตรงกับตัวกรอง</p>
           ) : (
             <ul className="space-y-2">
-              {boardWOs.slice(0, woLimit).map((w) => {
+              {shownWOs.slice(0, woLimit).map((w) => {
                 const s = statusMeta(w.status as never);
                 const bm = w.billing ? billingMeta(w.billing) : undefined;
                 return (
@@ -609,11 +707,12 @@ export function ServiceBoardView({
                       <LinkPendingLabel className={cn(ROW_TITLE, "mt-1")}>{w.title}</LinkPendingLabel>
                       <div className="mt-0.5 truncate text-xs text-muted-foreground">
                         {[
-                          w.scheduled_start ? fmtDate(w.scheduled_start) : null,
+                          w.scheduled_start ? fmtDate(w.scheduled_start) : "ยังไม่นัดหมาย",
+                          w.site,
                           techName(w.technician_id),
                         ]
                           .filter(Boolean)
-                          .join(" · ") || "ยังไม่นัดหมาย"}
+                          .join(" · ")}
                       </div>
                     </Link>
                   </li>
@@ -622,8 +721,8 @@ export function ServiceBoardView({
             </ul>
           )}
           <ShowMore
-            shown={Math.min(woLimit, boardWOs.length)}
-            total={boardWOs.length}
+            shown={Math.min(woLimit, shownWOs.length)}
+            total={shownWOs.length}
             onMore={() => setWoLimit((n) => Math.min(n + PAGE, MAX))}
             restHref="/work-orders"
             restLabel="ดูทั้งหมดที่ใบงาน"
