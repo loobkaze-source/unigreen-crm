@@ -1,6 +1,6 @@
 import { rows, fetchAll, fetchAllRes } from "@/lib/data";
 import { SUPABASE_URL } from "@/lib/supabase/env";
-import { CASE_ROLES, hasRole } from "@/lib/roles";
+import { CASE_ROLES, canSettleCases, hasRole } from "@/lib/roles";
 import { CasesView } from "./cases-view";
 import { searchedRecordNumber } from "@/lib/search";
 import { requireFullAccess } from "@/lib/page-access";
@@ -51,13 +51,14 @@ export default async function CasesPage({
     searchOr = ors.join(",");
   }
 
-  // The newest of each board, plus every unfinished case however old. One
+  // The newest of each board, plus every case still open or waiting to be
+  // paid (วางบิล), however old. One
   // newest-200 across all boards let a busy board push a quiet one's open
   // cases off the page. A search already narrows the list, so it is one query.
   const casesQuery = async () => {
     if (searchOr) return rows(await newest(caseBase().or(searchOr)).limit(CASES_PAGE_LIMIT));
     const [open, ...boards] = await Promise.all([
-      fetchAll(() => newest(caseBase().neq("status", "closed")).order("id")),
+      fetchAll(() => newest(caseBase().not("status", "in", "(closed,settled)")).order("id")),
       ...CASE_DEPTS.map(async (d) =>
         rows(await newest(caseBase().eq("dept_code", d)).limit(CASES_PAGE_LIMIT))
       ),
@@ -206,6 +207,7 @@ export default async function CasesPage({
       dispatchers={dispatchers}
       attachments={attachments}
       canManage={canManage}
+      canSettle={canSettleCases(isAdmin, appRoles)}
       orgId={org.id}
     />
   );

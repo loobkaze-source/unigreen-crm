@@ -64,6 +64,16 @@ export function canApproveJobs(
   return isAdmin || hasRole(roles, ...APPROVE_ROLES);
 }
 
+/** Roles that record a billed case as ชำระแล้ว (admin always can). */
+export const SETTLE_ROLES = ["Accounting"] as const;
+
+export function canSettleCases(
+  isAdmin: boolean,
+  roles: readonly string[] | null | undefined
+) {
+  return isAdmin || hasRole(roles, ...SETTLE_ROLES);
+}
+
 /** Field technicians get a reduced nav — but only when that is ALL they are.
  *  Someone who is Technician *and* Sales still needs the full app. */
 export function isTechnicianOnly(roles: readonly string[] | null | undefined) {

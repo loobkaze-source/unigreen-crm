@@ -4,7 +4,8 @@ import { revalidatePath } from "next/cache";
 import { CASE_DEPTS, DEFAULT_CASE_DEPT, type CaseDept } from "./constants";
 import { getSessionContext, fetchAll, type SessionContext } from "@/lib/data";
 import { type ActionResult, ok, fail } from "@/lib/action-result";
-import { CASE_ROLES, hasRole } from "@/lib/roles";
+import { CASE_ROLES, canSettleCases, hasRole } from "@/lib/roles";
+import { canMoveCase, isCaseClosed } from "@/lib/case-status";
 import { isOwnStoragePath } from "@/lib/storage-path";
 import { bangkokInputToIso } from "@/lib/format";
 import { isSlaPriority, proposedDue } from "@/lib/sla";
@@ -69,6 +70,75 @@ async function openWorkOrders(
 const CLOSE_BLOCKED = (n: number) =>
   `ปิดเคสไม่ได้ — ยังมีใบสั่งงานที่ทำไม่เสร็จ ${n} รายการ (ต้องปิดงานให้เสร็จก่อน)`;
 
+/**
+ * The status a case actually gets when `asked` is picked, or why it can't.
+ *
+ * Closing a case with a job marked มีค่าซ่อม sends it to วางบิล instead, for
+ * Accounting to collect. Only the act of closing does: a case that was already
+ * ปิดแล้ว stays there when its note is edited. Cancelled jobs charge nothing.
+ * `caseId` is null for a case not created yet.
+ */
+async function nextStatus(
+  ctx: SessionContext,
+  caseId: string | null,
+  asked: CaseStatus
+): Promise<{ status: CaseStatus; was: CaseStatus } | { error: string }> {
+  const { supabase, org } = ctx;
+  let was: CaseStatus = "open";
+  if (caseId) {
+    const { data, error } = await supabase
+      .from("cases")
+      .select("status")
+      .eq("id", caseId)
+      .eq("org_id", org.id)
+      .maybeSingle();
+    if (error) return { error: error.message };
+    if (!data) return { error: "ไม่พบเคสนี้ในองค์กรของคุณ" };
+    was = data.status as CaseStatus;
+  }
+  const rights = {
+    canManage: canManageCases(ctx),
+    canSettle: canSettleCases(ctx.isAdmin, ctx.appRoles),
+  };
+  if (!canMoveCase(was, asked, rights)) {
+    if (asked === "settled" && was !== "billing")
+      return { error: "เปลี่ยนเป็นชำระแล้วได้เฉพาะเคสที่อยู่ในสถานะวางบิล" };
+    if (was === "settled" && rights.canSettle)
+      return { error: "เคสนี้ชำระแล้ว — ต้องเปลี่ยนกลับเป็นวางบิลก่อน" };
+    if (asked === "settled" || was === "settled")
+      return { error: "เฉพาะฝ่ายบัญชี (หรือแอดมิน) เท่านั้นที่เปลี่ยนสถานะชำระแล้วได้" };
+    return { error: NO_PERMISSION };
+  }
+  if (!caseId || !isCaseClosed(asked)) return { status: asked, was };
+  // Already closed: the rest is about the money, which a follow-up job raised
+  // since must not hold up.
+  if (isCaseClosed(was) && asked !== "closed") return { status: asked, was };
+
+  const res = await openWorkOrders(supabase, org.id, caseId);
+  if ("error" in res) return { error: "ตรวจสอบใบสั่งงานของเคสไม่สำเร็จ: " + res.error };
+  if (res.open > 0) return { error: CLOSE_BLOCKED(res.open) };
+
+  if (asked === "closed" && was !== "closed") {
+    const { count, error } = await supabase
+      .from("work_orders")
+      .select("id", { count: "exact", head: true })
+      .eq("org_id", org.id)
+      .eq("case_id", caseId)
+      .eq("billing", "paid")
+      .neq("status", "cancelled");
+    if (error) return { error: "ตรวจสอบค่าซ่อมของเคสไม่สำเร็จ: " + error.message };
+    if (count) {
+      if (was === "billing")
+        return {
+          error:
+            "เคสนี้มีใบงานที่ระบุว่ามีค่าซ่อม จึงต้องรอฝ่ายบัญชีเปลี่ยนเป็นชำระแล้ว — ถ้าไม่มีค่าซ่อม ให้แก้ที่ใบงานก่อน",
+        };
+      return { status: "billing", was };
+    }
+  }
+  return { status: asked, was };
+}
+
 export async function saveCase(input: CaseInput): Promise<ActionResult> {
   const ctx = await getSessionContext();
   const { supabase, org } = ctx;
@@ -76,11 +146,8 @@ export async function saveCase(input: CaseInput): Promise<ActionResult> {
   const subject = input.subject?.trim();
   if (!subject) return fail("กรุณากรอกหัวข้อเคส");
 
-  if (input.id && input.status === "closed") {
-    const res = await openWorkOrders(supabase, org.id, input.id);
-    if ("error" in res) return fail("ตรวจสอบใบสั่งงานของเคสไม่สำเร็จ: " + res.error);
-    if (res.open > 0) return fail(CLOSE_BLOCKED(res.open));
-  }
+  const next = await nextStatus(ctx, input.id ?? null, input.status || "open");
+  if ("error" in next) return fail(next.error);
 
   // De-duplicate the affected-assets list; keep the last condition given.
   const assetMap = new Map<string, AssetCondition | null>();
@@ -107,7 +174,7 @@ export async function saveCase(input: CaseInput): Promise<ActionResult> {
   const payload = {
     org_id: org.id,
     subject,
-    status: input.status || "open",
+    status: next.status,
     case_type: input.case_type?.trim() || null,
     case_from: input.case_from?.trim() || null,
     customer_wo_ref: input.customer_wo_ref?.trim() || null,
@@ -168,7 +235,7 @@ export async function saveCase(input: CaseInput): Promise<ActionResult> {
     }
 
     // A closed case reports nothing new about its assets.
-    if (payload.status === "closed") return null;
+    if (isCaseClosed(payload.status)) return null;
 
     // Independent per-asset updates — run them together, not one by one.
     const results = await Promise.all(
@@ -328,20 +395,20 @@ export async function updateCaseStatus(
 ): Promise<ActionResult> {
   const ctx = await getSessionContext();
   const { supabase, org } = ctx;
-  if (!canManageCases(ctx)) return fail(NO_PERMISSION);
-  if (status === "closed") {
-    const res = await openWorkOrders(supabase, org.id, id);
-    if ("error" in res) return fail("ตรวจสอบใบสั่งงานของเคสไม่สำเร็จ: " + res.error);
-    if (res.open > 0) return fail(CLOSE_BLOCKED(res.open));
-  }
+  // Accounting may record payment without otherwise managing cases.
+  if (!canManageCases(ctx) && !canSettleCases(ctx.isAdmin, ctx.appRoles)) return fail(NO_PERMISSION);
+  const next = await nextStatus(ctx, id, status);
+  if ("error" in next) return fail(next.error);
   const { data: updated, error } = await supabase
     .from("cases")
-    .update({ status })
+    .update({ status: next.status })
     .eq("id", id)
     .eq("org_id", org.id)
+    // The move was checked against this status; someone may have changed it since.
+    .eq("status", next.was)
     .select("id");
   if (error) return fail(error.message);
-  if (!updated?.length) return fail("ไม่พบเคสนี้ในองค์กรของคุณ");
+  if (!updated?.length) return fail("สถานะเคสเพิ่งถูกเปลี่ยนโดยคนอื่น — โหลดหน้าใหม่แล้วลองอีกครั้ง");
   // "layout" also refreshes the per-case pages under /cases/[id].
   revalidatePath("/cases", "layout");
   return ok();

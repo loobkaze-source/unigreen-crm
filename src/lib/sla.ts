@@ -1,5 +1,6 @@
 import type { SlaPriority, WorkOrderPriority } from "@/lib/database.types";
 import { bangkokDay } from "@/lib/format";
+import { isCaseClosed } from "@/lib/case-status";
 
 type Tone = "default" | "primary" | "success" | "warning" | "danger" | "info" | "muted";
 
@@ -179,7 +180,7 @@ export function slaState(
       : { key: "missed", label: `ช้า ${fmtSpan(at - due)}`, tone: "danger" };
   }
   // Closed with nothing on its jobs that says when the clock stopped.
-  if (c.status === "closed")
+  if (isCaseClosed(c.status))
     return {
       key: "unrecorded",
       label: slaCountsToFix(c.sla_priority) ? "ไม่มีเวลาแก้ไขเสร็จ" : "ไม่มีเวลาเริ่มงาน",

@@ -38,6 +38,7 @@ import { cn } from "@/lib/utils";
 import { bangkokInputToIso, fmtDate, fmtDateTime, isoToBangkokInput } from "@/lib/format";
 import { createClient } from "@/lib/supabase/client";
 import { shrinkImage } from "@/lib/image";
+import { canMoveCase, isCaseClosed } from "@/lib/case-status";
 import { CASE_STATUS, caseStatusMeta } from "../constants";
 import { statusMeta as woStatusMeta, woCode, woTypeOptions } from "../../work-orders/constants";
 import {
@@ -95,6 +96,7 @@ export function CaseDetail({
   supporters,
   dispatchers,
   canManage,
+  canSettle,
   orgId,
   status,
 }: {
@@ -116,6 +118,8 @@ export function CaseDetail({
   /** Members holding Dispatcher — offered for ผู้รับผิดชอบ. */
   dispatchers: Option[];
   canManage: boolean;
+  /** Accounting or admin: may record a billed case as ชำระแล้ว. */
+  canSettle: boolean;
   orgId: string;
   status: CaseStatus;
 }) {
@@ -148,7 +152,7 @@ export function CaseDetail({
   const now = useNow();
   const sla = slaMeta(caseRow.sla_priority);
   const slaNow =
-    now === null && !respondedAt && caseRow.status !== "closed"
+    now === null && !respondedAt && !isCaseClosed(caseRow.status)
       ? null
       : slaState(caseRow, respondedAt, now ?? 0);
   // Resync when the server row actually changes (a save elsewhere) — but a
@@ -282,6 +286,10 @@ export function CaseDetail({
   }
 
   const meta = caseStatusMeta(status);
+  // The current status and the ones this member may move the case to.
+  const statusChoices = CASE_STATUS.filter((s) =>
+    canMoveCase(status, s.value, { canManage, canSettle })
+  );
 
   // Everyone this case touches, deduplicated, with why they're on it.
   const people: { name: string; role: string; hint?: string | null }[] = [];
@@ -340,9 +348,9 @@ export function CaseDetail({
             </div>
           ) : null}
         </div>
-        {canManage ? (
+        {statusChoices.length > 1 ? (
           // Setting the status, not filtering by it: the pills wrap at every
-          // width so all four stay in sight, where a swiped row would hide
+          // width so all of them stay in sight, where a swiped row would hide
           // the last one on a phone.
           <div
             role="group"
@@ -353,7 +361,7 @@ export function CaseDetail({
               statusBusy && "pointer-events-none opacity-50"
             )}
           >
-            {CASE_STATUS.map((s) => (
+            {statusChoices.map((s) => (
               <Chip
                 key={s.value}
                 active={status === s.value}

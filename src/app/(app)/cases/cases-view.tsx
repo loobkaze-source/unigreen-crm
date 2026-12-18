@@ -18,6 +18,7 @@ import {
 } from "lucide-react";
 import type { Case, CaseStatus, SlaPriority } from "@/lib/database.types";
 import { proposedDue, slaMeta, slaState, type SlaRegion } from "@/lib/sla";
+import { canMoveCase, isCaseClosed } from "@/lib/case-status";
 import { SlaPicker } from "@/components/app/sla-picker";
 import { useNow } from "@/lib/use-now";
 import { createClient } from "@/lib/supabase/client";
@@ -119,6 +120,7 @@ export function CasesView({
   dispatchers,
   attachments,
   canManage,
+  canSettle,
   orgId,
   initialQuery = "",
   limitHit = false,
@@ -138,6 +140,8 @@ export function CasesView({
   dispatchers: Option[];
   attachments: Attachment[];
   canManage: boolean;
+  /** Accounting or admin: may record a billed case as ชำระแล้ว. */
+  canSettle: boolean;
   orgId: string;
   initialQuery?: string;
   limitHit?: boolean;
@@ -1015,7 +1019,9 @@ export function CasesView({
                 value={form.status}
                 onChange={(e) => setForm({ ...form, status: e.target.value as CaseStatus })}
               >
-                {STATUS.map((s) => (
+                {STATUS.filter((s) =>
+                  canMoveCase(editing?.status ?? "open", s.value, { canManage, canSettle })
+                ).map((s) => (
                   <option key={s.value} value={s.value}>
                     {s.label}
                   </option>
@@ -1443,7 +1449,7 @@ function SlaBadges({
   const meta = slaMeta(c.sla_priority);
   if (!meta) return null;
   // Until the browser has a clock, an open case shows only its due time.
-  const state = now === null && !respondedAt && c.status !== "closed" ? null : slaState(c, respondedAt, now ?? 0);
+  const state = now === null && !respondedAt && !isCaseClosed(c.status) ? null : slaState(c, respondedAt, now ?? 0);
   return (
     <>
       <Badge tone={meta.tone}>

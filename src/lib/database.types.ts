@@ -428,7 +428,7 @@ export interface Warranty extends Mutable {
   mirrored: boolean;
 }
 
-export type CaseStatus = "open" | "in_progress" | "on_hold" | "review" | "closed";
+export type CaseStatus = "open" | "in_progress" | "on_hold" | "review" | "closed" | "billing" | "settled";
 
 export interface Case extends Mutable {
   id: string;

@@ -15,6 +15,11 @@ export const CASE_STATUS: {
   // Every job on it is signed off (เสร็จสิ้น); waiting for someone to close it.
   { value: "review", label: "ตรวจสอบ", tone: "primary" },
   { value: "closed", label: "ปิดแล้ว", tone: "success" },
+  // Closed with a job marked มีค่าซ่อม: the customer has yet to pay. Closing
+  // such a case lands here by itself.
+  { value: "billing", label: "วางบิล", tone: "warning" },
+  // Accounting has recorded the payment.
+  { value: "settled", label: "ชำระแล้ว", tone: "success" },
 ];
 export const caseStatusMeta = (s: CaseStatus) =>
   CASE_STATUS.find((x) => x.value === s) ?? CASE_STATUS[0];

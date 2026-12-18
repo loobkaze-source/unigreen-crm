@@ -6,7 +6,7 @@ import { loadAudit } from "@/lib/audit";
 import { ChangeLog } from "@/components/app/change-log";
 import { SUPABASE_URL } from "@/lib/supabase/env";
 import type { Case, CaseStatus } from "@/lib/database.types";
-import { CASE_ROLES, hasRole } from "@/lib/roles";
+import { CASE_ROLES, canSettleCases, hasRole } from "@/lib/roles";
 import { CaseDetail } from "./case-detail";
 import { requireFullAccess } from "@/lib/page-access";
 import { slaStop } from "@/lib/sla";
@@ -194,6 +194,7 @@ export default async function CaseDetailPage({
       supporters={asOptions(supporterIds)}
       dispatchers={asOptions(dispatcherIds)}
       canManage={canManage}
+      canSettle={canSettleCases(isAdmin, appRoles)}
       orgId={org.id}
       status={caseRow.status as CaseStatus}
       changeLog={<ChangeLog entries={history} />}
