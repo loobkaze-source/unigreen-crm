@@ -224,7 +224,7 @@ export async function saveWorkOrder(input: WorkOrderInput): Promise<ActionResult
     if (error) return fail(error.message);
     const aErr = await syncAssets(supabase, org.id, data.id, assetIds);
     if (aErr) return fail(aErr);
-    const cErr = await startCase(supabase, org.id, payload);
+    const cErr = await startCase(supabase, org.id, payload, true);
     if (cErr) return fail("สร้างใบสั่งงานแล้ว แต่ปรับสถานะเคสไม่สำเร็จ: " + cErr);
     if (payload.status === "completed") {
       const rcErr = await reviewCase(supabase, org.id, data.id);
@@ -267,14 +267,18 @@ const CLOSED: WorkOrderStatus[] = ["review", "completed", "cancelled"];
 
 /**
  * A case with a job raised for it is being worked on: เปิด becomes กำลังดำเนินการ.
- * Only from เปิด — a case put on hold, or closed, was put there by someone
- * and stays there; and not for a job saved as cancelled, which is no work.
+ * A new job also takes a case back from ตรวจสอบ: there is more work to do before
+ * it can be closed. Only a new one — editing a finished job on such a case
+ * (a typo in its description) must not undo the move to ตรวจสอบ.
+ * A case put on hold, or closed, was put there by someone and stays there; and
+ * not for a job saved as cancelled, which is no work.
  * Returns an error message or null.
  */
 async function startCase(
   supabase: Supabase,
   orgId: string,
-  job: Record<string, unknown>
+  job: Record<string, unknown>,
+  isNew = false
 ): Promise<string | null> {
   const caseId = job.case_id as string | null;
   if (!caseId || job.status === "cancelled") return null;
@@ -283,7 +287,7 @@ async function startCase(
     .update({ status: "in_progress" })
     .eq("id", caseId)
     .eq("org_id", orgId)
-    .eq("status", "open")
+    .in("status", isNew ? ["open", "review"] : ["open"])
     .select("id");
   if (error) return error.message;
   if (data?.length) revalidatePath("/cases", "layout");
