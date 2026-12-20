@@ -69,7 +69,13 @@ export async function drawStamp(canvas: HTMLCanvasElement, info: StampInfo): Pro
 
   const family = getComputedStyle(document.body).fontFamily;
   const font = (size: number, weight: number) => `${weight} ${Math.round(size)}px ${family}`;
-  await Promise.all([600, 700].map((n) => document.fonts.load(font(20, n), "กA0")));
+  // Only the app's own font, the first in the list: asking for them all fails
+  // on Android, where the fallback's Arial doesn't exist. A font that won't
+  // load is no reason to lose the shot either; the phone's own prints as well.
+  const [own] = family.split(",");
+  await Promise.allSettled(
+    [600, 700].map((n) => document.fonts.load(`${n} 20px ${own}`, "กA0"))
+  );
 
   /** White with a dark edge, which reads on a bright wall and at night alike. */
   const print = (text: string, x: number, y: number, size: number) => {
