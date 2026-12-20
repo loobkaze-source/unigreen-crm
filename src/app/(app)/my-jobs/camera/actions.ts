@@ -86,23 +86,41 @@ export async function issuePhotoStamp(
 const SEAL_WINDOW_MS = 2 * 60_000;
 
 /**
- * The other half of the fingerprint: the hash of the finished file, which
- * exists only after the code is printed on it. Set once, by whoever took the
- * photo, right after taking it — never replaced, or an edited file could be
- * passed off as the original.
+ * The fingerprint of the finished photo, with its stamp on: the hash of the
+ * file, and its squares in place of the bare picture's. Set once, by whoever
+ * took the photo, right after taking it — never replaced, or an edited file
+ * could be passed off as the original.
  */
-export async function sealPhotoStamp(code: string, sha256: string): Promise<ActionResult> {
+export async function sealPhotoStamp(
+  code: string,
+  sha256: string,
+  picture: PictureCells
+): Promise<ActionResult> {
   const ctx = await getSessionContext();
   if (!/^[0-9a-f]{64}$/.test(sha256)) return fail("ลายนิ้วมือไฟล์ไม่ถูกต้อง");
-  const { data, error } = await createAdminClient()
+  if (!validPicture(picture)) return fail("อ่านภาพจากกล้องไม่ได้");
+  const admin = createAdminClient();
+  const { data, error } = await admin
     .from("photo_stamps")
-    .update({ sha256 })
+    .update({ sha256, cells: picture.cells })
     .eq("code", code)
     .eq("org_id", ctx.org.id)
     .eq("taken_by", ctx.userId)
+    .eq("photo_w", picture.w)
+    .eq("photo_h", picture.h)
     .is("sha256", null)
     .gt("taken_at", new Date(Date.now() - SEAL_WINDOW_MS).toISOString())
     .select("id");
   if (error) return fail(error.message);
-  return data?.length ? ok() : fail("บันทึกลายนิ้วมือไฟล์ไม่ได้");
+  if (data?.length) return ok();
+  // Asked again because the first answer got lost on the way back.
+  const { data: done } = await admin
+    .from("photo_stamps")
+    .select("id")
+    .eq("code", code)
+    .eq("org_id", ctx.org.id)
+    .eq("taken_by", ctx.userId)
+    .eq("sha256", sha256)
+    .maybeSingle();
+  return done ? ok() : fail("บันทึกลายนิ้วมือไฟล์ไม่ได้");
 }

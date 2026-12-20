@@ -189,6 +189,9 @@ Open Supabase → **SQL Editor** and run in order:
 75. `0075_photo_stamps_no_job.sql` — drops the job and site columns from `photo_stamps`: the
     camera is not tied to a job. **Applied to the live project 2026-12-20**, with the code that
     stopped writing them.
+    The stamp is printed on the picture itself with no band behind it, and the fingerprint is
+    taken again with the stamp on (`sealPhotoStamp`), so an edited time or place shows too. A
+    row with no `sha256` is a shot that was dropped: no photo was handed out for it.
 
 **Dates:** all displayed dates use `src/lib/format.ts` `fmtDate` (DD-MM-YYYY) / `fmtDateTime`
 (DD-MM-YYYY HH:mm), Gregorian year. Prefer these over date-fns/พ.ศ. for new date output.

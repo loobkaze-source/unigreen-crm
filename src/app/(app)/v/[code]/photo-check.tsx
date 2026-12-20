@@ -27,7 +27,7 @@ export function PhotoCheck({
   sha256,
 }: {
   picture: PictureCells;
-  /** Null when the signal dropped before it was recorded. */
+  /** Null when the shot was dropped before it was finished. */
   sha256: string | null;
 }) {
   const input = useRef<HTMLInputElement>(null);
@@ -42,18 +42,21 @@ export function PhotoCheck({
     const { w, h } = picture;
     const ctx = canvas.current?.getContext("2d", { willReadFrequently: true });
     if (!canvas.current || !ctx) throw new Error("no canvas");
-    // The stamp sits below the picture, so the picture is the top of the file.
-    const scale = image.width / w;
+    // A copy shrunk on the way has the same shape, give or take a rounded pixel.
+    const height = Math.round((image.height * w) / image.width);
+    const sameShape = Math.abs(height - h) <= h * 0.005;
     canvas.current.width = w;
-    canvas.current.height = Math.round(image.height / scale);
+    canvas.current.height = sameShape ? h : height;
     ctx.imageSmoothingQuality = "high";
     ctx.drawImage(image, 0, 0, w, canvas.current.height);
     image.close();
     setShown(true);
 
-    if (sha256 && (await sha256Hex(file)) === sha256)
+    if ((await sha256Hex(file)) === sha256)
       return { good: true, text: "ไฟล์ต้นฉบับ ตรงกับตอนถ่ายทุกไบต์ ไม่ถูกแก้ไข" };
-    if (canvas.current.height < h)
+    if (!sha256)
+      return { good: false, text: "การถ่ายครั้งนี้ไม่สำเร็จ แอปไม่ได้ออกรูปให้ ไม่ควรมีรูปที่ใช้รหัสนี้" };
+    if (!sameShape)
       return { good: false, text: "สัดส่วนไม่ตรงกับตอนถ่าย รูปถูกครอปหรือเป็นคนละรูป" };
 
     const { cols, rows } = gridSize(w, h);
@@ -64,7 +67,7 @@ export function PhotoCheck({
     if (!changed.length)
       return {
         good: true,
-        text: "ไม่พบการตัดแต่งในเนื้อภาพ แต่ไม่ใช่ไฟล์ต้นฉบับ อาจถูกบีบอัดตอนส่งต่อ จุดแก้ที่เล็กมากอาจตรวจไม่เจอ ถ้าต้องการผลที่แน่นอนให้ขอไฟล์ต้นฉบับจากมือถือช่าง",
+        text: "ไม่พบการตัดแต่ง แต่ไม่ใช่ไฟล์ต้นฉบับ อาจถูกบีบอัดตอนส่งต่อ จุดแก้ที่เล็กมากอาจตรวจไม่เจอ ถ้าต้องการผลที่แน่นอนให้ขอไฟล์ต้นฉบับจากมือถือช่าง",
       };
     if (changed.length > cols * rows * MOSTLY)
       return {

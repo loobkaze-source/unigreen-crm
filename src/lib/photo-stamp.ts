@@ -46,91 +46,100 @@ function fit(ctx: CanvasRenderingContext2D, text: string, width: number) {
 }
 
 /**
- * The photo with its stamp, as one JPEG.
+ * Prints the stamp onto the photo, in place.
  *
- * The stamp is a band added below the picture rather than laid over it, so it
- * hides nothing of what was photographed. Throws rather than return a photo
- * without it: an unstamped file taken for a stamped one would be worse than
- * none. `frame` is already at its final size (pictureSize), because the
- * fingerprint was measured on exactly these pixels.
+ * It lies straight on the picture with nothing behind it: on a plain band of
+ * its own, a time could be wiped and typed again without leaving a mark. Only
+ * the QR keeps its white square, because a phone can't read one without it.
+ *
+ * Throws rather than leave a photo without it: an unstamped file taken for a
+ * stamped one would be worse than none.
  */
-export async function stampPhoto(frame: HTMLCanvasElement, info: StampInfo): Promise<Blob> {
+export async function drawStamp(canvas: HTMLCanvasElement, info: StampInfo): Promise<void> {
   const logos = await loadStampLogos();
+  const ctx = canvas.getContext("2d");
+  if (!ctx) throw new Error("เครื่องนี้ประทับข้อมูลลงรูปไม่ได้");
+  ctx.imageSmoothingQuality = "high";
 
-  const { width: w, height: h } = frame;
+  const { width: w, height: h } = canvas;
   // Everything is sized off the short edge, so upright and sideways shots
   // carry a stamp of the same size.
   const u = Math.min(w, h) / 100;
-
   const pad = 3 * u;
+
+  const family = getComputedStyle(document.body).fontFamily;
+  const font = (size: number, weight: number) => `${weight} ${Math.round(size)}px ${family}`;
+  await Promise.all([600, 700].map((n) => document.fonts.load(font(20, n), "กA0")));
+
+  /** White with a dark edge, which reads on a bright wall and at night alike. */
+  const print = (text: string, x: number, y: number, size: number) => {
+    ctx.lineJoin = "round";
+    ctx.lineWidth = Math.max(3, size * 0.2);
+    ctx.strokeStyle = "#0b1220";
+    ctx.strokeText(text, x, y);
+    ctx.fillStyle = "#ffffff";
+    ctx.fillText(text, x, y);
+  };
+
+  // The QR in the right corner, with the quiet zone it needs; its code above.
   const qr = QRCode.create(info.url, { errorCorrectionLevel: "M" });
   const modules = qr.modules.size;
   // Whole pixels per module, or the edges blur and a phone can't read it.
   const px = Math.max(3, Math.round((24 * u) / (modules + 8)));
   const qrSize = px * (modules + 8);
-  const codeH = 4 * u;
-  const band = Math.round(qrSize + codeH + pad * 1.5);
-
-  const canvas = document.createElement("canvas");
-  canvas.width = w;
-  canvas.height = h + band;
-  const ctx = canvas.getContext("2d");
-  if (!ctx) throw new Error("เครื่องนี้ประทับข้อมูลลงรูปไม่ได้");
-  ctx.imageSmoothingQuality = "high";
-  ctx.drawImage(frame, 0, 0);
+  const qx = Math.round(w - pad - qrSize);
+  const qy = Math.round(h - pad - qrSize);
   ctx.fillStyle = "#ffffff";
-  ctx.fillRect(0, h, w, band);
-
-  // The QR on the right, with the quiet zone it needs, and its code in words.
-  const qx = Math.round(w - pad / 2 - qrSize);
-  const qy = Math.round(h + pad / 2);
+  ctx.fillRect(qx, qy, qrSize, qrSize);
   ctx.fillStyle = "#000000";
   for (let r = 0; r < modules; r++)
     for (let c = 0; c < modules; c++)
       if (qr.modules.get(r, c)) ctx.fillRect(qx + (c + 4) * px, qy + (r + 4) * px, px, px);
-
-  const family = getComputedStyle(document.body).fontFamily;
-  const font = (size: number, weight: number) => `${weight} ${Math.round(size)}px ${family}`;
-  await Promise.all([400, 700].map((n) => document.fonts.load(font(20, n), "กA0")));
   ctx.textBaseline = "middle";
   ctx.textAlign = "center";
   ctx.font = font(2.7 * u, 700);
-  ctx.fillText(showCode(info.code), qx + qrSize / 2, qy + qrSize + codeH / 4);
+  print(showCode(info.code), qx + qrSize / 2, qy - 2.4 * u, 2.7 * u);
 
   const left = pad;
   const room = qx - pad - left;
-
-  // The logos in one row, as tall as the room allows.
-  const gap = 2 * u;
-  const ratios = logos.reduce((n, i) => n + i.naturalWidth / i.naturalHeight, 0);
-  const lh = Math.min(7.5 * u, (room - gap * (logos.length - 1)) / ratios);
-  let x = left;
-  for (const img of logos) {
-    const lw = (img.naturalWidth / img.naturalHeight) * lh;
-    ctx.drawImage(img, x, h + pad, lw, lh);
-    x += lw + gap;
-  }
-
   const place =
     info.lat !== null && info.lng !== null
       ? `${info.lat.toFixed(6)}, ${info.lng.toFixed(6)}${
           info.accuracyM !== null ? ` (±${Math.round(info.accuracyM)} ม.)` : ""
         }`
       : "ไม่มีพิกัด GPS";
+
+  // From the bottom edge up: who, where, when, then the logos.
   const lines: [string, number, number][] = [
-    [info.takenAt, 4.4, 700],
-    [place, 3.1, 400],
-    [`ถ่ายโดย ${info.takenBy}`, 3.1, 400],
+    [`ถ่ายโดย ${info.takenBy}`, 3.2, 600],
+    [place, 3.2, 600],
+    [info.takenAt, 4.8, 700],
   ];
   ctx.textAlign = "left";
-  const top = h + pad + lh + u;
-  const step = (band - pad - lh - u - pad / 2) / lines.length;
-  lines.forEach(([text, size, weight], i) => {
+  let y = h - pad;
+  for (const [text, size, weight] of lines) {
+    const line = size * 1.5 * u;
     ctx.font = font(size * u, weight);
-    ctx.fillStyle = weight === 700 ? "#0f172a" : "#334155";
-    ctx.fillText(fit(ctx, text, room), left, top + step * (i + 0.5));
-  });
+    print(fit(ctx, text, room), left, y - line / 2, size * u);
+    y -= line;
+  }
 
+  const gap = 2 * u;
+  const ratios = logos.reduce((n, i) => n + i.naturalWidth / i.naturalHeight, 0);
+  const lh = Math.min(6.5 * u, (room - gap * (logos.length - 1)) / ratios);
+  let x = left;
+  ctx.shadowColor = "rgba(11, 18, 32, 0.9)";
+  ctx.shadowBlur = 0.8 * u;
+  for (const img of logos) {
+    const lw = (img.naturalWidth / img.naturalHeight) * lh;
+    ctx.drawImage(img, x, y - u - lh, lw, lh);
+    x += lw + gap;
+  }
+  ctx.shadowColor = "transparent";
+  ctx.shadowBlur = 0;
+}
+
+export async function toJpeg(canvas: HTMLCanvasElement): Promise<Blob> {
   const blob = await new Promise<Blob | null>((resolve) =>
     canvas.toBlob(resolve, "image/jpeg", QUALITY)
   );

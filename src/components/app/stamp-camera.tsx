@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Download, Loader2, MapPin, MapPinOff, X } from "lucide-react";
 import { encodeCells, measureCells, pictureSize, sha256Hex } from "@/lib/photo-seal";
-import { loadStampLogos, stampPhoto } from "@/lib/photo-stamp";
+import { drawStamp, loadStampLogos, toJpeg } from "@/lib/photo-stamp";
 import { cn } from "@/lib/utils";
 import { issuePhotoStamp, sealPhotoStamp } from "@/app/(app)/my-jobs/camera/actions";
 
@@ -217,23 +217,32 @@ export function StampCamera({
       ctx.imageSmoothingQuality = "high";
       ctx.drawImage(v, 0, 0, w, h);
       const shotAt = new Date().toISOString();
-      const cells = encodeCells(measureCells(ctx.getImageData(0, 0, w, h).data, w, h));
+      const measure = () => ({
+        w,
+        h,
+        cells: encodeCells(measureCells(ctx.getImageData(0, 0, w, h).data, w, h)),
+      });
+      const bare = measure();
 
       const at = await position();
       const res = await issuePhotoStamp(
         at && { lat: at.lat, lng: at.lng, accuracyM: at.accuracyM },
         shotAt,
-        { w, h, cells }
+        bare
       );
       if (!res.ok) throw new Error(res.error);
       const { takenAt, code } = res.stamp;
       const name = `${takenAt} ${code}`.replace(/[^\p{L}\p{M}\p{N}-]+/gu, "_");
-      const file = new File([await stampPhoto(frame, res.stamp)], `${name}.jpg`, {
-        type: "image/jpeg",
-      });
-      // Without it the photo can still be checked by its squares, so a signal
-      // lost right here doesn't cost the shot.
-      await sealPhotoStamp(code, await sha256Hex(file)).catch(() => {});
+      await drawStamp(frame, res.stamp);
+      const file = new File([await toJpeg(frame)], `${name}.jpg`, { type: "image/jpeg" });
+      // Measured again with the stamp on, so a changed time or place shows as
+      // an edit too. Without this the photo would fail its own check, so it is
+      // tried twice and then the shot is dropped.
+      const sha256 = await sha256Hex(file);
+      const stamped = measure();
+      const seal = () => sealPhotoStamp(code, sha256, stamped);
+      const sealed = await seal().catch(seal);
+      if (!sealed.ok) throw new Error(sealed.error);
       shot = { file, url: URL.createObjectURL(file), saved: false };
     } catch (e) {
       setError(`ถ่ายไม่สำเร็จ กรุณาถ่ายใหม่: ${message(e)}`);
