@@ -9,8 +9,6 @@ export type StampInfo = {
   /** Already in Bangkok time, DD-MM-YYYY HH:mm:ss. */
   takenAt: string;
   takenBy: string;
-  jobCode: string;
-  siteName: string | null;
   lat: number | null;
   lng: number | null;
   accuracyM: number | null;
@@ -122,7 +120,6 @@ export async function stampPhoto(frame: HTMLCanvasElement, info: StampInfo): Pro
   const lines: [string, number, number][] = [
     [info.takenAt, 4.4, 700],
     [place, 3.1, 400],
-    [[info.jobCode, info.siteName].filter(Boolean).join(" · "), 3.1, 400],
     [`ถ่ายโดย ${info.takenBy}`, 3.1, 400],
   ];
   ctx.textAlign = "left";

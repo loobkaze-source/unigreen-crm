@@ -180,12 +180,15 @@ Open Supabase → **SQL Editor** and run in order:
     **Applied to the live project 2026-10-08** (anon list → 0 entries, public URL → 200).
 
 74. `0074_photo_stamps.sql` — `photo_stamps`: one row per photo taken with the in-app camera
-    (`components/app/stamp-camera.tsx`), which stamps it with time, place, job, logos and a QR to
+    (`components/app/stamp-camera.tsx`), which stamps it with time, place, logos and a QR to
     `/v/<code>`. The photo is saved on the technician's phone and never uploaded; this row
     keeps its fingerprint (`lib/photo-seal.ts`: file hash + a 48-square-wide brightness grid),
     and `/v/<code>` checks a copy against it in the browser. An edit too small to move one
     ~25px square shows only in the hash, i.e. only on the original file. Members can read the rows, not write them: the server does, with the service-role
     key. **Applied to the live project 2026-12-20.**
+75. `0075_photo_stamps_no_job.sql` — drops the job and site columns from `photo_stamps`: the
+    camera is not tied to a job. **Applied to the live project 2026-12-20**, with the code that
+    stopped writing them.
 
 **Dates:** all displayed dates use `src/lib/format.ts` `fmtDate` (DD-MM-YYYY) / `fmtDateTime`
 (DD-MM-YYYY HH:mm), Gregorian year. Prefer these over date-fns/พ.ศ. for new date output.

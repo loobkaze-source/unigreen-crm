@@ -305,9 +305,6 @@ export interface PhotoStamp {
   id: string;
   org_id: string;
   code: string;
-  work_order_id: string | null;
-  job_code: string;
-  site_name: string | null;
   taken_by: string | null;
   taken_by_name: string;
   /** The server's clock. */
@@ -317,8 +314,6 @@ export interface PhotoStamp {
   lat: number | null;
   lng: number | null;
   accuracy_m: number | null;
-  site_lat: number | null;
-  site_lng: number | null;
   /** The photo's fingerprint — see photo-seal.ts. */
   photo_w: number;
   photo_h: number;

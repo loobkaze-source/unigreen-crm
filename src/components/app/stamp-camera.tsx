@@ -5,7 +5,7 @@ import { Download, Loader2, MapPin, MapPinOff, X } from "lucide-react";
 import { encodeCells, measureCells, pictureSize, sha256Hex } from "@/lib/photo-seal";
 import { loadStampLogos, stampPhoto } from "@/lib/photo-stamp";
 import { cn } from "@/lib/utils";
-import { issuePhotoStamp, sealPhotoStamp } from "@/app/(app)/work-orders/actions";
+import { issuePhotoStamp, sealPhotoStamp } from "@/app/(app)/my-jobs/camera/actions";
 
 type Fix = { lat: number; lng: number; accuracyM: number; at: number };
 /** The last stamped photo. Until it is saved it exists nowhere but here. */
@@ -53,12 +53,8 @@ const message = (e: unknown) => (e instanceof Error ? e.message : "ลองใ�
  * edited copy by (photo-seal.ts).
  */
 export function StampCamera({
-  jobId,
-  jobLabel,
   onClose,
 }: {
-  jobId: string;
-  jobLabel: string;
   /** Told how many photos were saved on the phone. */
   onClose: (saved: number) => void;
 }) {
@@ -225,14 +221,13 @@ export function StampCamera({
 
       const at = await position();
       const res = await issuePhotoStamp(
-        jobId,
         at && { lat: at.lat, lng: at.lng, accuracyM: at.accuracyM },
         shotAt,
         { w, h, cells }
       );
       if (!res.ok) throw new Error(res.error);
-      const { jobCode, takenAt, code } = res.stamp;
-      const name = `${jobCode} ${takenAt} ${code}`.replace(/[^\p{L}\p{M}\p{N}-]+/gu, "_");
+      const { takenAt, code } = res.stamp;
+      const name = `${takenAt} ${code}`.replace(/[^\p{L}\p{M}\p{N}-]+/gu, "_");
       const file = new File([await stampPhoto(frame, res.stamp)], `${name}.jpg`, {
         type: "image/jpeg",
       });
@@ -270,7 +265,7 @@ export function StampCamera({
     >
       <div className="flex items-center gap-2 pb-2 pl-[max(1rem,env(safe-area-inset-left))] pr-[max(0.5rem,env(safe-area-inset-right))] pt-[max(0.5rem,env(safe-area-inset-top))]">
         <div className="min-w-0 flex-1">
-          <div className="truncate text-sm font-semibold">{jobLabel}</div>
+          <div className="truncate text-sm font-semibold">กล้องถ่ายรูป</div>
           <div
             className={cn(
               "flex items-center gap-1 text-xs",

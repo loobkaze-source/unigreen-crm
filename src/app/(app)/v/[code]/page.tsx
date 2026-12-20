@@ -3,7 +3,6 @@ import { CircleAlert, CircleCheck, SearchX } from "lucide-react";
 import { row } from "@/lib/data";
 import type { PhotoStamp } from "@/lib/database.types";
 import { fmtDateTimeSec } from "@/lib/format";
-import { distanceM } from "@/lib/geo";
 import { requireFullAccess } from "@/lib/page-access";
 import { normalizeCode, showCode } from "@/lib/photo-code";
 import { PageHeader } from "@/components/app/page-header";
@@ -12,7 +11,6 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { PhotoCheck } from "./photo-check";
 
 /** Past these, the page points it out; whether it matters is for a person. */
-const FAR_M = 500;
 const VAGUE_M = 100;
 const CLOCK_OFF_MS = 5 * 60_000;
 
@@ -63,11 +61,6 @@ export default async function VerifyPhotoPage({
   }
 
   const here = stamp.lat !== null && stamp.lng !== null ? { lat: stamp.lat, lng: stamp.lng } : null;
-  const site =
-    stamp.site_lat !== null && stamp.site_lng !== null
-      ? { lat: stamp.site_lat, lng: stamp.site_lng }
-      : null;
-  const away = here && site ? distanceM(here, site) : null;
   const clockOff = stamp.device_at
     ? Math.abs(new Date(stamp.device_at).getTime() - new Date(stamp.taken_at).getTime())
     : 0;
@@ -76,7 +69,6 @@ export default async function VerifyPhotoPage({
   if (!here) flags.push("ไม่มีพิกัด GPS");
   else if (stamp.accuracy_m !== null && stamp.accuracy_m > VAGUE_M)
     flags.push(`พิกัดคลาดเคลื่อนได้ถึง ${metres(stamp.accuracy_m)}`);
-  if (away !== null && away > FAR_M) flags.push(`ถ่ายห่างจากพิกัดไซต์ ${metres(away)}`);
   if (clockOff > CLOCK_OFF_MS)
     flags.push(`นาฬิกามือถือต่างจากเซิร์ฟเวอร์ ${Math.round(clockOff / 60_000)} นาที`);
 
@@ -84,21 +76,6 @@ export default async function VerifyPhotoPage({
     ["เวลาถ่าย (เซิร์ฟเวอร์)", fmtDateTimeSec(stamp.taken_at)],
     ["เวลาในมือถือ", fmtDateTimeSec(stamp.device_at) || "—"],
     ["ถ่ายโดย", stamp.taken_by_name],
-    [
-      "ใบงาน",
-      stamp.work_order_id ? (
-        <Link
-          key="job"
-          href={`/work-orders/${stamp.work_order_id}`}
-          className="text-primary hover:underline"
-        >
-          {stamp.job_code}
-        </Link>
-      ) : (
-        `${stamp.job_code} (ใบงานถูกลบแล้ว)`
-      ),
-    ],
-    ["สถานที่", stamp.site_name ?? "—"],
     [
       "พิกัด",
       here ? (
@@ -116,7 +93,6 @@ export default async function VerifyPhotoPage({
         "ไม่มี"
       ),
     ],
-    ["ห่างจากไซต์", away !== null ? metres(away) : "ไม่ทราบ (ไม่มีพิกัดให้เทียบ)"],
   ];
 
   return (
