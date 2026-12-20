@@ -8,6 +8,7 @@ import {
   Box,
   Building2,
   CalendarDays,
+  Camera,
   FileBarChart,
   ChevronDown,
   ClipboardCheck,
@@ -24,6 +25,7 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   Repeat,
+  ScanLine,
   Settings,
   ShieldCheck,
   UserCog,
@@ -43,6 +45,7 @@ import {
   TECH_ROUTES,
   TECH_HOME,
   TECH_CALENDAR,
+  TECH_CAMERA,
   TECH_REPORT,
   isTechnicianAllowed,
   routeMatches,
@@ -66,6 +69,7 @@ const NAV_SECTIONS: { label: string | null; items: NavItem[] }[] = [
     label: null,
     items: [
       { href: TECH_HOME, label: "งานของฉัน", tab: "งาน", icon: ClipboardCheck },
+      { href: TECH_CAMERA, label: "กล้องถ่ายรูป", tab: "กล้อง", icon: Camera },
       { href: TECH_CALENDAR, label: "ปฏิทินของฉัน", tab: "ปฏิทิน", icon: CalendarDays },
       // The technician's own week or month, for เบี้ยเลี้ยง — work-report.ts.
       { href: TECH_REPORT, label: "รายงานการทำงานของฉัน", tab: "รายงาน", icon: FileBarChart },
@@ -90,6 +94,8 @@ const NAV_SECTIONS: { label: string | null; items: NavItem[] }[] = [
       { href: "/work-orders", label: "ใบงาน (แจกงานซ่อม/บริการ)", tab: "ใบงาน", icon: Wrench },
       { href: "/service-contracts", label: "สัญญาบริการ", icon: Repeat },
       { href: "/warranties", label: "การรับประกัน", icon: ShieldCheck },
+      // Where the QR on a stamped photo leads.
+      { href: "/v", label: "ตรวจสอบรูปถ่าย", icon: ScanLine },
     ],
   },
   {
@@ -107,8 +113,8 @@ const NAV = NAV_SECTIONS.flatMap((s) => s.items);
 // The bottom tab bar (below the sidebar layout): the screens each kind of user
 // opens most, in this order. Whatever the role rules hide is dropped from it,
 // so the bar never offers a page the sidebar would not.
-const TABS_TECHNICIAN = [TECH_HOME, TECH_CALENDAR, TECH_REPORT];
-const TABS_TECHNICIAN_PLUS = [TECH_HOME, TECH_CALENDAR, "/work-orders", "/cases"];
+const TABS_TECHNICIAN = [TECH_HOME, TECH_CAMERA, TECH_CALENDAR, TECH_REPORT];
+const TABS_TECHNICIAN_PLUS = [TECH_HOME, TECH_CAMERA, TECH_CALENDAR, "/work-orders", "/cases"];
 const TABS_OFFICE = ["/service-board", "/cases", "/work-orders", "/companies"];
 
 // Whether the sidebar layout (`desk:`) is what is on screen. Read through
@@ -231,11 +237,7 @@ export function AppShell({
 
   const isVisible = (item: NavItem) => {
     // "งานของฉัน" only means something for someone on the technician roster.
-    if (
-      (item.href === TECH_HOME || item.href === TECH_CALENDAR || item.href === TECH_REPORT) &&
-      !isFieldTech
-    )
-      return false;
+    if (routeMatches(item.href, TECH_HOME) && !isFieldTech) return false;
     // Deals / the sales pipeline are for Sales only.
     if (item.href === "/deals" && !dealsAllowed) return false;
     return !isTechnician || TECH_ROUTES.some((r) => routeMatches(item.href, r));

@@ -60,7 +60,7 @@ const ORDER = [
   "activities", "sites", "asset_groups", "equipment", "products", "technicians",
   "cases", "case_attachments", "case_assets",
   "work_orders", "work_order_items", "work_order_assets", "work_order_photos",
-  "work_order_parts",
+  "work_order_parts", "photo_stamps",
   "service_contracts", "service_visits", "warranties", "board_assignments",
 ];
 

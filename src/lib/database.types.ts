@@ -300,6 +300,32 @@ export interface WorkOrderPhoto extends Timestamps {
   section: string | null;
 }
 
+/** What was recorded when a stamped photo was taken (migration 0074). Not the photo. */
+export interface PhotoStamp {
+  id: string;
+  org_id: string;
+  code: string;
+  work_order_id: string | null;
+  job_code: string;
+  site_name: string | null;
+  taken_by: string | null;
+  taken_by_name: string;
+  /** The server's clock. */
+  taken_at: string;
+  /** The phone's clock: a claim, kept to compare. */
+  device_at: string | null;
+  lat: number | null;
+  lng: number | null;
+  accuracy_m: number | null;
+  site_lat: number | null;
+  site_lng: number | null;
+  /** The photo's fingerprint — see photo-seal.ts. */
+  photo_w: number;
+  photo_h: number;
+  cells: string;
+  sha256: string | null;
+}
+
 /**
  * What kind of machine this is. Six values were an enum until the service side
  * brought 68 kinds of petrol-station equipment; the names below are the ones

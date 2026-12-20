@@ -54,6 +54,12 @@ export function fmtDateTime(v: string | Date | null | undefined): string {
   return `${b.d}-${b.m}-${b.y} ${pad(b.h)}:${pad(b.min)}`;
 }
 
+/** DD-MM-YYYY HH:mm:ss, Bangkok — for a stamp, where the second matters. */
+export function fmtDateTimeSec(v: string | Date | null | undefined): string {
+  const d = toDate(v);
+  return d ? `${fmtDateTime(d)}:${pad(d.getUTCSeconds())}` : "";
+}
+
 /** HH:mm, Bangkok. */
 export function fmtTime(v: string | Date | null | undefined): string {
   const d = toDate(v);

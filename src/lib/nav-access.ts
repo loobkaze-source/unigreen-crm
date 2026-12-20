@@ -17,6 +17,9 @@ export const TECH_CALENDAR = "/my-jobs/calendar";
 /** รายงานการทำงานของฉัน — also inside TECH_HOME. */
 export const TECH_REPORT = "/my-jobs/report";
 
+/** กล้องถ่ายรูป — stamped site photos; also inside TECH_HOME. */
+export const TECH_CAMERA = "/my-jobs/camera";
+
 export const routeMatches = (path: string, href: string) =>
   path === href || path.startsWith(href + "/");
 
