@@ -361,7 +361,8 @@ export function CasesView({
         sortAccessor: (c) => c.code,
         // Typed into rather than picked from: "UNG" narrows to one department,
         // "0826" to one month, and the whole code to one case.
-        filter: { kind: "text", accessor: (c) => c.code },
+        // The customer's WO number prints under the code, so it filters here too.
+        filter: { kind: "text", accessor: (c) => `${c.code ?? ""} ${c.customer_wo_ref ?? ""}` },
       },
       {
         key: "subject",
@@ -846,6 +847,11 @@ export function CasesView({
                         >
                           {c.code ?? "—"}
                         </Link>
+                        {c.customer_wo_ref ? (
+                          <div className="mt-0.5 text-foreground" title="เลขงานลูกค้า">
+                            {c.customer_wo_ref}
+                          </div>
+                        ) : null}
                       </td>
                       <td className="px-4 py-3">
                         {/* Opening the case goes to its page; the pencil still
@@ -857,11 +863,6 @@ export function CasesView({
                           <div className="break-words font-medium hover:text-primary">
                             {c.subject}
                           </div>
-                          {c.customer_wo_ref ? (
-                            <div className="font-mono text-xs text-muted-foreground [overflow-wrap:anywhere]">
-                              WO ref. {c.customer_wo_ref}
-                            </div>
-                          ) : null}
                           {/* Clamped, not truncated: a nowrap line would make
                               the whole note this column's minimum width and
                               push the status and actions off the table. */}
