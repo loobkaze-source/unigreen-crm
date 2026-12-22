@@ -100,6 +100,15 @@ function closeAs(mayApprove: boolean, status: WorkOrderStatus, was?: string | nu
 
 const isDone = (s: string | null | undefined) => WORK_DONE.includes(s as WorkOrderStatus);
 
+/**
+ * ปฏิเสธงาน means no one has the job. Once a technician is given it, it is
+ * waiting for them again: scheduled when it has a time, new when it has none.
+ */
+function reassigned(status: WorkOrderStatus, technicianId: unknown, start: string | null): WorkOrderStatus {
+  if (status !== "declined" || !technicianId) return status;
+  return start ? "scheduled" : "new";
+}
+
 export async function saveWorkOrder(input: WorkOrderInput): Promise<ActionResult> {
   const ctx = await getSessionContext();
   const { supabase, org, userId } = ctx;
@@ -118,7 +127,11 @@ export async function saveWorkOrder(input: WorkOrderInput): Promise<ActionResult
     org_id: org.id,
     title,
     type: input.type || DEFAULT_WO_TYPE,
-    status: closeAs(canApproveJobs(ctx.isAdmin, ctx.appRoles), input.status || "new"),
+    status: reassigned(
+      closeAs(canApproveJobs(ctx.isAdmin, ctx.appRoles), input.status || "new"),
+      input.technician_id,
+      startIso
+    ),
     priority: input.priority || "normal",
     job_class: oneOf(input.job_class, ["CM", "PM"]),
     billing: oneOf(input.billing, ["warranty", "contract", "paid"]),
@@ -160,7 +173,11 @@ export async function saveWorkOrder(input: WorkOrderInput): Promise<ActionResult
       .maybeSingle();
     if (exErr) return fail(exErr.message);
     if (!existing) return fail("ไม่พบใบสั่งงานนี้ในองค์กรของคุณ");
-    payload.status = closeAs(canApproveJobs(ctx.isAdmin, ctx.appRoles), input.status || "new", existing.status);
+    payload.status = reassigned(
+      closeAs(canApproveJobs(ctx.isAdmin, ctx.appRoles), input.status || "new", existing.status),
+      payload.technician_id,
+      startIso
+    );
     // Closed by the technician (ตรวจสอบ) is when the work finished; signing it
     // off afterwards keeps that stamp rather than restamping it.
     const becameCompleted = isDone(payload.status as string) && !isDone(existing.status);
@@ -616,7 +633,7 @@ export async function declineWorkOrder(id: string, reason: string): Promise<Acti
   const job = await loadJobSnapshot(org.id, id);
   const { error } = await supabase
     .from("work_orders")
-    .update({ technician_id: null, accepted_at: null, accepted_by: null })
+    .update({ technician_id: null, accepted_at: null, accepted_by: null, status: "declined" })
     .eq("id", id)
     .eq("org_id", org.id);
   if (error) return fail(error.message);

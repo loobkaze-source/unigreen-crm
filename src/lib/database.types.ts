@@ -140,6 +140,7 @@ export type WorkOrderType = string;
 export type WorkOrderStatus =
   | "new"
   | "scheduled"
+  | "declined"
   | "in_progress"
   | "on_hold"
   | "review"

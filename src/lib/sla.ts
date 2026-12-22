@@ -211,7 +211,7 @@ export function firstStart(jobs: SlaJob[] | null | undefined): string | null {
   return best;
 }
 
-const OPEN_JOB = new Set(["new", "scheduled", "in_progress", "on_hold"]);
+const OPEN_JOB = new Set(["new", "scheduled", "declined", "in_progress", "on_hold"]);
 
 /**
  * When the fix landed: the last finish among the case's completed jobs, once

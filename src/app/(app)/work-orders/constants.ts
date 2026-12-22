@@ -52,6 +52,8 @@ export const DEFAULT_WO_TYPE: WorkOrderType = "atg";
 export const WO_STATUSES: { value: WorkOrderStatus; label: string; tone: Tone }[] = [
   { value: "new", label: "ใหม่", tone: "muted" },
   { value: "scheduled", label: "นัดหมายแล้ว", tone: "info" },
+  // Turned down by its technician: waiting for the dispatcher to find another.
+  { value: "declined", label: "ปฏิเสธงาน", tone: "danger" },
   { value: "in_progress", label: "กำลังดำเนินการ", tone: "warning" },
   { value: "on_hold", label: "พักไว้", tone: "default" },
   // Closed by the technician, waiting for an admin to sign it off.
