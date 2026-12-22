@@ -1016,7 +1016,9 @@ function ColumnFilter<T>({
         className={
           roomy
             ? "min-w-0 [&>button:first-child]:h-(--control-h) [&>button:first-child]:border-input [&>button:first-child]:text-sm"
-            : "pointer-coarse:min-w-[5.5rem] pointer-coarse:[&>button:first-child]:h-(--control-h)"
+            : // max-w: a long name picked (a company) is cut short with "…"
+              // rather than widening its whole column to fit the label.
+              "max-w-48 pointer-coarse:min-w-[5.5rem] pointer-coarse:[&>button:first-child]:h-(--control-h)"
         }
       />
     );
