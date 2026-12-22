@@ -38,7 +38,7 @@ export function PrintBar({ backHref }: { backHref: string }) {
       } catch {
         // A browser without the font API just prints a beat earlier.
       }
-      // Photos lying on their side are turned first, and drawn a frame later.
+      // Photos turned with ↻ are drawn turned first, and painted a frame later.
       await whenUpright();
       await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
       await Promise.all(

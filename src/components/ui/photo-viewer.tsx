@@ -2,7 +2,7 @@
 
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import Image from "next/image";
-import { ChevronLeft, ChevronRight, ExternalLink, X, ZoomIn, ZoomOut } from "lucide-react";
+import { ChevronLeft, ChevronRight, ExternalLink, RotateCw, X, ZoomIn, ZoomOut } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useUpright } from "@/components/ui/upright-img";
 
@@ -44,12 +44,15 @@ export function PhotoViewer({
   index,
   onClose,
   onIndexChange,
+  onRotate,
 }: {
   photos: ViewerPhoto[];
   /** Index into `photos`, or null when closed. */
   index: number | null;
   onClose: () => void;
   onIndexChange: (next: number) => void;
+  /** Turns the photo at this index a quarter clockwise; no button without it. */
+  onRotate?: (index: number) => void;
 }) {
   const open = index !== null && index >= 0 && index < photos.length;
 
@@ -158,6 +161,21 @@ export function PhotoViewer({
           {index + 1} / {photos.length}
         </span>
         <div className="flex items-center gap-1">
+          {onRotate ? (
+            <button
+              type="button"
+              onClick={() => {
+                setZoom(null);
+                setRatio(null);
+                onRotate(index);
+              }}
+              className={BAR_BUTTON}
+              aria-label="หมุนรูป"
+              title="หมุนรูป"
+            >
+              <RotateCw className="h-5 w-5" />
+            </button>
+          ) : null}
           <button
             type="button"
             onClick={() => toggleZoom()}

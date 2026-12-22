@@ -1225,7 +1225,7 @@ export function WorkOrderDetail({
                         >
                           <div
                             className={cn(
-                              "group relative aspect-[3/4] cursor-move overflow-hidden rounded-md border border-border bg-muted",
+                              "group relative aspect-square cursor-move overflow-hidden rounded-md border border-border bg-muted",
                               // Where the dragged photo would land: here,
                               // and this one moves along one place.
                               dropAt?.tile === ph.id &&
@@ -1445,6 +1445,10 @@ export function WorkOrderDetail({
         })()}
         onClose={() => setViewerId(null)}
         onIndexChange={(i) => setViewerId(shownPhotos[i]?.id ?? null)}
+        onRotate={(i) => {
+          const ph = shownPhotos[i];
+          if (ph) rotatePhoto(ph);
+        }}
       />
 
       {editing ? (

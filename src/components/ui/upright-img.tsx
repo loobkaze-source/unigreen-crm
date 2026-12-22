@@ -4,17 +4,11 @@ import { useEffect, useState, type ImgHTMLAttributes } from "react";
 import { cn } from "@/lib/utils";
 
 /**
- * Site photos are always shown standing up (portrait).
- *
- * A photo taken with the phone held upright is stored by the camera on its
- * side, with a note (EXIF) saying which way to turn it. Some photos reach us
- * with that note lost, and then they lie on their side. Which way is lost with
- * it, so a photo wider than it is tall is turned a quarter clockwise: the way a
- * phone held upright stores its pictures, so the usual case comes out right.
+ * A site photo shown turned by the ↻ on it: `turns` quarter turns clockwise.
+ * With none it is shown exactly as it was uploaded.
  *
  * Only the picture on screen and on paper is turned; the file is never
- * rewritten, so a stamped photo still matches its seal. Where the guess is
- * wrong, `turns` adds quarter turns clockwise (the ↻ on each photo).
+ * rewritten, so a stamped photo still matches its seal.
  */
 
 const done = new Map<string, Promise<string>>();
@@ -26,8 +20,7 @@ async function turn(url: string, maxEdge: number, turns: number): Promise<string
     if (!res.ok) return url;
     const bitmap = await createImageBitmap(await res.blob(), { imageOrientation: "from-image" });
     const { width, height } = bitmap;
-    // Lying down: a quarter clockwise to stand it up, then whatever was asked.
-    const q = (((width > height ? 1 : 0) + turns) % 4 + 4) % 4;
+    const q = ((turns % 4) + 4) % 4;
     if (q === 0) {
       bitmap.close();
       return url;
@@ -61,6 +54,7 @@ async function turn(url: string, maxEdge: number, turns: number): Promise<string
 
 /** The address to show `url` at, standing up. Shared by every view of it. */
 export function uprightUrl(url: string, maxEdge = 4096, turns = 0): Promise<string> {
+  if (turns % 4 === 0) return Promise.resolve(url);
   const key = `${maxEdge}|${turns}|${url}`;
   let p = done.get(key);
   if (!p) {
@@ -83,7 +77,7 @@ export function useUpright(url: string | null, maxEdge?: number, turns = 0): str
   const [ready, setReady] = useState<{ key: string; src: string } | null>(null);
   const key = `${turns}|${url}`;
   useEffect(() => {
-    if (!url) return;
+    if (!url || turns % 4 === 0) return;
     let live = true;
     uprightUrl(url, maxEdge, turns).then((src) => {
       if (live) setReady({ key: `${turns}|${url}`, src });
@@ -92,6 +86,8 @@ export function useUpright(url: string | null, maxEdge?: number, turns = 0): str
       live = false;
     };
   }, [url, maxEdge, turns]);
+  // Not turned: the photo as uploaded, with nothing to wait for.
+  if (url && turns % 4 === 0) return url;
   return url && ready?.key === key ? ready.src : null;
 }
 
