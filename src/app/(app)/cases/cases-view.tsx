@@ -289,6 +289,11 @@ export function CasesView({
     });
   }, [boardCases, query, statusFilter]);
 
+  const companyName = useMemo(() => {
+    const m = new Map(companies.map((c) => [c.id, c.name]));
+    return (id: string | null) => (id ? m.get(id) : undefined);
+  }, [companies]);
+
   const siteName = useMemo(() => {
     const m = new Map(sites.map((s) => [s.id, s.name]));
     return (id: string | null) => (id ? m.get(id) : undefined);
@@ -355,6 +360,12 @@ export function CasesView({
         filter: { kind: "text", accessor: (c) => c.subject },
       },
       {
+        key: "company",
+        header: "ลูกค้า",
+        sortAccessor: (c) => companyName(c.company_id) ?? null,
+        filter: { kind: "select", accessor: (c) => companyName(c.company_id) ?? null },
+      },
+      {
         key: "case_type",
         header: "ประเภท",
         sortAccessor: (c) => (c.case_type ? typeLabel(c.case_type) : ""),
@@ -391,7 +402,7 @@ export function CasesView({
       }, // filtered via the status chips above
       { key: "_actions", header: "" },
     ],
-    [siteName]
+    [companyName, siteName]
   );
   const table = useDataTable(filtered, columns, {
     initialSort: { key: "case_date", dir: "desc" },
@@ -700,6 +711,7 @@ export function CasesView({
               {table.rows.map((c) => {
                 const meta = statusMeta(c.status);
                 const where = [
+                  companyName(c.company_id),
                   siteName(c.site_id),
                   c.case_type ? typeLabel(c.case_type) : null,
                   c.employee,
@@ -798,7 +810,7 @@ export function CasesView({
             <DataTableFrame
               table={table}
               className={listTableClass}
-              tableClassName="min-w-[58rem]"
+              tableClassName="min-w-[66rem]"
             >
               <DataTableHead
                 table={table}
@@ -870,6 +882,9 @@ export function CasesView({
                             </div>
                           );
                         })()}
+                      </td>
+                      <td className="px-4 py-3 text-muted-foreground">
+                        {companyName(c.company_id) || "—"}
                       </td>
                       <td className="px-4 py-3 text-muted-foreground">
                         {c.case_type ? typeLabel(c.case_type) : "—"}
