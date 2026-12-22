@@ -77,6 +77,7 @@ export function WorkOrdersView({
   workOrders,
   technicians,
   companyNames,
+  customerNos,
   assetIdsByWo,
   initialQuery = "",
   initialCaseId = null,
@@ -88,6 +89,8 @@ export function WorkOrdersView({
   technicians: Option[];
   /** company id → name, for the companies on the listed jobs only. */
   companyNames: Record<string, string>;
+  /** The customer's own number for each job that has one, by job id. */
+  customerNos?: Record<string, string>;
   assetIdsByWo: Record<string, string[]>;
   initialQuery?: string;
   /** Set by ?case=… — open the form already filled in from that case. */
@@ -194,10 +197,11 @@ export function WorkOrdersView({
       return (
         w.title.toLowerCase().includes(q) ||
         woCode(w).toLowerCase().includes(q) ||
+        (customerNos?.[w.id] || "").toLowerCase().includes(q) ||
         (w.site_address || "").toLowerCase().includes(q)
       );
     });
-  }, [workOrders, query, board]);
+  }, [workOrders, query, board, customerNos]);
   const statusCounts = useMemo(() => {
     const m = new Map<string, number>();
     for (const w of inBoard) m.set(w.status, (m.get(w.status) ?? 0) + 1);
@@ -219,7 +223,8 @@ export function WorkOrdersView({
         sortAccessor: (w) => woCode(w),
         filter: {
           kind: "text",
-          accessor: (w) => `${woCode(w)} ${w.title} ${companyName(w.company_id) ?? ""}`,
+          accessor: (w) =>
+            `${woCode(w)} ${customerNos?.[w.id] ?? ""} ${w.title} ${companyName(w.company_id) ?? ""}`,
         },
       },
       {
@@ -259,7 +264,7 @@ export function WorkOrdersView({
       },
       { key: "_actions", header: "" },
     ],
-    [techName, technicians, companyName]
+    [techName, technicians, companyName, customerNos]
   );
   // Opens on what is coming up: today's jobs first (all of today, so a 09:00
   // job stays at the top after nine), then the days ahead, then the past.
@@ -485,6 +490,7 @@ export function WorkOrdersView({
                   w={w}
                   techName={techName(w.technician_id)}
                   companyName={companyName(w.company_id)}
+                  customerNo={customerNos?.[w.id]}
                   showDate
                   actions={
                     <JobActions
@@ -515,6 +521,7 @@ export function WorkOrdersView({
                     w={w}
                     techName={techName(w.technician_id)}
                     companyName={companyName(w.company_id)}
+                  customerNo={customerNos?.[w.id]}
                     onEdit={(e) => openEdit(w, e)}
                     onDelete={(e) => remove(w, e)}
                   />
@@ -541,6 +548,7 @@ export function WorkOrdersView({
                       w={w}
                       techName={techName(w.technician_id)}
                       companyName={companyName(w.company_id)}
+                  customerNo={customerNos?.[w.id]}
                     />
                   ))}
                 </div>
@@ -558,6 +566,7 @@ export function WorkOrdersView({
                       w={w}
                       techName={techName(w.technician_id)}
                       companyName={companyName(w.company_id)}
+                  customerNo={customerNos?.[w.id]}
                     />
                   ))}
                 </div>
@@ -599,12 +608,14 @@ function WorkOrderRow({
   w,
   techName,
   companyName,
+  customerNo,
   onEdit,
   onDelete,
 }: {
   w: WorkOrder;
   techName?: string;
   companyName?: string;
+  customerNo?: string;
   onEdit: (e: React.MouseEvent) => void;
   onDelete: (e: React.MouseEvent) => void;
 }) {
@@ -623,6 +634,7 @@ function WorkOrderRow({
             <span className="whitespace-nowrap font-mono text-xs text-muted-foreground">
               {woCode(w)}
             </span>
+            <CustomerJobNo no={customerNo} />
             <PriorityBadge w={w} />
           </div>
           <div className="break-words font-medium hover:text-primary">{w.title}</div>
@@ -707,6 +719,19 @@ function JobActions({
   );
 }
 
+/** The customer's own number for the job (their WO / JOB NO.), when it has one. */
+function CustomerJobNo({ no }: { no?: string }) {
+  if (!no) return null;
+  return (
+    <span
+      className="whitespace-nowrap rounded border border-border px-1.5 font-mono text-xs text-foreground"
+      title="เลข WO ของลูกค้า"
+    >
+      {no}
+    </span>
+  );
+}
+
 /**
  * One job as a card: the list's card view, and each line of the schedule.
  *
@@ -720,12 +745,14 @@ function JobCard({
   w,
   techName,
   companyName,
+  customerNo,
   showDate = false,
   actions,
 }: {
   w: WorkOrder;
   techName?: string;
   companyName?: string;
+  customerNo?: string;
   showDate?: boolean;
   /** Edit / delete, for the list's cards; the schedule's carry none. */
   actions?: React.ReactNode;
@@ -750,6 +777,7 @@ function JobCard({
       title={w.title}
       badges={
         <>
+          <CustomerJobNo no={customerNo} />
           <Badge tone={s.tone}>{s.label}</Badge>
           <PriorityBadge w={w} />
         </>

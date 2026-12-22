@@ -29,6 +29,7 @@ export default async function WorkOrdersPage({
       `title.ilike.%${term}%`,
       `report_no.ilike.%${term}%`,
       `site_address.ilike.%${term}%`,
+      `customer_job_no.ilike.%${term}%`,
     ];
     const n = searchedRecordNumber(search);
     if (n !== null) ors.push(`number.eq.${n}`);
@@ -42,7 +43,7 @@ export default async function WorkOrdersPage({
   const woBase = () => {
     const q = supabase
       .from("work_orders")
-      .select("*, work_order_assets(equipment_id), companies(name)")
+      .select("*, work_order_assets(equipment_id), companies(name), cases(customer_wo_ref)")
       .eq("org_id", org.id);
     return searchOr ? q.or(searchOr) : q;
   };
@@ -84,6 +85,7 @@ export default async function WorkOrdersPage({
   type Row = WorkOrder & {
     work_order_assets?: { equipment_id: string }[];
     companies?: { name: string } | null;
+    cases?: { customer_wo_ref: string | null } | null;
   };
   const recent = rows(woRes) as Row[];
   const byId = new Map(recent.map((w) => [w.id as string, w]));
@@ -95,7 +97,12 @@ export default async function WorkOrdersPage({
 
   const assetIdsByWo: Record<string, string[]> = {};
   const companyNames: Record<string, string> = {};
-  const workOrders = merged.map(({ work_order_assets, companies, ...w }) => {
+  // The customer's own number for the job: as the case gives it (WO266436),
+  // else the JOB NO. typed on the service report.
+  const customerNos: Record<string, string> = {};
+  const workOrders = merged.map(({ work_order_assets, companies, cases, ...w }) => {
+    const no = cases?.customer_wo_ref?.trim() || w.customer_job_no?.trim();
+    if (no) customerNos[w.id] = no;
     if (work_order_assets?.length)
       assetIdsByWo[w.id] = work_order_assets.map((l) => l.equipment_id);
     if (w.company_id && companies?.name) companyNames[w.company_id] = companies.name;
@@ -121,6 +128,7 @@ export default async function WorkOrdersPage({
       openAlwaysShown={!search}
       technicians={technicians ?? []}
       companyNames={companyNames}
+      customerNos={customerNos}
       assetIdsByWo={assetIdsByWo}
     />
   );
