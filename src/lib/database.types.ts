@@ -161,8 +161,6 @@ export interface Technician extends Mutable {
   /** Safety certifications ("ใบเซอร์") — e.g. จป.หัวหน้างาน, จป.ที่สูง. */
   certifications: string[];
   active: boolean;
-  /** The crew this technician works in (ทีม A …), if any. */
-  team_id: string | null;
   /** "#rrggbb" from TECH_COLORS (lib/technician-colors), or null until given one. */
   color: string | null;
 }
@@ -197,11 +195,19 @@ export interface TechnicianDayOff {
   created_by: string | null;
 }
 
+/** One technician's place in one team; they can be in several (0077). */
+export interface TechnicianTeamMember {
+  team_id: string;
+  technician_id: string;
+}
+
 export interface TechnicianTeam {
   id: string;
   org_id: string;
   name: string;
   position: number;
+  /** หัวหน้าทีม: one of the team's own technicians, or null while none is set. */
+  leader_id: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -244,6 +250,8 @@ export interface WorkOrder extends Mutable {
   contact_id: string | null;
   deal_id: string | null;
   technician_id: string | null;
+  /** The team the job was given to; technician_id is then its leader. */
+  team_id: string | null;
   site_address: string | null;
   site_map_url: string | null;
   scheduled_start: string | null;

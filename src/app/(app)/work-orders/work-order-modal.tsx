@@ -27,6 +27,17 @@ import { saveWorkOrder } from "./actions";
 import { loadWorkOrderAssets } from "./form-options";
 
 export type Option = { id: string; name: string };
+/** A ทีมช่าง and its active technicians, the leader among them. */
+export type TeamOption = {
+  id: string;
+  name: string;
+  leader_id: string | null;
+  members: Option[];
+};
+/** Marks a team among the technicians in the one picker that offers both. */
+const TEAM = "team:";
+/** The team's leader, if it has one who is still working in it. */
+const leaderOf = (t: TeamOption) => t.members.find((m) => m.id === t.leader_id) ?? null;
 export type ContactOption = { id: string; name: string; company_id: string | null };
 /** A service contract, plus what the work-order form fills in from it. */
 export type ContractOption = {
@@ -105,6 +116,7 @@ const blank = {
   visit_id: "",
   asset_ids: [] as string[],
   technician_id: "",
+  team_id: "",
   company_id: "",
   site_id: "",
   contact_id: "",
@@ -171,6 +183,7 @@ export function WorkOrderModal({
   sites,
   cases,
   contracts,
+  teams,
   initialCaseId = null,
   initialVisit = null,
   assetIds = [],
@@ -185,6 +198,7 @@ export function WorkOrderModal({
   sites: SiteOption[];
   cases: CaseOption[];
   contracts: ContractOption[];
+  teams: TeamOption[];
   /** Opened from a case: start a new work order already filled in from it. */
   initialCaseId?: string | null;
   /** Opened from a contract's round: the round this job will serve. */
@@ -233,6 +247,8 @@ export function WorkOrderModal({
           visit_id: "",
           asset_ids: assetIds,
           technician_id: editing.technician_id || "",
+          // A team whose leader turned the job down no longer has it.
+          team_id: (editing.technician_id && editing.team_id) || "",
           company_id: editing.company_id || "",
           site_id: editing.site_id || "",
           contact_id: editing.contact_id || "",
@@ -257,6 +273,7 @@ export function WorkOrderModal({
   }, [cases, form.case_id, now]);
   const [source, setSource] = useState<"case" | "contract">(sourceFor);
   const [error, setError] = useState<string | null>(null);
+  const [teamError, setTeamError] = useState<string | null>(null);
   const [assetQuery, setAssetQuery] = useState("");
   const [pending, startTransition] = useTransition();
   const formRef = useRef<HTMLFormElement>(null);
@@ -271,6 +288,7 @@ export function WorkOrderModal({
     setSource(sourceFor());
     if (open) {
       setError(null);
+      setTeamError(null);
       setAssetQuery("");
       setForm(buildForm());
     }
@@ -391,9 +409,45 @@ export function WorkOrderModal({
     return list.map((c) => ({ value: c.id, label: c.name }));
   }, [contracts, form.company_id, form.contract_id]);
   const technicianOptions = useMemo(
-    () => technicians.map((t) => ({ value: t.id, label: t.name })),
-    [technicians]
+    () => [
+      ...teams.map((t) => {
+        const lead = leaderOf(t);
+        return {
+          value: TEAM + t.id,
+          label: t.name,
+          hint: lead
+            ? `ทีม ${t.members.length} คน · หัวหน้า ${lead.name}`
+            : "ทีม · ยังไม่มีหัวหน้า",
+        };
+      }),
+      ...technicians.map((t) => ({ value: t.id, label: t.name })),
+    ],
+    [technicians, teams]
   );
+  const team = form.team_id ? teams.find((t) => t.id === form.team_id) ?? null : null;
+  /** A team stands for its leader and the rest of it; a technician, for themselves. */
+  function selectTechnician(v: string) {
+    setTeamError(null);
+    if (!v.startsWith(TEAM)) {
+      setForm((f) => ({ ...f, technician_id: v, team_id: "" }));
+      return;
+    }
+    const picked = teams.find((t) => t.id === v.slice(TEAM.length));
+    const lead = picked && leaderOf(picked);
+    if (!picked || !lead) {
+      setTeamError(
+        `${picked?.name ?? "ทีมนี้"} ยังไม่มีหัวหน้าทีม — ตั้งหัวหน้าที่หน้ากองช่างก่อน จึงจะจ่ายงานให้ทีมได้`
+      );
+      return;
+    }
+    // Back to the team the job already has: whoever leads the job still does.
+    const same = editing?.technician_id && editing.team_id === picked.id;
+    setForm((f) => ({
+      ...f,
+      technician_id: same ? editing.technician_id! : lead.id,
+      team_id: picked.id,
+    }));
+  }
   // ---- Assets: loaded per site, as the site is picked -----------------------
   // The org has thousands of assets and the form only ever lists one site's
   // worth, plus whatever is already ticked. `assetPool` only grows, so going
@@ -485,6 +539,7 @@ export function WorkOrderModal({
         case_id: form.case_id || null,
         asset_ids: form.asset_ids,
         technician_id: form.technician_id || null,
+        team_id: form.team_id || null,
         company_id: form.company_id || null,
         site_id: form.site_id || null,
         contact_id: form.contact_id || null,
@@ -683,11 +738,28 @@ export function WorkOrderModal({
             <Label htmlFor="technician_id">ช่างผู้รับผิดชอบ</Label>
             <Combobox
               id="technician_id"
-              value={form.technician_id}
-              onChange={(v) => set("technician_id", v)}
+              value={team ? TEAM + team.id : form.technician_id}
+              onChange={selectTechnician}
               placeholder="— ยังไม่มอบหมาย —"
               options={technicianOptions}
             />
+            {teamError ? (
+              <p role="alert" className="mt-1.5 break-words text-xs text-destructive">
+                {teamError}
+              </p>
+            ) : team ? (
+              <p className="mt-1.5 break-words text-xs text-muted-foreground">
+                หัวหน้างาน{" "}
+                {team.members.find((m) => m.id === form.technician_id)?.name ??
+                  technicians.find((t) => t.id === form.technician_id)?.name ??
+                  "—"}
+                {" · "}ลูกทีม{" "}
+                {team.members
+                  .filter((m) => m.id !== form.technician_id)
+                  .map((m) => m.name)
+                  .join(", ") || "ไม่มี"}
+              </p>
+            ) : null}
           </div>
         </div>
 

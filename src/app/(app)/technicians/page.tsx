@@ -16,7 +16,7 @@ export default async function TechniciansPage() {
   const colored = await colorUncoloredTechnicians(supabase, org.id);
   if (colored.error) console.error("[technicians] giving colours failed:", colored.error);
 
-  const [techRes, teamsRes] = await Promise.all([
+  const [techRes, teamsRes, membersRes] = await Promise.all([
     supabase
       .from("technicians")
       .select("*")
@@ -29,7 +29,15 @@ export default async function TechniciansPage() {
       .eq("org_id", org.id)
       .order("position", { ascending: true })
       .order("name", { ascending: true }),
+    supabase.from("technician_team_members").select("team_id, technician_id").eq("org_id", org.id),
   ]);
 
-  return <TechniciansView technicians={rows(techRes)} teams={rows(teamsRes)} isAdmin={isAdmin} />;
+  return (
+    <TechniciansView
+      technicians={rows(techRes)}
+      teams={rows(teamsRes)}
+      teamMembers={rows(membersRes)}
+      isAdmin={isAdmin}
+    />
+  );
 }

@@ -34,7 +34,7 @@ export default async function MyWorkReportPage({
 
   const { data: tech, error } = await supabase
     .from("technicians")
-    .select("id, name, nickname, active, team_id")
+    .select("id, name, nickname, active")
     .eq("org_id", org.id)
     .eq("user_id", userId)
     .maybeSingle();

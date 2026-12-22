@@ -77,7 +77,8 @@ type Tech = {
   id: string;
   name: string;
   nickname: string | null;
-  team_id: string | null;
+  /** Every team they are in; empty for none. */
+  team_ids: string[];
   active: boolean;
   /** Picked on the กองช่าง page; techColor fills in while it is null. */
   color: string | null;
@@ -86,6 +87,12 @@ type Team = { id: string; name: string };
 
 const ALL = "all";
 const NO_TEAM = "none";
+/** "Solar A, EV", or "" for someone in no team. */
+const teamNames = (t: Tech, names: Map<string, string>) =>
+  t.team_ids
+    .map((id) => names.get(id))
+    .filter(Boolean)
+    .join(", ");
 /** A booking longer than this is cut short — a typo'd end date must not paint a year. */
 const MAX_SPAN_DAYS = 31;
 
@@ -155,8 +162,8 @@ export function TechnicianCalendar({
       technicians.filter((t) => {
         if (!showInactive && !t.active) return false;
         if (team === ALL) return true;
-        if (team === NO_TEAM) return !t.team_id || !teamName.has(t.team_id);
-        return t.team_id === team;
+        if (team === NO_TEAM) return !teamNames(t, teamName);
+        return t.team_ids.includes(team);
       }),
     [technicians, team, teamName, showInactive]
   );
@@ -196,7 +203,9 @@ export function TechnicianCalendar({
   /** Everyone the filters show, in team order then by name — the day view's rows. */
   const rowsPeople = useMemo(() => {
     const teamOrder = new Map(teams.map((t, i) => [t.id, i]));
-    const rank = (t: Tech) => (t.team_id && teamOrder.has(t.team_id) ? teamOrder.get(t.team_id)! : teams.length);
+    // In several teams, they are listed with the first of them.
+    const rank = (t: Tech) =>
+      Math.min(teams.length, ...t.team_ids.map((id) => teamOrder.get(id) ?? teams.length));
     return technicians
       .filter((t) => shown.has(t.id))
       .sort((a, b) => rank(a) - rank(b) || shortName(a).localeCompare(shortName(b), "th"));
@@ -561,7 +570,7 @@ function TechnicianPicker({
     const s = q.trim().toLowerCase();
     if (!s) return people;
     return people.filter((t) =>
-      [t.name, t.nickname, t.team_id ? teamName.get(t.team_id) : "ยังไม่มีทีม"]
+      [t.name, t.nickname, teamNames(t, teamName) || "ยังไม่มีทีม"]
         .filter(Boolean)
         .some((v) => (v as string).toLowerCase().includes(s))
     );
@@ -648,7 +657,7 @@ function TechnicianPicker({
                       {!t.active ? <span className="text-xs text-muted-foreground"> · พักงาน</span> : null}
                     </span>
                     <span className="shrink-0 text-xs text-muted-foreground">
-                      {t.team_id && teamName.has(t.team_id) ? teamName.get(t.team_id) : "ยังไม่มีทีม"}
+                      {teamNames(t, teamName) || "ยังไม่มีทีม"}
                     </span>
                   </label>
                 </li>
@@ -873,7 +882,7 @@ function DayView({
     : "grid-cols-[7rem_minmax(0,1fr)] @4xl:grid-cols-[210px_minmax(0,1fr)]";
   /** Full name and team — the second line by a nickname. Null when there is neither. */
   const subLine = (p: Tech) => {
-    const line = [p.team_id ? teamName.get(p.team_id) : undefined, p.active ? undefined : "พักงาน"]
+    const line = [teamNames(p, teamName), p.active ? undefined : "พักงาน"]
       .filter(Boolean)
       .join(" · ");
     return p.nickname || line ? (

@@ -32,6 +32,7 @@ export const TABLE_LABELS: Record<string, string> = {
   service_contracts: "สัญญาบริการ",
   warranties: "การรับประกัน",
   technicians: "ช่าง",
+  technician_team_members: "สมาชิกทีมช่าง",
 };
 
 /** Thai for the columns people change. Anything else shows its own name. */
@@ -65,6 +66,7 @@ const FIELD_LABELS: Record<string, string> = {
   site_id: "ไซต์งาน",
   contact_id: "ผู้ติดต่อ",
   technician_id: "ช่าง",
+  team_id: "ทีมช่าง",
   owner_id: "ผู้รับผิดชอบ",
   supporter_id: "Technical Supporter",
   case_id: "เคส",
@@ -118,11 +120,12 @@ const FIELD_LABELS: Record<string, string> = {
 };
 
 /** Columns that hold a row from another table, and which table. */
-const FOREIGN: Record<string, "companies" | "sites" | "contacts" | "technicians" | "equipment" | "service_contracts" | "cases"> = {
+const FOREIGN: Record<string, "companies" | "sites" | "contacts" | "technicians" | "technician_teams" | "equipment" | "service_contracts" | "cases"> = {
   company_id: "companies",
   site_id: "sites",
   contact_id: "contacts",
   technician_id: "technicians",
+  team_id: "technician_teams",
   equipment_id: "equipment",
   contract_id: "service_contracts",
   case_id: "cases",
@@ -251,7 +254,9 @@ export async function loadAudit(
       (rec.contract_no as string) ||
       (rec.case_code as string) ||
       (rec.report_no as string) ||
-      "";
+      (r.table_name === "technician_team_members"
+        ? [show("technician_id", rec.technician_id), show("team_id", rec.team_id)].filter(Boolean).join(" · ")
+        : "");
     return {
       id: r.id,
       table: r.table_name,

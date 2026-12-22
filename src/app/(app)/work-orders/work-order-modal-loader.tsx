@@ -5,6 +5,7 @@ import { Loader2 } from "lucide-react";
 import { Modal } from "@/components/ui/modal";
 import { Button } from "@/components/ui/button";
 import { WorkOrderModal } from "./work-order-modal";
+import { formOptionsCache } from "./form-options-cache";
 import { loadWorkOrderFormOptions, type WorkOrderFormOptions } from "./form-options";
 
 type LoaderProps = Omit<ComponentProps<typeof WorkOrderModal>, keyof WorkOrderFormOptions>;
@@ -13,7 +14,6 @@ type LoaderProps = Omit<ComponentProps<typeof WorkOrderModal>, keyof WorkOrderFo
 // the background when older than this, so a customer or site added meanwhile
 // shows up without a reload.
 const STALE_MS = 2 * 60 * 1000;
-let cache: { at: number; data: WorkOrderFormOptions } | null = null;
 
 /**
  * The work-order form, with its pickers' options fetched when it opens rather
@@ -22,19 +22,20 @@ let cache: { at: number; data: WorkOrderFormOptions } | null = null;
  * it is only mounted once they are here.
  */
 export function WorkOrderModalLoader(props: LoaderProps) {
-  const [options, setOptions] = useState<WorkOrderFormOptions | null>(() => cache?.data ?? null);
+  const [options, setOptions] = useState<WorkOrderFormOptions | null>(() => formOptionsCache.current?.data ?? null);
   const [error, setError] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     if (!props.open) return;
+    const cache = formOptionsCache.current;
     if (cache && Date.now() - cache.at < STALE_MS) return;
     let live = true;
     loadWorkOrderFormOptions()
       .then((res) => {
         if (!live) return;
         if (!res.ok) return setError(res.error);
-        cache = { at: Date.now(), data: res.data };
+        formOptionsCache.current = { at: Date.now(), data: res.data };
         setError(null);
         setOptions(res.data);
       })

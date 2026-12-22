@@ -219,6 +219,7 @@ export function WorkOrderDetail({
   backHref = "/work-orders",
   backLabel = "กลับไปใบงาน",
   technicianName,
+  teamName,
   companyName,
   site,
   clashes,
@@ -260,6 +261,8 @@ export function WorkOrderDetail({
   backHref?: string;
   backLabel?: string;
   technicianName?: string;
+  /** The team the job was given to; technicianName then leads it. */
+  teamName?: string;
   companyName?: string;
   /** The site the job is linked to, if it is linked to one. */
   site: { id: string; name: string; address: string | null; mapUrl: string | null } | null;
@@ -786,7 +789,7 @@ export function WorkOrderDetail({
       <Card className="mb-4 sm:mb-6">
         <CardContent className="grid grid-cols-1 gap-x-8 gap-y-4 p-(--card-pad) sm:grid-cols-2">
           <Info icon={Wrench} label="ประเภทงาน" value={typeLabel(workOrder.type)} />
-          <Info icon={User} label="ช่างผู้รับผิดชอบ" value={technicianName || "ยังไม่มอบหมาย"} />
+          <Info icon={User} label="ช่างผู้รับผิดชอบ" value={[technicianName || "ยังไม่มอบหมาย", teamName].filter(Boolean).join(" · ")} />
           <Info icon={Building2} label="ลูกค้า" value={companyName || "—"} />
           {/* Which agreement or report the job answers — one or the other. */}
           {workOrder.contract_id ? (

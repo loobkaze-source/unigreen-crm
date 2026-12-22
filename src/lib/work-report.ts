@@ -62,7 +62,6 @@ export type ReportTech = {
   name: string;
   nickname: string | null;
   active: boolean;
-  team_id: string | null;
 };
 
 type ResponseRow = { technician_id: string; response: "accepted" | "declined" };
@@ -105,7 +104,7 @@ export async function loadPeriodData(
     ),
     supabase
       .from("technicians")
-      .select("id, name, nickname, active, team_id")
+      .select("id, name, nickname, active")
       .eq("org_id", orgId)
       .order("name"),
     fetchAll<ResponseRow>(

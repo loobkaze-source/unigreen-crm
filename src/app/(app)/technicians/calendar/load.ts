@@ -65,7 +65,7 @@ export async function loadCalendarData(
 
   let techQuery = supabase
     .from("technicians")
-    .select("id, name, nickname, team_id, active, color")
+    .select("id, name, nickname, active, color, technician_team_members(team_id)")
     .eq("org_id", orgId)
     .order("name", { ascending: true });
   if (selfId) techQuery = techQuery.eq("id", selfId);
@@ -188,7 +188,7 @@ export async function loadCalendarData(
       id: t.id as string,
       name: t.name as string,
       nickname: (t.nickname as string) ?? null,
-      team_id: (t.team_id as string) ?? null,
+      team_ids: ((t.technician_team_members ?? []) as { team_id: string }[]).map((m) => m.team_id),
       active: !!t.active,
       color: (t.color as string) ?? null,
     })),

@@ -12,6 +12,7 @@ import type {
   ContractOption,
   Option,
   SiteOption,
+  TeamOption,
 } from "./work-order-modal";
 
 /**
@@ -29,6 +30,8 @@ export type WorkOrderFormOptions = {
   sites: SiteOption[];
   cases: CaseOption[];
   contracts: ContractOption[];
+  /** ทีมช่าง a job can be given to. */
+  teams: TeamOption[];
 };
 
 type Loaded<T> = { ok: true; data: T } | { ok: false; error: string };
@@ -45,7 +48,7 @@ export async function loadWorkOrderFormOptions(): Promise<Loaded<WorkOrderFormOp
   if (!ctx) return { ok: false, error: "ไม่มีสิทธิ์แก้ไขใบงาน" };
   const { supabase, org } = ctx;
   try {
-    const [companies, contacts, sites, cases, contracts] = await Promise.all([
+    const [companies, contacts, sites, cases, contracts, teams, members] = await Promise.all([
       fetchAll(() =>
         supabase.from("companies").select("id, name").eq("org_id", org.id).order("name").order("id")
       ),
@@ -65,7 +68,24 @@ export async function loadWorkOrderFormOptions(): Promise<Loaded<WorkOrderFormOp
       ),
       loadCaseOptions(supabase, org.id),
       loadContractOptions(supabase, org.id),
+      supabase
+        .from("technician_teams")
+        .select("id, name, leader_id")
+        .eq("org_id", org.id)
+        .order("position")
+        .order("name"),
+      supabase
+        .from("technicians")
+        .select("id, name, nickname, technician_team_members(team_id)")
+        .eq("org_id", org.id)
+        .eq("active", true)
+        .order("name"),
     ]);
+    const inTeams = rows(members).map((t) => ({
+      id: t.id as string,
+      name: (t.nickname as string | null) || (t.name as string),
+      team_ids: ((t.technician_team_members ?? []) as { team_id: string }[]).map((m) => m.team_id),
+    }));
     return {
       ok: true,
       data: {
@@ -78,6 +98,12 @@ export async function loadWorkOrderFormOptions(): Promise<Loaded<WorkOrderFormOp
         sites: sites as SiteOption[],
         cases,
         contracts,
+        teams: rows(teams).map((t) => ({
+          id: t.id as string,
+          name: t.name as string,
+          leader_id: (t.leader_id as string | null) ?? null,
+          members: inTeams.filter((m) => m.team_ids.includes(t.id as string)).map(({ id, name }) => ({ id, name })),
+        })),
       },
     };
   } catch (e) {

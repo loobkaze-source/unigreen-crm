@@ -46,6 +46,7 @@ export default async function WorkOrderDetailPage({
     myTechRes,
     lastResponseRes,
     catalogRes,
+    teamRes,
   ] = await Promise.all([
     supabase
       .from("work_order_photos")
@@ -162,6 +163,10 @@ export default async function WorkOrderDetailPage({
       .order("category")
       .order("name")
       .limit(1000),
+    // The team it was given to, when it was given to one.
+    workOrder.team_id && workOrder.technician_id
+      ? supabase.from("technician_teams").select("name").eq("id", workOrder.team_id).maybeSingle()
+      : Promise.resolve({ data: null, error: null }),
   ]);
   // The embed is to-one (technician_id), whatever the inferred type says.
   const lastResponse = lastResponseRes.data as unknown as {
@@ -278,6 +283,7 @@ export default async function WorkOrderDetailPage({
       backHref={fieldOnly ? "/my-jobs" : "/work-orders"}
       backLabel={fieldOnly ? "กลับไปงานของฉัน" : "กลับไปใบงาน"}
       technicianName={techList.find((t) => t.id === workOrder.technician_id)?.name}
+      teamName={row<{ name: string }>(teamRes)?.name}
       companyName={company?.name}
       site={
         siteRow && {

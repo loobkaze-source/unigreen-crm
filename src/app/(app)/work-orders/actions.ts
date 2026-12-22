@@ -40,6 +40,8 @@ export type WorkOrderInput = {
   company_id?: string | null;
   contact_id?: string | null;
   technician_id?: string | null;
+  /** Given to a whole ทีมช่าง: its leader takes the job, the rest are its crew. */
+  team_id?: string | null;
   site_address?: string;
   site_map_url?: string;
   scheduled_start?: string | null;
@@ -109,6 +111,65 @@ function reassigned(status: WorkOrderStatus, technicianId: unknown, start: strin
   return start ? "scheduled" : "new";
 }
 
+/**
+ * A team as a job is given to it: its leader, and everyone working in it. Read
+ * here rather than taken from the form, whose copy may be minutes old.
+ */
+async function loadTeam(
+  supabase: Supabase,
+  orgId: string,
+  teamId: string
+): Promise<{ lead: string; members: string[] } | { error: string }> {
+  const [teamRes, techRes] = await Promise.all([
+    supabase
+      .from("technician_teams")
+      .select("name, leader_id")
+      .eq("id", teamId)
+      .eq("org_id", orgId)
+      .maybeSingle(),
+    supabase
+      .from("technicians")
+      .select("id, technician_team_members!inner(team_id)")
+      .eq("technician_team_members.team_id", teamId)
+      .eq("org_id", orgId)
+      .eq("active", true),
+  ]);
+  if (teamRes.error) return { error: teamRes.error.message };
+  if (techRes.error) return { error: techRes.error.message };
+  if (!teamRes.data) return { error: "ไม่พบทีมนี้ — อาจถูกลบไปแล้ว" };
+  const members = (techRes.data ?? []).map((t) => t.id as string);
+  const lead = teamRes.data.leader_id as string | null;
+  if (!lead || !members.includes(lead)) {
+    return { error: `${teamRes.data.name} ยังไม่มีหัวหน้าทีมที่ใช้งานอยู่ — ตั้งหัวหน้าที่หน้ากองช่างก่อน` };
+  }
+  return { lead, members };
+}
+
+/** Make a job's crew exactly these technicians. Returns an error message or null. */
+async function replaceCrew(
+  supabase: Supabase,
+  orgId: string,
+  workOrderId: string,
+  keep: string[]
+): Promise<string | null> {
+  // Drop whoever is no longer on it, then add the rest. Doing it the other
+  // way round would briefly empty a job that failed.
+  let del = supabase
+    .from("work_order_technicians")
+    .delete()
+    .eq("work_order_id", workOrderId)
+    .eq("org_id", orgId);
+  if (keep.length) del = del.not("technician_id", "in", `(${keep.join(",")})`);
+  const { error: dErr } = await del;
+  if (dErr) return dErr.message;
+  if (!keep.length) return null;
+  const { error } = await supabase.from("work_order_technicians").upsert(
+    keep.map((technician_id) => ({ org_id: orgId, work_order_id: workOrderId, technician_id })),
+    { onConflict: "work_order_id,technician_id" }
+  );
+  return error?.message ?? null;
+}
+
 export async function saveWorkOrder(input: WorkOrderInput): Promise<ActionResult> {
   const ctx = await getSessionContext();
   const { supabase, org, userId } = ctx;
@@ -123,13 +184,41 @@ export async function saveWorkOrder(input: WorkOrderInput): Promise<ActionResult
   // Guard against an inverted range slipping through.
   if (startIso && endIso && endIso < startIso) endIso = null;
 
+  // What the job is now, when it is one being edited.
+  const { data: existing, error: exErr } = input.id
+    ? await supabase
+        .from("work_orders")
+        .select("status, technician_id, team_id, scheduled_start, priority")
+        .eq("id", input.id)
+        .eq("org_id", org.id)
+        .maybeSingle()
+    : { data: null, error: null };
+  if (exErr) return fail(exErr.message);
+  if (input.id && !existing) return fail("ไม่พบใบสั่งงานนี้ในองค์กรของคุณ");
+
+  // Given to a team, the job is its leader's. A job the team already has is
+  // left as it is — saving a new description must not hand it to whoever
+  // leads the team today, nor put back someone taken off the crew.
+  const hadTeam = (existing?.team_id as string | null) ?? null;
+  const teamId = input.team_id || null;
+  const sameTeam = !!teamId && teamId === hadTeam && !!existing?.technician_id;
+  let technicianId = input.technician_id || null;
+  let team: { lead: string; members: string[] } | null = null;
+  if (sameTeam) technicianId = existing!.technician_id as string;
+  else if (teamId) {
+    const res = await loadTeam(supabase, org.id, teamId);
+    if ("error" in res) return fail(res.error);
+    team = res;
+    technicianId = res.lead;
+  }
+
   const payload: Record<string, unknown> = {
     org_id: org.id,
     title,
     type: input.type || DEFAULT_WO_TYPE,
     status: reassigned(
       closeAs(canApproveJobs(ctx.isAdmin, ctx.appRoles), input.status || "new"),
-      input.technician_id,
+      technicianId,
       startIso
     ),
     priority: input.priority || "normal",
@@ -142,7 +231,8 @@ export async function saveWorkOrder(input: WorkOrderInput): Promise<ActionResult
     contract_id: input.contract_id || null,
     company_id: input.company_id || null,
     contact_id: input.contact_id || null,
-    technician_id: input.technician_id || null,
+    technician_id: technicianId,
+    team_id: teamId,
     site_address: input.site_address?.trim() || null,
     site_map_url: input.site_map_url?.trim() || null,
     scheduled_start: startIso,
@@ -161,18 +251,10 @@ export async function saveWorkOrder(input: WorkOrderInput): Promise<ActionResult
       .maybeSingle();
     payload.board_key = oneOf(c?.dept_code, SERVICE_BOARDS.map((b) => b.value));
   }
-  if (input.id) {
+  if (input.id && existing) {
     // completed_at marks the moment the job FINISHED — stamp it only on the
     // transition into completed. Editing a long-finished job's description
     // must not restamp its history (or re-trigger the asset restore).
-    const { data: existing, error: exErr } = await supabase
-      .from("work_orders")
-      .select("status, technician_id, scheduled_start, priority")
-      .eq("id", input.id)
-      .eq("org_id", org.id)
-      .maybeSingle();
-    if (exErr) return fail(exErr.message);
-    if (!existing) return fail("ไม่พบใบสั่งงานนี้ในองค์กรของคุณ");
     payload.status = reassigned(
       closeAs(canApproveJobs(ctx.isAdmin, ctx.appRoles), input.status || "new", existing.status),
       payload.technician_id,
@@ -214,15 +296,28 @@ export async function saveWorkOrder(input: WorkOrderInput): Promise<ActionResult
       const rcErr = await reviewCase(supabase, org.id, input.id);
       if (rcErr) return fail("บันทึกงานแล้ว แต่ปรับสถานะเคสไม่สำเร็จ: " + rcErr);
     }
-    const notices = editNotices(
+    const crewBefore = await crewOf(supabase, org.id, input.id);
+    const crew = await crewForTeam(supabase, org.id, {
+      crew: crewBefore,
+      status: payload.status as WorkOrderStatus,
+      team,
+      left: hadTeam && !teamId ? { teamId: hadTeam, lead: existing.technician_id as string | null } : null,
+    });
+    if ("error" in crew) return fail("บันทึกงานแล้ว แต่ปรับรายชื่อช่างไม่สำเร็จ: " + crew.error);
+    if (crew.ids !== crewBefore) {
+      const wErr = await replaceCrew(supabase, org.id, input.id, crew.ids);
+      if (wErr) return fail("บันทึกงานแล้ว แต่ปรับรายชื่อช่างไม่สำเร็จ: " + wErr);
+    }
+    const notices = saveNotices(
       existing,
       {
         status: payload.status as WorkOrderStatus,
-        technician_id: payload.technician_id as string | null,
+        technician_id: technicianId,
         scheduled_start: startIso,
         priority: payload.priority as string,
       },
-      await crewOf(supabase, org.id, input.id)
+      crewBefore,
+      crew.ids
     );
     if (notices.length) {
       await notifyJob(org.id, notices, await loadJobSnapshot(org.id, input.id), userId);
@@ -241,16 +336,25 @@ export async function saveWorkOrder(input: WorkOrderInput): Promise<ActionResult
     if (error) return fail(error.message);
     const aErr = await syncAssets(supabase, org.id, data.id, assetIds);
     if (aErr) return fail(aErr);
+    if (team) {
+      const wErr = await replaceCrew(supabase, org.id, data.id, team.members);
+      if (wErr) return fail("สร้างใบสั่งงานแล้ว แต่ใส่ชื่อลูกทีมไม่สำเร็จ: " + wErr);
+    }
     const cErr = await startCase(supabase, org.id, payload, true);
     if (cErr) return fail("สร้างใบสั่งงานแล้ว แต่ปรับสถานะเคสไม่สำเร็จ: " + cErr);
     if (payload.status === "completed") {
       const rcErr = await reviewCase(supabase, org.id, data.id);
       if (rcErr) return fail("สร้างใบสั่งงานแล้ว แต่ปรับสถานะเคสไม่สำเร็จ: " + rcErr);
     }
-    if (payload.technician_id && !CLOSED.includes(payload.status as WorkOrderStatus)) {
+    if (technicianId && !CLOSED.includes(payload.status as WorkOrderStatus)) {
       await notifyJob(
         org.id,
-        [{ kind: "assigned", technicianId: payload.technician_id as string }],
+        [
+          { kind: "assigned", technicianId },
+          ...helpersOf(team?.members ?? [], [technicianId]).map(
+            (t): JobNotice => ({ kind: "assigned", technicianId: t, helper: true })
+          ),
+        ],
         await loadJobSnapshot(org.id, data.id),
         userId
       );
@@ -401,13 +505,78 @@ function crewNotices(
 }
 
 /**
+ * A job's crew once the form has given it to a team, or taken it off one.
+ * Returns the very same list when neither happened.
+ *
+ * Before the work starts the crew is who is being sent: the team replaces it,
+ * and a job taken off a team loses that team's people but keeps anyone added
+ * by hand. After that it is the record of who came, printed on the report, so
+ * a team is only ever added to it and nobody is taken off.
+ */
+async function crewForTeam(
+  supabase: Supabase,
+  orgId: string,
+  job: {
+    crew: string[];
+    status: WorkOrderStatus;
+    team: { members: string[] } | null;
+    left: { teamId: string; lead: string | null } | null;
+  }
+): Promise<{ ids: string[] } | { error: string }> {
+  const waiting = ["new", "scheduled", "declined"].includes(job.status);
+  if (job.team) {
+    return { ids: waiting ? job.team.members : [...new Set([...job.crew, ...job.team.members])] };
+  }
+  if (!job.left || !waiting) return { ids: job.crew };
+  const { data, error } = await supabase
+    .from("technician_team_members")
+    .select("technician_id")
+    .eq("team_id", job.left.teamId)
+    .eq("org_id", orgId);
+  if (error) return { error: error.message };
+  const gone = new Set([job.left.lead, ...(data ?? []).map((t) => t.technician_id as string)]);
+  return { ids: job.crew.filter((t) => !gone.has(t)) };
+}
+
+/**
+ * Everything one save of the form tells people: the job's own changes, then
+ * who joined or left its crew. One notice each, the first that applies.
+ */
+function saveNotices(
+  before: JobState,
+  after: JobState,
+  crewBefore: string[],
+  crewAfter: string[]
+): JobNotice[] {
+  const lead = after.technician_id ?? null;
+  // Nobody leads a job that was turned down, but those sent with the leader
+  // still need to hear that they are off it.
+  const status = after.status === "declined" ? "new" : (after.status as WorkOrderStatus);
+  const stays = (t: string | null) => !!t && t !== lead && crewAfter.includes(t);
+  const out: JobNotice[] = [];
+  const told = new Set<string | null>();
+  for (const n of [
+    ...editNotices(before, after, crewBefore.filter((t) => crewAfter.includes(t))),
+    ...crewNotices(status, lead, crewBefore, crewAfter),
+  ]) {
+    if (told.has(n.technicianId)) continue;
+    told.add(n.technicianId);
+    // No longer the lead but still going, as one of the team.
+    if (n.kind === "removed" && crewBefore !== crewAfter && stays(n.technicianId)) {
+      out.push({ kind: "assigned", technicianId: n.technicianId, helper: true });
+    } else out.push(n);
+  }
+  return out;
+}
+
+/**
  * What the technicians on a job are told when the job form saves it. One
  * notice each: given a job at a new time, the new technician hears only that
  * the job is theirs (with its time). Saving a job as completed tells nobody.
  *
  * The crew hears what concerns the whole job (moved, called off, brought
- * back), not a change of lead. The form doesn't edit the crew, so `crew` is
- * the same before and after.
+ * back), not a change of lead. `crew` is whoever is on it before and after;
+ * those who join or leave with a team are told by crewNotices.
  */
 function editNotices(before: JobState, after: JobState, crew: string[] = []): JobNotice[] {
   const was = before.technician_id ?? null;
@@ -920,28 +1089,8 @@ export async function saveWorkOrderDiagnosis(
         .eq("org_id", ctx.org.id)
         .maybeSingle(),
     ]);
-    // Replace the whole crew: drop whoever is no longer on it, then add the
-    // rest. Doing it the other way round would briefly empty a job that failed.
-    let del = ctx.supabase
-      .from("work_order_technicians")
-      .delete()
-      .eq("work_order_id", workOrderId)
-      .eq("org_id", ctx.org.id);
-    if (keep.length) del = del.not("technician_id", "in", `(${keep.join(",")})`);
-    const { error: dErr } = await del;
-    if (dErr) return fail(dErr.message);
-
-    if (keep.length) {
-      const { error: iErr } = await ctx.supabase.from("work_order_technicians").upsert(
-        keep.map((technician_id) => ({
-          org_id: ctx.org.id,
-          work_order_id: workOrderId,
-          technician_id,
-        })),
-        { onConflict: "work_order_id,technician_id" }
-      );
-      if (iErr) return fail(iErr.message);
-    }
+    const wErr = await replaceCrew(ctx.supabase, ctx.org.id, workOrderId, keep);
+    if (wErr) return fail(wErr);
 
     const notices = crewNotices(
       (job?.status as WorkOrderStatus) ?? "completed",

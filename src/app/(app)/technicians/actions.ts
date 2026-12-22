@@ -14,8 +14,8 @@ export type TechnicianInput = {
   skills?: string[];
   certifications?: string[];
   active?: boolean;
-  /** Left out = unchanged; null = no team. */
-  team_id?: string | null;
+  /** Every team they are in. Left out = unchanged. */
+  team_ids?: string[];
   /** One of TECH_COLORS. Left out = unchanged. */
   color?: string;
 };
@@ -71,8 +71,10 @@ export async function saveTechnician(
       }
     }
   }
-  if (input.team_id && !(await teamInOrg(supabase, org.id, input.team_id))) {
-    return fail("ไม่พบทีมนี้ — อาจถูกลบไปแล้ว ลองโหลดหน้าใหม่");
+  const teamIds = input.team_ids && [...new Set(input.team_ids.filter(Boolean))];
+  if (teamIds) {
+    const found = await Promise.all(teamIds.map((id) => teamInOrg(supabase, org.id, id)));
+    if (found.includes(false)) return fail("ไม่พบทีมที่เลือก — อาจถูกลบไปแล้ว ลองโหลดหน้าใหม่");
   }
 
   const payload = {
@@ -84,7 +86,6 @@ export async function saveTechnician(
     skills: input.skills ?? [],
     certifications: input.certifications ?? [],
     active: input.active ?? true,
-    ...(input.team_id !== undefined ? { team_id: input.team_id || null } : {}),
     ...(input.color !== undefined ? { color: input.color } : {}),
   };
 
@@ -96,6 +97,25 @@ export async function saveTechnician(
     .select("id");
   if (error) return fail(error.message);
   if (!updated?.length) return fail("ไม่พบช่างคนนี้ในองค์กรของคุณ");
+
+  if (teamIds) {
+    let leave = supabase
+      .from("technician_team_members")
+      .delete()
+      .eq("technician_id", input.id)
+      .eq("org_id", org.id);
+    if (teamIds.length) leave = leave.not("team_id", "in", `(${teamIds.join(",")})`);
+    const { error: lErr } = await leave;
+    if (lErr) return fail("บันทึกข้อมูลช่างแล้ว แต่ปรับทีมไม่สำเร็จ: " + lErr.message);
+    if (teamIds.length) {
+      const technician_id = input.id;
+      const { error: jErr } = await supabase.from("technician_team_members").upsert(
+        teamIds.map((team_id) => ({ org_id: org.id, team_id, technician_id })),
+        { onConflict: "team_id,technician_id", ignoreDuplicates: true }
+      );
+      if (jErr) return fail("บันทึกข้อมูลช่างแล้ว แต่ปรับทีมไม่สำเร็จ: " + jErr.message);
+    }
+  }
 
   revalidatePath("/technicians");
   revalidatePath("/work-orders");
@@ -169,23 +189,78 @@ export async function deleteTeam(id: string): Promise<ActionResult> {
   return ok();
 }
 
-/** Put a technician in a team (moving them out of any other), or out of all. */
-export async function setTechnicianTeam(
-  technicianId: string,
-  teamId: string | null
+/** Name a team's หัวหน้าทีม, or (null) leave it without one. */
+export async function setTeamLeader(
+  teamId: string,
+  technicianId: string | null
 ): Promise<ActionResult> {
   const { supabase, org } = await getSessionContext();
-  if (teamId && !(await teamInOrg(supabase, org.id, teamId))) {
-    return fail("ไม่พบทีมนี้ — อาจถูกลบไปแล้ว ลองโหลดหน้าใหม่");
+  if (technicianId) {
+    const [{ data: member }, { data: tech }] = await Promise.all([
+      supabase
+        .from("technician_team_members")
+        .select("id")
+        .eq("technician_id", technicianId)
+        .eq("team_id", teamId)
+        .eq("org_id", org.id)
+        .maybeSingle(),
+      supabase
+        .from("technicians")
+        .select("active")
+        .eq("id", technicianId)
+        .eq("org_id", org.id)
+        .maybeSingle(),
+    ]);
+    if (!member || !tech) return fail("ช่างคนนี้ไม่ได้อยู่ในทีมนี้แล้ว — ลองโหลดหน้าใหม่");
+    if (!tech.active) return fail("ช่างที่พักงานอยู่เป็นหัวหน้าทีมไม่ได้");
   }
   const { data, error } = await supabase
-    .from("technicians")
-    .update({ team_id: teamId })
-    .eq("id", technicianId)
+    .from("technician_teams")
+    .update({ leader_id: technicianId })
+    .eq("id", teamId)
     .eq("org_id", org.id)
     .select("id");
   if (error) return fail(error.message);
-  if (!data?.length) return fail("ไม่พบช่างคนนี้ในองค์กรของคุณ");
+  if (!data?.length) return fail("ไม่พบทีมนี้ — อาจถูกลบไปแล้ว");
+  revalidatePath("/technicians");
+  return ok();
+}
+
+/** Put a technician in a team, or take them out of it. Their other teams are
+ *  left alone. A leader taken out stops leading: the database sees to it (0077). */
+export async function setTeamMember(
+  teamId: string,
+  technicianId: string,
+  member: boolean
+): Promise<ActionResult> {
+  const { supabase, org } = await getSessionContext();
+  if (member) {
+    const [team, { data: tech }] = await Promise.all([
+      teamInOrg(supabase, org.id, teamId),
+      supabase
+        .from("technicians")
+        .select("id")
+        .eq("id", technicianId)
+        .eq("org_id", org.id)
+        .maybeSingle(),
+    ]);
+    if (!team) return fail("ไม่พบทีมนี้ — อาจถูกลบไปแล้ว ลองโหลดหน้าใหม่");
+    if (!tech) return fail("ไม่พบช่างคนนี้ในองค์กรของคุณ");
+  }
+  const { error } = member
+    ? await supabase
+        .from("technician_team_members")
+        .upsert(
+          { org_id: org.id, team_id: teamId, technician_id: technicianId },
+          { onConflict: "team_id,technician_id", ignoreDuplicates: true }
+        )
+    : await supabase
+        .from("technician_team_members")
+        .delete()
+        .eq("team_id", teamId)
+        .eq("technician_id", technicianId)
+        .eq("org_id", org.id);
+  if (error) return fail(error.message);
   revalidatePath("/technicians");
   return ok();
 }
