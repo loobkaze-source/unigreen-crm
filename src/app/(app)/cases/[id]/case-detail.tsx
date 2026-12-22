@@ -40,7 +40,7 @@ import { createClient } from "@/lib/supabase/client";
 import { shrinkImage } from "@/lib/image";
 import { canMoveCase, isCaseClosed } from "@/lib/case-status";
 import { CASE_STATUS, caseStatusMeta } from "../constants";
-import { statusMeta as woStatusMeta, woCode, woTypeOptions } from "../../work-orders/constants";
+import { billingMeta, statusMeta as woStatusMeta, woCode, woTypeOptions } from "../../work-orders/constants";
 import {
   saveCase,
   updateCaseStatus,
@@ -97,6 +97,7 @@ export function CaseDetail({
   dispatchers,
   canManage,
   canSettle,
+  billing,
   orgId,
   status,
 }: {
@@ -120,6 +121,8 @@ export function CaseDetail({
   canManage: boolean;
   /** Accounting or admin: may record a billed case as ชำระแล้ว. */
   canSettle: boolean;
+  /** paid / warranty / contract, from the case's jobs. */
+  billing?: string;
   orgId: string;
   status: CaseStatus;
 }) {
@@ -328,6 +331,9 @@ export function CaseDetail({
               {caseRow.code ?? "—"}
             </span>
             <Badge tone={meta.tone}>{meta.label}</Badge>
+            {billing && billingMeta(billing) ? (
+              <Badge tone={billingMeta(billing)!.tone}>{billingMeta(billing)!.label}</Badge>
+            ) : null}
           </div>
           <h1 className="mt-1 break-words text-xl font-bold tracking-tight">{caseRow.subject}</h1>
           {caseRow.customer_wo_ref ? (

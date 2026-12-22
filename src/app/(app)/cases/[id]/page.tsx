@@ -36,6 +36,7 @@ type WoRow = {
   title: string;
   status: string;
   job_class: string | null;
+  billing: string | null;
   scheduled_start: string | null;
   started_at: string | null;
   finished_at: string | null;
@@ -89,7 +90,7 @@ export default async function CaseDetailPage({
     supabase
       .from("work_orders")
       .select(
-        "id, number, report_no, title, status, job_class, scheduled_start, started_at, finished_at, completed_at, " +
+        "id, number, report_no, title, status, job_class, billing, scheduled_start, started_at, finished_at, completed_at, " +
           "technicians(name, nickname), work_order_technicians(technicians(name, nickname))"
       )
       .eq("org_id", org.id)
@@ -146,6 +147,10 @@ export default async function CaseDetailPage({
   return (
     <CaseDetail
       caseRow={caseRow}
+      // มีค่าซ่อม when any live job is chargeable, else what the jobs are marked.
+      billing={["paid", "warranty", "contract"].find((b) =>
+        workOrders.some((w) => w.status !== "cancelled" && w.billing === b)
+      )}
       respondedAt={slaStop(caseRow.sla_priority, workOrders)}
       companyName={caseRow.companies?.name ?? null}
       site={caseRow.sites}

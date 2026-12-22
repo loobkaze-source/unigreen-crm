@@ -27,7 +27,7 @@ export default async function CasesPage({
       .select(
         // work_orders: when each job started and finished, which is when the
         // case's SLA clock stops (see slaStop).
-        `*, case_attachments(id, path, name, mime, created_at), case_assets(equipment_id, condition, equipment(name, serial_number)), work_orders(${SLA_JOB_COLUMNS})`
+        `*, case_attachments(id, path, name, mime, created_at), case_assets(equipment_id, condition, equipment(name, serial_number)), work_orders(${SLA_JOB_COLUMNS}, billing)`
       )
       .eq("org_id", org.id);
   const newest = <Q extends { order: (c: string, o: object) => Q }>(q: Q) =>
@@ -188,10 +188,24 @@ export default async function CasesPage({
     if (at) respondedAt[c.id as string] = at;
   }
 
+  /**
+   * How the case's work is charged, read from its jobs: มีค่าซ่อม when any job
+   * is chargeable, otherwise the first of in-warranty or contract that a job
+   * is marked with. Cancelled jobs count for nothing.
+   */
+  const billingByCase: Record<string, string> = {};
+  for (const c of cases) {
+    const jobs = ((c as { work_orders?: { status: string; billing: string | null }[] }).work_orders ?? [])
+      .filter((j) => j.status !== "cancelled");
+    const kind = ["paid", "warranty", "contract"].find((b) => jobs.some((j) => j.billing === b));
+    if (kind) billingByCase[c.id as string] = kind;
+  }
+
   return (
     <CasesView
       cases={cases}
       respondedAt={respondedAt}
+      billingByCase={billingByCase}
       initialQuery={search}
       limitHit={cases.length >= CASES_PAGE_LIMIT}
       companies={companies ?? []}

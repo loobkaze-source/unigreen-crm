@@ -59,7 +59,7 @@ import {
   type CaseDept,
 } from "./constants";
 import { useStoredChoice } from "@/lib/use-stored-choice";
-import { typeLabel, woTypeOptions } from "../work-orders/constants";
+import { billingMeta, typeLabel, woTypeOptions } from "../work-orders/constants";
 import {
   saveCase,
   deleteCase,
@@ -106,11 +106,19 @@ const attachmentRemoveClass =
 const STATUS = CASE_STATUS;
 const STATUS_CHOICES: readonly (CaseStatus | "all")[] = ["all", ...STATUS.map((s) => s.value)];
 const statusMeta = caseStatusMeta;
+const NO_BILLING: Record<string, string> = {};
+
+/** มีค่าซ่อม / อยู่ในประกัน / สัญญาบำรุงรักษา, as the case's jobs are marked. */
+function BillingBadge({ kind }: { kind?: string }) {
+  const b = kind ? billingMeta(kind) : undefined;
+  return b ? <Badge tone={b.tone}>{b.label}</Badge> : null;
+}
 const BOARD_CHOICES: readonly (CaseDept | "all")[] = ["all", ...CASE_DEPTS];
 
 export function CasesView({
   cases,
   respondedAt,
+  billingByCase = NO_BILLING,
   companies,
   contacts,
   sites,
@@ -128,6 +136,8 @@ export function CasesView({
   cases: Case[];
   /** Case id → when a technician first started work on it (SLA clock stop). */
   respondedAt: Record<string, string>;
+  /** Case id → paid / warranty / contract, from its jobs' billing. */
+  billingByCase?: Record<string, string>;
   companies: Option[];
   contacts: (Option & { company_id?: string | null })[];
   sites: SiteOption[];
@@ -728,6 +738,7 @@ export function CasesView({
                     badges={
                       <>
                         <Badge tone={meta.tone}>{meta.label}</Badge>
+                        <BillingBadge kind={billingByCase[c.id]} />
                         <SlaBadges
                           c={c}
                           respondedAt={respondedAt[c.id] ?? null}
@@ -900,7 +911,10 @@ export function CasesView({
                         <SlaCell c={c} respondedAt={respondedAt[c.id] ?? null} now={now} />
                       </td>
                       <td className="px-4 py-3">
-                        <Badge tone={meta.tone}>{meta.label}</Badge>
+                        <div className="flex flex-wrap gap-1">
+                          <Badge tone={meta.tone}>{meta.label}</Badge>
+                          <BillingBadge kind={billingByCase[c.id]} />
+                        </div>
                       </td>
                       <td className="px-4 py-3">
                         {canManage ? (
