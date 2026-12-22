@@ -7,7 +7,9 @@ import type { WorkOrder } from "@/lib/database.types";
  * The job at /work-orders/[id] as the current user may see it, shared by the
  * detail page and its /report and /photos sheets.
  *
- * A pure field technician may only open jobs assigned to them. Their nav is
+ * A pure field technician may only open jobs they lead or are on the crew of
+ * (work_order_technicians). On a crew they only look: `viewOnly`, and every
+ * action on the job refuses them (assertMayWork). Their nav is
  * limited to /my-jobs, but this is the check that actually holds — every page
  * under the job goes through it, or a guessed URL to the report or the photo
  * sheets would hand over another customer's address, prices and signature.
@@ -17,7 +19,9 @@ import type { WorkOrder } from "@/lib/database.types";
  * cache(): generateMetadata and the page share one fetch per request.
  */
 export const loadVisibleWorkOrder = cache(
-  async (id: string): Promise<{ workOrder: WorkOrder | null; fieldOnly: boolean }> => {
+  async (
+    id: string
+  ): Promise<{ workOrder: WorkOrder | null; fieldOnly: boolean; viewOnly: boolean }> => {
     const { supabase, org, userId, isAdmin, appRoles } = await getSessionContext();
     const fieldOnly = !isAdmin && isTechnicianOnly(appRoles);
 
@@ -35,12 +39,26 @@ export const loadVisibleWorkOrder = cache(
         : Promise.resolve({ data: null, error: null }),
     ]);
     const workOrder = row<WorkOrder>(woRow);
-    if (!workOrder) return { workOrder: null, fieldOnly };
+    if (!workOrder) return { workOrder: null, fieldOnly, viewOnly: false };
 
+    let viewOnly = false;
     if (fieldOnly) {
       const tech = row<{ id: string }>(techRow);
-      if (!tech || workOrder.technician_id !== tech.id) return { workOrder: null, fieldOnly };
+      if (!tech) return { workOrder: null, fieldOnly, viewOnly };
+      if (workOrder.technician_id !== tech.id) {
+        const onCrew = row<{ technician_id: string }>(
+          await supabase
+            .from("work_order_technicians")
+            .select("technician_id")
+            .eq("org_id", org.id)
+            .eq("work_order_id", id)
+            .eq("technician_id", tech.id)
+            .maybeSingle()
+        );
+        if (!onCrew) return { workOrder: null, fieldOnly, viewOnly };
+        viewOnly = true;
+      }
     }
-    return { workOrder, fieldOnly };
+    return { workOrder, fieldOnly, viewOnly };
   }
 );

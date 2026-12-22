@@ -4,6 +4,7 @@ import { useMemo, useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
+  Crown,
   FileBarChart,
   HardHat,
   Mail,
@@ -12,7 +13,6 @@ import {
   Plus,
   Search,
   Shuffle,
-  Star,
   ShieldCheck,
   Trash2,
   UsersRound,
@@ -533,9 +533,9 @@ export function TechniciansView({
                                   ? `ยกเลิก ${t.name} จากการเป็นหัวหน้าทีม`
                                   : `ตั้ง ${t.name} เป็นหัวหน้าทีม`
                               }
-                              className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded text-muted-foreground transition-colors hover:bg-muted hover:text-primary active:bg-border/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50 aria-pressed:text-primary pointer-coarse:h-11 pointer-coarse:w-11"
+                              className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded text-muted-foreground transition-colors hover:bg-muted hover:text-amber-500 active:bg-border/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50 aria-pressed:text-amber-500 pointer-coarse:h-11 pointer-coarse:w-11"
                             >
-                              <Star
+                              <Crown
                                 className={cn(
                                   "h-3.5 w-3.5 pointer-coarse:h-4 pointer-coarse:w-4",
                                   leads && "fill-current"
@@ -559,7 +559,7 @@ export function TechniciansView({
                   )}
                   {members.length > 0 && !team.leader_id ? (
                     <p className="mb-3 text-xs text-muted-foreground">
-                      ยังไม่มีหัวหน้าทีม — กดดาวหลังชื่อช่างเพื่อตั้ง จึงจะจ่ายงานให้ทั้งทีมได้
+                      ยังไม่มีหัวหน้าทีม — กดมงกุฎหลังชื่อช่างเพื่อตั้ง จึงจะจ่ายงานให้ทั้งทีมได้
                     </p>
                   ) : null}
                   <div className="mt-auto">

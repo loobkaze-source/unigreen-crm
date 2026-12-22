@@ -67,6 +67,8 @@ export type Job = {
   signatureUrl: string | null;
   signedBy: string | null;
   signedAt: string | null;
+  /** Who leads the job, when the reader goes on it as ลูกทีม; null = they lead it. */
+  ledBy: string | null;
 };
 
 const DONE: WorkOrderStatus[] = ["review", "completed", "cancelled"];
@@ -271,7 +273,8 @@ export function MyJobsView({
     run(job, () => updateWorkOrderStatus(job.id, status));
   const accept = (job: Job) => run(job, () => acceptWorkOrder(job.id));
 
-  const openCount = jobs.filter((j) => !DONE.includes(j.status)).length;
+  // What is theirs to finish; a job they only help on is the lead's.
+  const openCount = jobs.filter((j) => !j.ledBy && !DONE.includes(j.status)).length;
 
   if (!linked) {
     return (
@@ -465,7 +468,9 @@ function JobCard({
   const st = statusMeta(job.status);
   const pr = priorityMeta(job.priority);
   const done = DONE.includes(job.status);
-  const needsAccept = !done && !job.accepted_at;
+  /** On its crew, not leading it: the card opens the job and does nothing else. */
+  const helping = job.ledBy !== null;
+  const needsAccept = !helping && !done && !job.accepted_at;
   // The person on site beats the company switchboard.
   const callNumber = job.contactPhone ?? job.companyPhone;
 
@@ -509,6 +514,7 @@ function JobCard({
               ) : (
                 <Badge tone={st.tone}>{st.label}</Badge>
               )}
+              {helping ? <Badge tone="info">ลูกทีม</Badge> : null}
               {!done && (job.priority === "urgent" || job.priority === "high") ? (
                 <Badge tone={pr.tone}>{pr.label}</Badge>
               ) : null}
@@ -518,6 +524,11 @@ function JobCard({
               {typeLabel(job.type)}
               {job.job_class ? ` · ${jobClassLabel(job.job_class)}` : ""}
             </div>
+            {helping ? (
+              <div className="mt-0.5 break-words text-xs text-muted-foreground">
+                หัวหน้างาน {job.ledBy}
+              </div>
+            ) : null}
           </div>
           {/* Spins while the tap that hit it is still fetching the job. */}
           <LinkPending className="mt-1 h-5 w-5 text-primary">
@@ -571,7 +582,7 @@ function JobCard({
 
       {/* The customer signs the job off here. Not offered before the job has
           been accepted — nobody is standing in front of the customer yet. */}
-      {needsAccept ? null : (
+      {needsAccept || helping ? null : (
         <div className="border-t border-border px-4 py-3">
           <div className="flex items-center justify-between gap-2">
             <span className="text-xs font-medium text-muted-foreground">ลายเซ็นลูกค้า</span>
@@ -628,7 +639,7 @@ function JobCard({
       <div
         className={cn(
           "flex items-stretch divide-x divide-border border-t border-border",
-          !job.mapUrl && !callNumber && (needsAccept || done || job.status === "in_progress")
+          !job.mapUrl && !callNumber && (needsAccept || helping || done || job.status === "in_progress")
             && "hidden"
         )}
       >
@@ -644,7 +655,7 @@ function JobCard({
             {job.contactPhone ? "โทร" : "โทรลูกค้า"}
           </a>
         ) : null}
-        {!needsAccept && !done && job.status !== "in_progress" ? (
+        {!needsAccept && !helping && !done && job.status !== "in_progress" ? (
           <button
             type="button"
             disabled={busy}
@@ -700,7 +711,7 @@ function JobCard({
           thumb is reaching for, so it gets the bottom of the card to itself
           rather than a third of a row shared with the phone. Under the
           signature, because that is the order the two happen in. */}
-      {needsAccept || done ? null : (
+      {needsAccept || helping || done ? null : (
         <button
           type="button"
           disabled={busy}

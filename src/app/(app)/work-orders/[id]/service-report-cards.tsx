@@ -274,7 +274,7 @@ export function ServiceReportCard({
 }
 
 /** "1 ชม. 20 นาที" — the form wants the span, not two timestamps to subtract. */
-function spanLabel(fromIso: string | null, toIso: string | null) {
+export function spanLabel(fromIso: string | null, toIso: string | null) {
   if (!fromIso || !toIso) return null;
   const mins = Math.round((new Date(toIso).getTime() - new Date(fromIso).getTime()) / 60000);
   if (!Number.isFinite(mins)) return null;

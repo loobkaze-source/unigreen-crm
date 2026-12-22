@@ -12,6 +12,8 @@ type ContactEmbed = {
 type JobRow = WorkOrder & {
   companies: { name: string; phone: string | null } | null;
   contacts: ContactEmbed;
+  /** The lead, read only for jobs someone else leads. */
+  technicians?: { name: string; nickname: string | null } | null;
   sites:
     | {
         id: string;
@@ -65,7 +67,39 @@ export default async function MyJobsPage() {
   // with old finished jobs, and once a technician had 200 of those, newly
   // assigned work never reached the page at all. Every unfinished job, then
   // only the most recent finished ones (and how many there are in all).
-  const [openRows, doneRes] = await Promise.all([
+  // Jobs they go on as ลูกทีม, someone else leading: open ones only, to look at.
+  const helping = async () => {
+    const crewRows = await fetchAll<{ work_order_id: string }>(
+      () =>
+        supabase
+          .from("work_order_technicians")
+          .select("work_order_id")
+          .eq("org_id", org.id)
+          .eq("technician_id", tech.id)
+          .order("work_order_id") as never
+    );
+    const ids = crewRows.map((r) => r.work_order_id);
+    const out: JobRow[] = [];
+    // In batches: the ids travel in the address of the request.
+    for (let i = 0; i < ids.length; i += 100) {
+      out.push(
+        ...rows<JobRow>(
+          (await supabase
+            .from("work_orders")
+            .select(`${select}, technicians!work_orders_technician_id_fkey(name, nickname)`)
+            .eq("org_id", org.id)
+            .in("id", ids.slice(i, i + 100))
+            // No lead means it was turned down and is waiting for someone else.
+            .not("technician_id", "is", null)
+            .neq("technician_id", tech.id)
+            .not("status", "in", `(${DONE_STATUSES.join(",")})`)) as never
+        )
+      );
+    }
+    return out;
+  };
+
+  const [openRows, doneRes, helpRows] = await Promise.all([
     fetchAll<JobRow>(
       () =>
         mine()
@@ -82,8 +116,13 @@ export default async function MyJobsPage() {
       .order("completed_at", { ascending: false, nullsFirst: false })
       .order("updated_at", { ascending: false })
       .limit(RECENT_DONE),
+    helping(),
   ]);
-  const workOrders = [...openRows, ...rows<JobRow>(doneRes as never)];
+  // By time again, now that two lists are one; no time goes last, as before.
+  const openAll = [...openRows, ...helpRows].sort((a, b) =>
+    (a.scheduled_start ?? "9999").localeCompare(b.scheduled_start ?? "9999")
+  );
+  const workOrders = [...openAll, ...rows<JobRow>(doneRes as never)];
   const doneTotal = doneRes.count ?? 0;
 
   const jobs = workOrders.map((w) => {
@@ -115,6 +154,10 @@ export default async function MyJobsPage() {
         : null,
       signedBy: w.signed_by,
       signedAt: w.signed_at,
+      ledBy:
+        w.technician_id === tech.id
+          ? null
+          : w.technicians?.nickname || w.technicians?.name || "ช่างคนอื่น",
     };
   });
 

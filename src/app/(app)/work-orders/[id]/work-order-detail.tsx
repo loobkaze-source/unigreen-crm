@@ -4,6 +4,7 @@ import { useId, useMemo, useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { UprightImg } from "@/components/ui/upright-img";
+import { WorkOrderReadOnly } from "./work-order-read-only";
 import { useRouter } from "next/navigation";
 import {
   ArrowLeft,
@@ -213,6 +214,7 @@ export function WorkOrderDetail({
   orgId,
   signatureUrl,
   canEdit = true,
+  viewOnly = false,
   canApprove = false,
   canAccept = false,
   declined = null,
@@ -251,6 +253,8 @@ export function WorkOrderDetail({
   signatureUrl: string | null;
   /** Field technicians work the job but never restructure or remove it. */
   canEdit?: boolean;
+  /** On the job's crew without leading it (ลูกทีม): sees it all, changes nothing. */
+  viewOnly?: boolean;
   /** An admin or dispatcher: signs a job at ตรวจสอบ off as เสร็จสิ้น. */
   canApprove?: boolean;
   /** The signed-in user is this job's technician, so may press รับงาน. */
@@ -709,6 +713,12 @@ export function WorkOrderDetail({
               </Button>
             </div>
           ) : null}
+          {viewOnly ? (
+            <p className="mt-3 rounded-md border border-border bg-muted/50 px-3 py-2 text-sm">
+              คุณไปงานนี้ในฐานะลูกทีม ดูข้อมูลได้อย่างเดียว
+              {technicianName ? ` — ${technicianName} เป็นหัวหน้างาน ผู้บันทึกและปิดงาน` : ""}
+            </p>
+          ) : null}
           {declined ? (
             <div className="mt-3 rounded-md border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm">
               <div className="break-words font-medium text-destructive">
@@ -731,6 +741,7 @@ export function WorkOrderDetail({
             button's label across two. They drop to the next line instead.
             The status box takes the first line to itself there. */}
         <div className="flex flex-wrap items-center gap-2 lg:max-w-[60%] lg:justify-end">
+          {viewOnly ? null : (
           <Select
             value={workOrder.status}
             onChange={(e) => changeStatus(e.target.value)}
@@ -746,6 +757,7 @@ export function WorkOrderDetail({
               </option>
             ))}
           </Select>
+          )}
           <Link
             // ?print=1 opens the browser's save sheet as soon as the sheet has
             // rendered, so this is one tap from here to a PDF rather than three.
@@ -957,6 +969,21 @@ export function WorkOrderDetail({
         </div>
       ) : null}
 
+      {viewOnly ? (
+        <WorkOrderReadOnly
+          workOrder={workOrder}
+          crew={[...new Set([workOrder.technician_id, ...crewIds])]
+            .map((id) => technicians.find((t) => t.id === id)?.name)
+            .filter((n): n is string => !!n)}
+          parts={parts}
+          photoGroups={groups.map((g) => ({
+            name: g.name,
+            photos: g.ids.map((id) => byId.get(id)).filter((ph) => ph !== undefined),
+          }))}
+          onOpenPhoto={setViewerId}
+          signatureUrl={signatureUrl}
+        />
+      ) : (
       <div className="grid grid-cols-1 gap-4 sm:gap-6 lg:grid-cols-2">
         {/* The paper report's own head: its number, the customer's, and the
             boxes ticked down items 6–14. */}
@@ -1370,6 +1397,7 @@ export function WorkOrderDetail({
           </CardContent>
         </Card>
       </div>
+      )}
 
       {/* The last thing that happens on the job, at the end of the page it
           happens on. Same rule as งานของฉัน: unsigned, it leads to the pad
@@ -1397,7 +1425,7 @@ export function WorkOrderDetail({
             ปิดงานแล้ว รอแอดมินหรือผู้จ่ายงานตรวจสอบ
           </p>
         )
-      ) : workOrder.status === "completed" || workOrder.status === "cancelled" ? null : (
+      ) : viewOnly || workOrder.status === "completed" || workOrder.status === "cancelled" ? null : (
         <button
           type="button"
           disabled={busy("status")}
@@ -1448,10 +1476,14 @@ export function WorkOrderDetail({
         })()}
         onClose={() => setViewerId(null)}
         onIndexChange={(i) => setViewerId(shownPhotos[i]?.id ?? null)}
-        onRotate={(i) => {
-          const ph = shownPhotos[i];
-          if (ph) rotatePhoto(ph);
-        }}
+        onRotate={
+          viewOnly
+            ? undefined
+            : (i) => {
+                const ph = shownPhotos[i];
+                if (ph) rotatePhoto(ph);
+              }
+        }
       />
 
       {editing ? (

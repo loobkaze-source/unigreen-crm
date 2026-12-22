@@ -229,10 +229,9 @@ export type JobNoticeKind =
   | "deleted";
 
 /**
- * Who to tell what. `helper`: they are on the job's crew, not its lead. A
- * field technician can only open jobs they lead, so a helper's notice points
- * at งานของฉัน and carries everything they need in its text, the lead's name
- * included, instead of linking to a page that would refuse them.
+ * Who to tell what. `helper`: they are on the job's crew, not its lead. Their
+ * notice names the lead, and opens the job to look at (load-work-order.ts).
+ * Someone no longer on the job is sent to งานของฉัน: it would refuse them.
  */
 export type JobNotice = { kind: JobNoticeKind; technicianId: string | null; helper?: boolean };
 
@@ -245,7 +244,7 @@ function jobMessage(kind: JobNoticeKind, j: JobSnapshot, helper: boolean): PushM
     : "ยังไม่กำหนดเวลาเข้า";
   const what = [j.title, j.site].filter(Boolean).join(" · ");
   const lead = helper && j.lead ? `\nหัวหน้างาน ${j.lead}` : "";
-  const url = helper ? "/my-jobs" : `/work-orders/${j.id}`;
+  const url = `/work-orders/${j.id}`;
   const tag = `wo-${j.id}`;
   // A job marked ด่วน says so up front when it lands or moves. That it is off
   // or gone is not urgent news, so those notices stay as they are.
@@ -626,7 +625,7 @@ function reminderMessage(
   return {
     title: `${j.urgent ? "ด่วน! " : ""}อีก ${left} นาที ถึงเวลานัด ${code(j)}`,
     body: `${what}\nเข้าเวลา ${fmtTime(j.scheduled_start)}${lead}${ask}`,
-    url: helper ? "/my-jobs" : `/work-orders/${j.id}`,
+    url: `/work-orders/${j.id}`,
     // One reminder replaces the one before it, and still buzzes.
     tag: `wo-${j.id}-remind`,
     // The last one stays on screen until the technician sees it.

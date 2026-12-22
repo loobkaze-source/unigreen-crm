@@ -21,8 +21,8 @@ export default async function WorkOrderDetailPage({
   const { id } = await params;
   const { supabase, org, userId, isAdmin, appRoles } = await getSessionContext();
 
-  // Not in this org, or (for a field technician) not assigned to them.
-  const { workOrder, fieldOnly } = await loadVisibleWorkOrder(id);
+  // Not in this org, or (for a field technician) neither theirs nor one they are on the crew of.
+  const { workOrder, fieldOnly, viewOnly } = await loadVisibleWorkOrder(id);
   if (!workOrder) notFound();
 
   // Only what this one job shows. The edit form's pickers (every company,
@@ -265,6 +265,7 @@ export default async function WorkOrderDetailPage({
       orgId={org.id}
       clashes={conflicts.byRecord[id] ?? []}
       canEdit={!fieldOnly}
+      viewOnly={viewOnly}
       canApprove={canApproveJobs(isAdmin, appRoles)}
       declined={
         !workOrder.technician_id && lastResponse?.response === "declined"

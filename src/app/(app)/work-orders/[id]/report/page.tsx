@@ -8,7 +8,7 @@ import { ServiceReport } from "./service-report";
 import { loadVisibleWorkOrder } from "../load-work-order";
 
 /** The job, if this user may see it — the same check as the detail page
- *  (a field technician only gets jobs assigned to them). */
+ *  (a field technician only gets jobs they lead or are on the crew of). */
 const loadWorkOrder = async (id: string) => (await loadVisibleWorkOrder(id)).workOrder;
 
 /**
