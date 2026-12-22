@@ -3,7 +3,7 @@ import { UprightImg } from "@/components/ui/upright-img";
 import { PAPER, PrintStyles, sarabun } from "../print-styles";
 import { PrintBar } from "../report/print-button";
 
-type Photo = { id: string; url: string; caption: string };
+type Photo = { id: string; url: string; caption: string; rotation?: number };
 
 /**
  * รูปหน้างาน, one photograph to a sheet.
@@ -63,6 +63,7 @@ export function PhotoSheets({
               <UprightImg
                 src={photo.url}
                 maxEdge={2400}
+                turns={photo.rotation ?? 0}
                 alt={photo.caption || section || "รูปหน้างาน"}
                 className="max-h-full max-w-full object-contain"
               />

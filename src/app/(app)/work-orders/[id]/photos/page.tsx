@@ -54,7 +54,7 @@ export default async function WorkOrderPhotosPage({
       : Promise.resolve({ data: null, error: null }),
     supabase
       .from("work_order_photos")
-      .select("id, path, caption, section")
+      .select("id, path, caption, section, rotation")
       .eq("work_order_id", id)
       .order("position")
       .order("created_at"),
@@ -69,6 +69,7 @@ export default async function WorkOrderPhotosPage({
       id: p.id as string,
       url: `${SUPABASE_URL}/storage/v1/object/public/wo-photos/${p.path}`,
       caption: (p.caption as string) ?? "",
+      rotation: (p.rotation as number) ?? 0,
     }));
   if (photos.length === 0) notFound();
 

@@ -75,7 +75,7 @@ export default async function ServiceReportPage({
       .order("created_at"),
     supabase
       .from("work_order_photos")
-      .select("id, path, caption, section")
+      .select("id, path, caption, section, rotation")
       .eq("work_order_id", id)
       .order("position")
       .order("created_at"),
@@ -146,6 +146,7 @@ export default async function ServiceReportPage({
         url: `${SUPABASE_URL}/storage/v1/object/public/wo-photos/${p.path}`,
         caption: (p.caption as string) ?? "",
         section: (p.section as string) ?? "",
+        rotation: (p.rotation as number) ?? 0,
       }))}
       signatureUrl={
         workOrder.signature_path

@@ -27,6 +27,7 @@ import {
   Plus,
   Images,
   Trash2,
+  RotateCw,
   ThumbsDown,
   ThumbsUp,
   TriangleAlert,
@@ -85,6 +86,7 @@ import {
   acceptWorkOrder,
   deleteWorkOrder,
   deleteWorkOrderPhoto,
+  rotateWorkOrderPhoto,
   updateWorkOrderStatus,
 } from "../actions";
 
@@ -605,6 +607,22 @@ export function WorkOrderDetail({
     } catch (e) {
       alert("บันทึกลายเซ็นไม่สำเร็จ: " + (e instanceof Error ? e.message : "ลองใหม่อีกครั้ง"));
     }
+  }
+
+  // Turned on the tap, saved behind it: the next tap must not wait.
+  const [turned, setTurned] = useState<Record<string, number>>({});
+  const [, startTurn] = useTransition();
+  const turnsOf = (ph: PhotoWithUrl) => turned[ph.id] ?? ph.rotation ?? 0;
+  function rotatePhoto(ph: PhotoWithUrl) {
+    const next = (turnsOf(ph) + 1) % 4;
+    setTurned((t) => ({ ...t, [ph.id]: next }));
+    startTurn(async () => {
+      const res = await rotateWorkOrderPhoto(ph.id, next, workOrder.id);
+      if (!res.ok) {
+        setTurned((t) => ({ ...t, [ph.id]: ph.rotation ?? 0 }));
+        alert(res.error);
+      }
+    });
   }
 
   function removePhoto(ph: PhotoWithUrl) {
@@ -1234,6 +1252,7 @@ export function WorkOrderDetail({
                               <UprightImg
                                 src={ph.url}
                                 maxEdge={480}
+                                turns={turnsOf(ph)}
                                 alt={ph.caption || "รูปหน้างาน"}
                                 draggable={false}
                                 className="absolute inset-0 h-full w-full object-cover"
@@ -1244,10 +1263,19 @@ export function WorkOrderDetail({
                                 where there is no hover to show them. */}
                             <div
                               className={cn(
-                                "row-actions absolute right-1 top-1",
+                                "row-actions absolute right-1 top-1 flex",
                                 busy(`photo-${ph.id}`) && "md:opacity-100"
                               )}
                             >
+                              <button
+                                type="button"
+                                onClick={() => rotatePhoto(ph)}
+                                className={cn(TILE_BUTTON, "mr-1")}
+                                aria-label="หมุนรูป"
+                                title="หมุนรูป"
+                              >
+                                <RotateCw className="h-4 w-4" />
+                              </button>
                               <button
                                 type="button"
                                 onClick={() => removePhoto(ph)}
@@ -1409,7 +1437,7 @@ export function WorkOrderDetail({
       />
 
       <PhotoViewer
-        photos={shownPhotos}
+        photos={shownPhotos.map((p) => ({ ...p, rotation: turnsOf(p) }))}
         index={(() => {
           if (viewerId === null) return null;
           const i = shownPhotos.findIndex((p) => p.id === viewerId);

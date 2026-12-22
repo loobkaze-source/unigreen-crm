@@ -299,6 +299,8 @@ export interface WorkOrderPhoto extends Timestamps {
   caption: string | null;
   /** The heading it prints under, e.g. รูปก่อนทำงาน. Null when it has none. */
   section: string | null;
+  /** Extra quarter turns clockwise it is shown with (0–3). */
+  rotation: number;
 }
 
 /** What was recorded when a stamped photo was taken (migration 0074). Not the photo. */

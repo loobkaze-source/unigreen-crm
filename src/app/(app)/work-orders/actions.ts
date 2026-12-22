@@ -1153,6 +1153,32 @@ export async function saveWorkOrderPhotoCaption(
 }
 
 /**
+ * Turns a site photo a quarter clockwise, as it is shown and printed. Only the
+ * number is kept; the file stays as it was taken.
+ */
+export async function rotateWorkOrderPhoto(
+  id: string,
+  rotation: number,
+  workOrderId: string
+): Promise<ActionResult> {
+  const ctx = await getSessionContext();
+  const denied = await assertMayWork(ctx, workOrderId);
+  if (denied) return fail(denied);
+  const turns = ((Math.round(rotation) % 4) + 4) % 4;
+  const { data: updated, error } = await ctx.supabase
+    .from("work_order_photos")
+    .update({ rotation: turns })
+    .eq("id", id)
+    .eq("work_order_id", workOrderId)
+    .eq("org_id", ctx.org.id)
+    .select("id");
+  if (error) return fail(error.message);
+  if (!updated?.length) return fail("ไม่พบรูปนี้ในใบงานนี้");
+  revalidatePath(`/work-orders/${workOrderId}`, "layout");
+  return ok();
+}
+
+/**
  * The order the site photos are shown and printed in, and the heading each one
  * falls under.
  *

@@ -6,7 +6,13 @@ import { ChevronLeft, ChevronRight, ExternalLink, X, ZoomIn, ZoomOut } from "luc
 import { cn } from "@/lib/utils";
 import { useUpright } from "@/components/ui/upright-img";
 
-export type ViewerPhoto = { id: string; url: string; caption?: string | null };
+export type ViewerPhoto = {
+  id: string;
+  url: string;
+  caption?: string | null;
+  /** Extra quarter turns clockwise, as the ↻ on the photo set them. */
+  rotation?: number | null;
+};
 
 /** How much bigger a tap makes the photo. Enough to read a nameplate. */
 const ZOOM = 2.5;
@@ -72,7 +78,11 @@ export function PhotoViewer({
   const pageZoomed = useSyncExternalStore(subscribePageZoom, pageIsZoomed, () => false);
   // Shown standing up; nothing until that is worked out, rather than a flash
   // of it on its side.
-  const shownUrl = useUpright(open ? photos[index].url : null);
+  const shownUrl = useUpright(
+    open ? photos[index].url : null,
+    undefined,
+    open ? (photos[index].rotation ?? 0) : 0
+  );
 
   function step(delta: number) {
     if (index === null) return;

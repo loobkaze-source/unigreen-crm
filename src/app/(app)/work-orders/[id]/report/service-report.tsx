@@ -73,7 +73,7 @@ function Tick({ on }: { on: boolean }) {
   );
 }
 
-type ReportPhoto = { id: string; url: string; caption: string; section: string };
+type ReportPhoto = { id: string; url: string; caption: string; section: string; rotation?: number };
 
 /** One heading's worth of photographs, as much of it as fits on this sheet. */
 type PhotoBlock = {
@@ -490,6 +490,7 @@ export function ServiceReport({
                       <UprightImg
                         src={p.url}
                         maxEdge={2000}
+                        turns={p.rotation ?? 0}
                         alt={p.caption || "รูปหน้างาน"}
                         className="h-[66mm] w-full border border-black object-contain"
                       />
