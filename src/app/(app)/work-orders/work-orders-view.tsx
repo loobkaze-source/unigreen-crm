@@ -185,11 +185,11 @@ export function WorkOrdersView({
   const board =
     boardFilter === NO_BOARD && !boardCounts.get(NO_BOARD) ? "all" : boardFilter;
 
-  const filtered = useMemo(() => {
+  // The board and the search, before the status: what each status chip counts.
+  const inBoard = useMemo(() => {
     const q = query.trim().toLowerCase();
     return workOrders.filter((w) => {
       if (board !== "all" && (w.board_key ?? NO_BOARD) !== board) return false;
-      if (statusFilter !== "all" && w.status !== statusFilter) return false;
       if (!q) return true;
       return (
         w.title.toLowerCase().includes(q) ||
@@ -197,7 +197,16 @@ export function WorkOrdersView({
         (w.site_address || "").toLowerCase().includes(q)
       );
     });
-  }, [workOrders, query, statusFilter, board]);
+  }, [workOrders, query, board]);
+  const statusCounts = useMemo(() => {
+    const m = new Map<string, number>();
+    for (const w of inBoard) m.set(w.status, (m.get(w.status) ?? 0) + 1);
+    return m;
+  }, [inBoard]);
+  const filtered = useMemo(
+    () => (statusFilter === "all" ? inBoard : inBoard.filter((w) => w.status === statusFilter)),
+    [inBoard, statusFilter]
+  );
 
   const columns = useMemo<ColumnDef<WorkOrder>[]>(
     () => [
@@ -423,7 +432,11 @@ export function WorkOrdersView({
         </div>
 
         <ChipRow aria-label="สถานะ" className="mb-4">
-          <Chip active={statusFilter === "all"} onClick={() => setStatusFilter("all")}>
+          <Chip
+            active={statusFilter === "all"}
+            onClick={() => setStatusFilter("all")}
+            count={inBoard.length}
+          >
             ทั้งหมด
           </Chip>
           {WO_STATUSES.map((s) => (
@@ -431,6 +444,7 @@ export function WorkOrdersView({
               key={s.value}
               active={statusFilter === s.value}
               onClick={() => setStatusFilter(s.value)}
+              count={statusCounts.get(s.value) ?? 0}
             >
               {s.label}
             </Chip>
