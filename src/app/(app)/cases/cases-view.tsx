@@ -59,7 +59,7 @@ import {
   type CaseDept,
 } from "./constants";
 import { useStoredChoice } from "@/lib/use-stored-choice";
-import { billingMeta, typeLabel, woTypeOptions } from "../work-orders/constants";
+import { WO_BILLING, billingMeta, typeLabel, woTypeOptions } from "../work-orders/constants";
 import {
   saveCase,
   deleteCase,
@@ -410,10 +410,19 @@ export function CasesView({
         key: "status",
         header: "สถานะ",
         sortAccessor: (c) => c.status,
-      }, // filtered via the status chips above
+        // The status and the charge badge under it, so มีค่าซ่อม is one pick.
+        filter: {
+          kind: "select",
+          accessor: (c) => [c.status, billingByCase[c.id] ?? null],
+          options: [
+            ...STATUS.map((s) => ({ value: s.value, label: s.label })),
+            ...WO_BILLING.map((b) => ({ value: b.value, label: b.label })),
+          ],
+        },
+      },
       { key: "_actions", header: "" },
     ],
-    [companyName, siteName]
+    [companyName, siteName, billingByCase]
   );
   const table = useDataTable(filtered, columns, {
     initialSort: { key: "case_date", dir: "desc" },
