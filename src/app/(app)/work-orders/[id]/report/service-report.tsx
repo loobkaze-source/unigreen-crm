@@ -1,6 +1,7 @@
 import type { WorkOrder } from "@/lib/database.types";
 import type { COMPANY } from "@/lib/company";
 import { cn } from "@/lib/utils";
+import { UprightImg } from "@/components/ui/upright-img";
 import { woCode } from "../../constants";
 import { groupPhotos } from "../../photo-groups";
 import { PrintBar } from "./print-button";
@@ -486,9 +487,9 @@ export function ServiceReport({
                 <div className="grid grid-cols-2 gap-[3mm]">
                   {block.photos.map((p) => (
                     <div key={p.id} className="break-inside-avoid">
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img
+                      <UprightImg
                         src={p.url}
+                        maxEdge={2000}
                         alt={p.caption || "รูปหน้างาน"}
                         className="h-[66mm] w-full border border-black object-contain"
                       />

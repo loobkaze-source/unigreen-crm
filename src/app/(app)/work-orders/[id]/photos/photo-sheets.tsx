@@ -1,4 +1,5 @@
 import { cn } from "@/lib/utils";
+import { UprightImg } from "@/components/ui/upright-img";
 import { PAPER, PrintStyles, sarabun } from "../print-styles";
 import { PrintBar } from "../report/print-button";
 
@@ -59,9 +60,9 @@ export function PhotoSheets({
             {/* min-h-0: the flex child has to be allowed to shrink, or a tall
                 photograph pushes the caption off the bottom of the sheet. */}
             <div className="flex min-h-0 flex-1 items-center justify-center p-[3mm]">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
+              <UprightImg
                 src={photo.url}
+                maxEdge={2400}
                 alt={photo.caption || section || "รูปหน้างาน"}
                 className="max-h-full max-w-full object-contain"
               />

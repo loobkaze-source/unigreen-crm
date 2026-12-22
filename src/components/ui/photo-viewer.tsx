@@ -4,6 +4,7 @@ import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState, useSyncEx
 import Image from "next/image";
 import { ChevronLeft, ChevronRight, ExternalLink, X, ZoomIn, ZoomOut } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { useUpright } from "@/components/ui/upright-img";
 
 export type ViewerPhoto = { id: string; url: string; caption?: string | null };
 
@@ -69,6 +70,9 @@ export function PhotoViewer({
   const focus = useRef({ x: 0.5, y: 0.5 });
 
   const pageZoomed = useSyncExternalStore(subscribePageZoom, pageIsZoomed, () => false);
+  // Shown standing up; nothing until that is worked out, rather than a flash
+  // of it on its side.
+  const shownUrl = useUpright(open ? photos[index].url : null);
 
   function step(delta: number) {
     if (index === null) return;
@@ -197,9 +201,10 @@ export function PhotoViewer({
             : "grid grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,1fr)] place-items-center overflow-hidden p-2 [container-type:size]"
         )}
       >
-        <Image
+        {shownUrl ? <Image
+          key={shownUrl}
           ref={imgRef}
-          src={photo.url}
+          src={shownUrl}
           alt={photo.caption || "รูปหน้างาน"}
           // The real proportions are not known here; these only stand in until
           // the file arrives, and width/height auto hand over to the file's own.
@@ -239,7 +244,7 @@ export function PhotoViewer({
               y: (e.clientY - box.top) / box.height,
             });
           }}
-        />
+        /> : null}
 
         {/* Out of the way while enlarged — they would sit on the photo and
             scroll off with it. */}

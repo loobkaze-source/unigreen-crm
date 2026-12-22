@@ -3,6 +3,7 @@
 import { useId, useMemo, useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import Image from "next/image";
+import { UprightImg } from "@/components/ui/upright-img";
 import { useRouter } from "next/navigation";
 import {
   ArrowLeft,
@@ -1206,7 +1207,7 @@ export function WorkOrderDetail({
                         >
                           <div
                             className={cn(
-                              "group relative aspect-square cursor-move overflow-hidden rounded-md border border-border bg-muted",
+                              "group relative aspect-[3/4] cursor-move overflow-hidden rounded-md border border-border bg-muted",
                               // Where the dragged photo would land: here,
                               // and this one moves along one place.
                               dropAt?.tile === ph.id &&
@@ -1230,13 +1231,12 @@ export function WorkOrderDetail({
                               className="absolute inset-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
                               aria-label="เปิดดูรูป"
                             >
-                              <Image
+                              <UprightImg
                                 src={ph.url}
+                                maxEdge={480}
                                 alt={ph.caption || "รูปหน้างาน"}
-                                fill
                                 draggable={false}
-                                sizes="(max-width: 640px) 34vw, 128px"
-                                className="object-cover"
+                                className="absolute inset-0 h-full w-full object-cover"
                               />
                             </div>
                             {/* row-actions: shown on hover under a mouse and

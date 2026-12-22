@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { ArrowLeft, Loader2, Printer } from "lucide-react";
 import { LinkPending } from "@/components/ui/link-pending";
+import { whenUpright } from "@/components/ui/upright-img";
 
 /** The only two controls on the page, and neither of them prints. */
 export function PrintBar({ backHref }: { backHref: string }) {
@@ -37,6 +38,9 @@ export function PrintBar({ backHref }: { backHref: string }) {
       } catch {
         // A browser without the font API just prints a beat earlier.
       }
+      // Photos lying on their side are turned first, and drawn a frame later.
+      await whenUpright();
+      await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
       await Promise.all(
         Array.from(document.images)
           .filter((img) => !img.complete)
