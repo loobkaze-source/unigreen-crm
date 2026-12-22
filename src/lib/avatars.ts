@@ -2,8 +2,11 @@
  * The avatar faces a member can pick from, cut out of the sheet in avatar/ by
  * scripts/crop-avatars.mjs. Change the sheet, re-run the script, and set the
  * count here to whatever it reports.
+ *
+ * Faces past the sheet were added by hand as single files (av-61 onward), so
+ * the script leaves them alone: count them in on top of what it reports.
  */
-const COUNT = 60;
+const COUNT = 61;
 
 export const AVATARS = Array.from(
   { length: COUNT },
