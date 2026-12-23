@@ -20,9 +20,9 @@ import {
   Wrench,
 } from "lucide-react";
 import type { Case, CaseStatus, SlaPriority, WorkOrderStatus } from "@/lib/database.types";
-import { proposedDue, slaCountsToFix, slaDueLabel, slaMeta, slaState, type SlaRegion } from "@/lib/sla";
+import { proposedDue, slaCountsToFix, slaDueLabel, slaMeta, type SlaRegion } from "@/lib/sla";
+import { SlaStateBadge } from "@/components/app/sla-state-badge";
 import { SlaPicker } from "@/components/app/sla-picker";
-import { useNow } from "@/lib/use-now";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -38,8 +38,9 @@ import { cn } from "@/lib/utils";
 import { bangkokInputToIso, fmtDate, fmtDateTime, isoToBangkokInput } from "@/lib/format";
 import { createClient } from "@/lib/supabase/client";
 import { shrinkImage } from "@/lib/image";
-import { canMoveCase, isCaseClosed } from "@/lib/case-status";
+import { canMoveCase } from "@/lib/case-status";
 import { CASE_STATUS, caseStatusMeta } from "../constants";
+import { AcceptMark } from "../../work-orders/accept-mark";
 import { SEEKING, billingBadgeText, billingMeta, seekingTech, statusMeta as woStatusMeta, woCode, woTypeOptions } from "../../work-orders/constants";
 import {
   saveCase,
@@ -153,12 +154,7 @@ export function CaseDetail({
   const [dueAuto, setDueAuto] = useState(!caseRow.sla_due_at);
   // Where an EV station is, for its resolution time (not stored).
   const [slaRegion, setSlaRegion] = useState<SlaRegion>("metro");
-  const now = useNow();
   const sla = slaMeta(caseRow.sla_priority);
-  const slaNow =
-    now === null && !respondedAt && !isCaseClosed(caseRow.status)
-      ? null
-      : slaState(caseRow, respondedAt, now ?? 0);
   // Resync when the server row actually changes (a save elsewhere) — but a
   // background refresh must not wipe what's being typed.
   const [prevUpdated, setPrevUpdated] = useState(caseRow.updated_at);
@@ -345,7 +341,7 @@ export function CaseDetail({
           {sla ? (
             <div className="mt-2 flex flex-wrap items-center gap-1.5 text-sm">
               <Badge tone={sla.tone}>SLA {sla.short}</Badge>
-              {slaNow ? <Badge tone={slaNow.tone}>{slaNow.label}</Badge> : null}
+              <SlaStateBadge c={caseRow} stoppedAt={respondedAt} />
               <span className="min-w-0 break-words text-muted-foreground">
                 {sla.label} · {slaDueLabel(caseRow.sla_priority)} {fmtDateTime(caseRow.sla_due_at)}
                 {respondedAt
@@ -726,7 +722,15 @@ export function CaseDetail({
                       </div>
                       <div className="mt-0.5 flex flex-wrap gap-x-3 text-xs text-muted-foreground">
                         {w.technicianName ? (
-                          <span className="min-w-0 break-words">ช่าง {w.technicianName}</span>
+                          <span className="min-w-0 break-words">
+                            ช่าง {w.technicianName}
+                            <AcceptMark w={w} named />
+                          </span>
+                        ) : seekingTech(w) ? (
+                          <span className="min-w-0 break-words">
+                            {w.status === "declined" ? "ช่างปฏิเสธงาน" : "ยังไม่มีช่าง"}
+                            <AcceptMark w={w} named={false} />
+                          </span>
                         ) : null}
                         {w.scheduled_start ? (
                           <span className="whitespace-nowrap">

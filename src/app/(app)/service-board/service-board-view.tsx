@@ -34,6 +34,7 @@ import {
 import { CASE_STATUS, caseStatusMeta } from "../cases/constants";
 import type { CaseStatus, SlaPriority } from "@/lib/database.types";
 import { slaMeta, slaState } from "@/lib/sla";
+import { SlaStateBadge } from "@/components/app/sla-state-badge";
 import { useNow } from "@/lib/use-now";
 import { MonthCalendar, type CalendarItem } from "@/components/app/month-calendar";
 import {
@@ -590,11 +591,10 @@ export function ServiceBoardView({
                         {(() => {
                           const p = slaMeta(c.sla_priority);
                           if (!p) return null;
-                          const st = now === null ? null : slaState(c, c.responded_at, now);
                           return (
                             <>
                               <Badge tone={p.tone}>{p.short}</Badge>
-                              {st ? <Badge tone={st.tone}>{st.label}</Badge> : null}
+                              <SlaStateBadge c={c} stoppedAt={c.responded_at} />
                             </>
                           );
                         })()}

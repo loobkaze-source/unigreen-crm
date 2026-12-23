@@ -17,10 +17,10 @@ import {
   X,
 } from "lucide-react";
 import type { Case, CaseStatus, SlaPriority } from "@/lib/database.types";
-import { proposedDue, slaMeta, slaState, type SlaRegion } from "@/lib/sla";
-import { canMoveCase, isCaseClosed } from "@/lib/case-status";
+import { proposedDue, slaMeta, type SlaRegion } from "@/lib/sla";
+import { SlaStateBadge } from "@/components/app/sla-state-badge";
+import { canMoveCase } from "@/lib/case-status";
 import { SlaPicker } from "@/components/app/sla-picker";
-import { useNow } from "@/lib/use-now";
 import { createClient } from "@/lib/supabase/client";
 import { shrinkImage } from "@/lib/image";
 import { PageHeader } from "@/components/app/page-header";
@@ -245,7 +245,6 @@ export function CasesView({
   // Where an EV station is, for its resolution time. Not stored: once the due
   // time is saved, that is the promise.
   const [slaRegion, setSlaRegion] = useState<SlaRegion>("metro");
-  const now = useNow();
   // Affected assets (checkbox picker) + their reported condition.
   const [assetSel, setAssetSel] = useState<AssetSel>({});
   // Files chosen in the form; uploaded after the case is saved (so a brand-new
@@ -771,7 +770,6 @@ export function CasesView({
                         <SlaBadges
                           c={c}
                           respondedAt={respondedAt[c.id] ?? null}
-                          now={now}
                           named
                         />
                       </>
@@ -937,7 +935,7 @@ export function CasesView({
                         {c.case_date ? fmtDate(c.case_date) : "—"}
                       </td>
                       <td className="px-4 py-3">
-                        <SlaCell c={c} respondedAt={respondedAt[c.id] ?? null} now={now} />
+                        <SlaCell c={c} respondedAt={respondedAt[c.id] ?? null} />
                       </td>
                       <td className="px-4 py-3">
                         <div className="flex flex-wrap gap-1">
@@ -1497,25 +1495,21 @@ export function CasesView({
 function SlaBadges({
   c,
   respondedAt,
-  now,
   named = false,
 }: {
   c: Case;
   respondedAt: string | null;
-  now: number | null;
   named?: boolean;
 }) {
   const meta = slaMeta(c.sla_priority);
   if (!meta) return null;
-  // Until the browser has a clock, an open case shows only its due time.
-  const state = now === null && !respondedAt && !isCaseClosed(c.status) ? null : slaState(c, respondedAt, now ?? 0);
   return (
     <>
       <Badge tone={meta.tone}>
         {named ? "SLA " : null}
         {meta.short}
       </Badge>
-      {state ? <Badge tone={state.tone}>{state.label}</Badge> : null}
+      <SlaStateBadge c={c} stoppedAt={respondedAt} />
     </>
   );
 }
@@ -1524,17 +1518,15 @@ function SlaBadges({
 function SlaCell({
   c,
   respondedAt,
-  now,
 }: {
   c: Case;
   respondedAt: string | null;
-  now: number | null;
 }) {
   if (!slaMeta(c.sla_priority)) return <span className="text-muted-foreground">—</span>;
   return (
     <div className="space-y-1 whitespace-nowrap">
       <div className="flex items-center gap-1">
-        <SlaBadges c={c} respondedAt={respondedAt} now={now} />
+        <SlaBadges c={c} respondedAt={respondedAt} />
       </div>
       {c.sla_due_at ? (
         <div className="text-xs text-muted-foreground">ภายใน {fmtDateTime(c.sla_due_at)}</div>

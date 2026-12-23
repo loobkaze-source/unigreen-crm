@@ -7,8 +7,6 @@ import { format } from "date-fns";
 import { th } from "date-fns/locale";
 import {
   CalendarClock,
-  Check,
-  Hourglass,
   LayoutList,
   Pencil,
   Plus,
@@ -56,6 +54,7 @@ import dynamic from "next/dynamic";
 import type { Option } from "./work-order-modal";
 import { deleteWorkOrder } from "./actions";
 import { SERVICE_BOARDS } from "@/lib/departments";
+import { AcceptMark } from "./accept-mark";
 import { useStoredChoice } from "@/lib/use-stored-choice";
 import { useNow } from "@/lib/use-now";
 import type { Sort } from "@/components/ui/data-table";
@@ -74,38 +73,6 @@ const STATUS_CHOICES: readonly StatusChoice[] = [
   SEEKING_CHIP,
   ...WO_STATUSES.map((s) => s.value),
 ];
-
-/**
- * After the technician's name: a green tick once they have pressed รับงาน, an
- * hourglass while the job still waits for one (not yet answered, or turned
- * down — then there is no name, only the hourglass).
- */
-function Accepted({ w, show }: { w: WorkOrder; show: boolean }) {
-  if (show && w.accepted_at) {
-    return (
-      <Check
-        className="ml-1 inline-block h-4 w-4 align-[-3px] text-green-600 dark:text-green-400"
-        strokeWidth={3}
-        role="img"
-        aria-label="ช่างรับงานแล้ว"
-      >
-        <title>ช่างรับงานแล้ว</title>
-      </Check>
-    );
-  }
-  if (!seekingTech(w)) return null;
-  const why = w.status === "declined" ? "ช่างปฏิเสธงาน" : "รอช่างกดรับงาน";
-  return (
-    <Hourglass
-      className="ml-1 inline-block h-4 w-4 align-[-3px] text-amber-600 dark:text-amber-400"
-      strokeWidth={2.5}
-      role="img"
-      aria-label={why}
-    >
-      <title>{why}</title>
-    </Hourglass>
-  );
-}
 
 /** หาช่าง beside the status, ปฏิเสธงาน included: that job needs a technician too. */
 function SeekingBadge({ w }: { w: WorkOrder }) {
@@ -724,7 +691,7 @@ function WorkOrderRow({
       </td>
       <td className="px-4 py-3 text-muted-foreground">
         {techName || "—"}
-        <Accepted w={w} show={!!techName} />
+        <AcceptMark w={w} named={!!techName} />
       </td>
       <td className="whitespace-nowrap px-4 py-3 tabular-nums text-muted-foreground">
         {w.scheduled_start ? fmtDateTime(w.scheduled_start) : "—"}
@@ -870,7 +837,7 @@ function JobCard({
           </span>
           <span className="truncate">
             {techName ? `ช่าง ${techName}` : "ยังไม่มอบหมายช่าง"}
-            <Accepted w={w} show={!!techName} />
+            <AcceptMark w={w} named={!!techName} />
           </span>
         </>
       }

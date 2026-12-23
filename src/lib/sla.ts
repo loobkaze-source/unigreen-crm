@@ -146,6 +146,18 @@ export function fmtSpan(ms: number): string {
   return `${m} นาที`;
 }
 
+/**
+ * A running clock: "22:36:05" (hours:minutes:seconds), "2 วัน 04:12:05" from a
+ * day up. Whole seconds, rounded down.
+ */
+export function fmtClock(ms: number): string {
+  const sec = Math.max(0, Math.floor(ms / 1000));
+  const d = Math.floor(sec / 86400);
+  const pad = (n: number) => String(n).padStart(2, "0");
+  const clock = `${pad(Math.floor((sec % 86400) / 3600))}:${pad(Math.floor((sec % 3600) / 60))}:${pad(sec % 60)}`;
+  return d > 0 ? `${d} วัน ${clock}` : clock;
+}
+
 export type SlaState = {
   key: "met" | "missed" | "due" | "overdue" | "unrecorded";
   label: string;
@@ -181,8 +193,8 @@ export function slaState(
       tone: "muted",
     };
   return now <= due
-    ? { key: "due", label: `เหลือ ${fmtSpan(due - now)}`, tone: due - now < 2 * HOUR ? "warning" : "info" }
-    : { key: "overdue", label: `เลยกำหนด ${fmtSpan(now - due)}`, tone: "danger" };
+    ? { key: "due", label: `เหลือ ${fmtClock(due - now)}`, tone: due - now < 2 * HOUR ? "warning" : "info" }
+    : { key: "overdue", label: `เลยกำหนด ${fmtClock(now - due)}`, tone: "danger" };
 }
 
 /** What `slaStop` reads off a case's work orders. */

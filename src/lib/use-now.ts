@@ -37,3 +37,38 @@ export function useNow(): number | null {
     () => null
   );
 }
+
+/*
+ * The same, ticking every second: for a running clock such as the SLA
+ * countdown. Only what shows the seconds should use it, so a whole page is
+ * not drawn again every second.
+ */
+let nowS = Date.now();
+const listenersS = new Set<() => void>();
+let timerS: ReturnType<typeof setInterval> | null = null;
+
+function subscribeS(cb: () => void) {
+  listenersS.add(cb);
+  if (!timerS) {
+    nowS = Date.now();
+    timerS = setInterval(() => {
+      nowS = Date.now();
+      listenersS.forEach((l) => l());
+    }, 1000);
+  }
+  return () => {
+    listenersS.delete(cb);
+    if (!listenersS.size && timerS) {
+      clearInterval(timerS);
+      timerS = null;
+    }
+  };
+}
+
+export function useNowSeconds(): number | null {
+  return useSyncExternalStore(
+    subscribeS,
+    () => nowS,
+    () => null
+  );
+}
