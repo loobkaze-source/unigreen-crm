@@ -252,6 +252,29 @@ export function slaStop(
   return slaCountsToFix(priority) ? lastFix(jobs) : firstStart(jobs);
 }
 
+/** A case's SLA while its clock is still running: what a countdown needs. */
+export type RunningSla = { sla_priority: SlaPriority; sla_due_at: string; status: string };
+
+/**
+ * The SLA of a job's case if its clock is still running, else null: no SLA, a
+ * closed case, or a clock already stopped (another job on the case got there).
+ */
+export function runningSla(
+  c:
+    | {
+        sla_priority: SlaPriority | null;
+        sla_due_at: string | null;
+        status: string;
+        work_orders?: SlaJob[] | null;
+      }
+    | null
+    | undefined
+): RunningSla | null {
+  if (!c?.sla_priority || !c.sla_due_at || isCaseClosed(c.status)) return null;
+  if (slaStop(c.sla_priority, c.work_orders)) return null;
+  return { sla_priority: c.sla_priority, sla_due_at: c.sla_due_at, status: c.status };
+}
+
 /**
  * The priority a work order raised on an SLA case starts at, and why.
  *

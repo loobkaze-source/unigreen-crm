@@ -8,6 +8,8 @@ import { ASSET_LABEL_COLUMNS, assetLabel } from "@/lib/asset";
 import { WorkOrderDetail } from "./work-order-detail";
 import { canApproveJobs } from "@/lib/roles";
 import { loadVisibleWorkOrder } from "./load-work-order";
+import { SLA_JOB_COLUMNS, runningSla } from "@/lib/sla";
+import { seekingTech } from "../constants";
 
 /** A to-one embed comes back as an object; the generated types say array. */
 const one = <T,>(v: T | T[] | null | undefined): T | null =>
@@ -87,7 +89,9 @@ export default async function WorkOrderDetailPage({
     workOrder.case_id
       ? supabase
           .from("cases")
-          .select("code, number, subject")
+          .select(
+            `code, number, subject, sla_priority, sla_due_at, status, work_orders(${SLA_JOB_COLUMNS})`
+          )
           .eq("id", workOrder.case_id)
           .maybeSingle()
       : Promise.resolve({ data: null, error: null }),
@@ -192,7 +196,11 @@ export default async function WorkOrderDetailPage({
   const contact =
     row<ContactRow>(contactRes) ??
     one(siteRow?.contacts as ContactRow | ContactRow[] | null | undefined);
-  const caseRow = row<{ code: string | null; number: number | null; subject: string }>(caseRes);
+  const caseRow = row<
+    { code: string | null; number: number | null; subject: string } & NonNullable<
+      Parameters<typeof runningSla>[0]
+    >
+  >(caseRes);
   const contractRow = row<{ contract_no: string | null; title: string; sites: unknown }>(
     contractRes
   );
@@ -257,6 +265,7 @@ export default async function WorkOrderDetailPage({
       assets={linkedAssets}
       contractName={contractName}
       caseName={caseName}
+      sla={seekingTech(workOrder) ? runningSla(caseRow) : null}
       assetIds={assetIds}
       crewIds={crewIds}
       faultCodes={faultCodes}

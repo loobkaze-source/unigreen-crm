@@ -3,6 +3,8 @@ import type { WorkOrder } from "@/lib/database.types";
 import { WorkOrdersView } from "./work-orders-view";
 import { searchedRecordNumber } from "@/lib/search";
 import { requireFullAccess } from "@/lib/page-access";
+import { SLA_JOB_COLUMNS, runningSla, type RunningSla } from "@/lib/sla";
+import { seekingTech } from "./constants";
 
 const WO_PAGE_LIMIT = 200;
 
@@ -43,7 +45,10 @@ export default async function WorkOrdersPage({
   const woBase = () => {
     const q = supabase
       .from("work_orders")
-      .select("*, work_order_assets(equipment_id), companies(name), cases(customer_wo_ref)")
+      .select(
+        // The case's own jobs say whether its SLA clock has stopped (slaStop).
+        `*, work_order_assets(equipment_id), companies(name), cases(customer_wo_ref, sla_priority, sla_due_at, status, work_orders(${SLA_JOB_COLUMNS}))`
+      )
       .eq("org_id", org.id);
     return searchOr ? q.or(searchOr) : q;
   };
@@ -85,7 +90,9 @@ export default async function WorkOrdersPage({
   type Row = WorkOrder & {
     work_order_assets?: { equipment_id: string }[];
     companies?: { name: string } | null;
-    cases?: { customer_wo_ref: string | null } | null;
+    cases?:
+      | ({ customer_wo_ref: string | null } & NonNullable<Parameters<typeof runningSla>[0]>)
+      | null;
   };
   const recent = rows(woRes) as Row[];
   const byId = new Map(recent.map((w) => [w.id as string, w]));
@@ -100,9 +107,13 @@ export default async function WorkOrdersPage({
   // The customer's own number for the job: as the case gives it (WO266436),
   // else the JOB NO. typed on the service report.
   const customerNos: Record<string, string> = {};
+  // For a job still หาช่าง, how long its case's SLA leaves to find someone.
+  const slaByWo: Record<string, RunningSla> = {};
   const workOrders = merged.map(({ work_order_assets, companies, cases, ...w }) => {
     const no = cases?.customer_wo_ref?.trim() || w.customer_job_no?.trim();
     if (no) customerNos[w.id] = no;
+    const sla = seekingTech(w) ? runningSla(cases) : null;
+    if (sla) slaByWo[w.id] = sla;
     if (work_order_assets?.length)
       assetIdsByWo[w.id] = work_order_assets.map((l) => l.equipment_id);
     if (w.company_id && companies?.name) companyNames[w.company_id] = companies.name;
@@ -129,6 +140,7 @@ export default async function WorkOrdersPage({
       technicians={technicians ?? []}
       companyNames={companyNames}
       customerNos={customerNos}
+      slaByWo={slaByWo}
       assetIdsByWo={assetIdsByWo}
     />
   );

@@ -55,6 +55,8 @@ import type { Option } from "./work-order-modal";
 import { deleteWorkOrder } from "./actions";
 import { SERVICE_BOARDS } from "@/lib/departments";
 import { AcceptMark } from "./accept-mark";
+import { RunningSlaBadges } from "@/components/app/running-sla";
+import type { RunningSla } from "@/lib/sla";
 import { useStoredChoice } from "@/lib/use-stored-choice";
 import { useNow } from "@/lib/use-now";
 import type { Sort } from "@/components/ui/data-table";
@@ -93,6 +95,7 @@ export function WorkOrdersView({
   technicians,
   companyNames,
   customerNos,
+  slaByWo,
   assetIdsByWo,
   initialQuery = "",
   initialCaseId = null,
@@ -106,6 +109,8 @@ export function WorkOrdersView({
   companyNames: Record<string, string>;
   /** The customer's own number for each job that has one, by job id. */
   customerNos?: Record<string, string>;
+  /** The running SLA of each หาช่าง job's case, by job id. */
+  slaByWo?: Record<string, RunningSla>;
   assetIdsByWo: Record<string, string[]>;
   initialQuery?: string;
   /** Set by ?case=… — open the form already filled in from that case. */
@@ -518,6 +523,7 @@ export function WorkOrdersView({
                   techName={techName(w.technician_id)}
                   companyName={companyName(w.company_id)}
                   customerNo={customerNos?.[w.id]}
+                  sla={slaByWo?.[w.id]}
                   showDate
                   actions={
                     <JobActions
@@ -549,6 +555,7 @@ export function WorkOrdersView({
                     techName={techName(w.technician_id)}
                     companyName={companyName(w.company_id)}
                   customerNo={customerNos?.[w.id]}
+                  sla={slaByWo?.[w.id]}
                     onEdit={(e) => openEdit(w, e)}
                     onDelete={(e) => remove(w, e)}
                   />
@@ -576,6 +583,7 @@ export function WorkOrdersView({
                       techName={techName(w.technician_id)}
                       companyName={companyName(w.company_id)}
                   customerNo={customerNos?.[w.id]}
+                  sla={slaByWo?.[w.id]}
                     />
                   ))}
                 </div>
@@ -594,6 +602,7 @@ export function WorkOrdersView({
                       techName={techName(w.technician_id)}
                       companyName={companyName(w.company_id)}
                   customerNo={customerNos?.[w.id]}
+                  sla={slaByWo?.[w.id]}
                     />
                   ))}
                 </div>
@@ -636,6 +645,7 @@ function WorkOrderRow({
   techName,
   companyName,
   customerNo,
+  sla,
   onEdit,
   onDelete,
 }: {
@@ -643,6 +653,7 @@ function WorkOrderRow({
   techName?: string;
   companyName?: string;
   customerNo?: string;
+  sla?: RunningSla;
   onEdit: (e: React.MouseEvent) => void;
   onDelete: (e: React.MouseEvent) => void;
 }) {
@@ -692,6 +703,11 @@ function WorkOrderRow({
       <td className="px-4 py-3 text-muted-foreground">
         {techName || "—"}
         <AcceptMark w={w} named={!!techName} />
+        {sla ? (
+          <div className="mt-1">
+            <RunningSlaBadges sla={sla} />
+          </div>
+        ) : null}
       </td>
       <td className="whitespace-nowrap px-4 py-3 tabular-nums text-muted-foreground">
         {w.scheduled_start ? fmtDateTime(w.scheduled_start) : "—"}
@@ -779,6 +795,7 @@ function JobCard({
   techName,
   companyName,
   customerNo,
+  sla,
   showDate = false,
   actions,
 }: {
@@ -786,6 +803,7 @@ function JobCard({
   techName?: string;
   companyName?: string;
   customerNo?: string;
+  sla?: RunningSla;
   showDate?: boolean;
   /** Edit / delete, for the list's cards; the schedule's carry none. */
   actions?: React.ReactNode;
@@ -813,6 +831,7 @@ function JobCard({
           <CustomerJobNo no={customerNo} />
           <Badge tone={s.tone}>{s.label}</Badge>
           <SeekingBadge w={w} />
+          <RunningSlaBadges sla={sla} />
           <PriorityBadge w={w} />
         </>
       }

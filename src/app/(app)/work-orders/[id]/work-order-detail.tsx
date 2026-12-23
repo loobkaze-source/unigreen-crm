@@ -54,6 +54,8 @@ import { cn, formatCurrency } from "@/lib/utils";
 import { shrinkImage } from "@/lib/image";
 import { SignaturePad } from "@/components/app/signature-pad";
 import { DeclineDialog } from "@/components/app/decline-dialog";
+import { RunningSlaBadges } from "@/components/app/running-sla";
+import type { RunningSla } from "@/lib/sla";
 import {
   DiagnosisCard,
   ServiceReportCard,
@@ -208,6 +210,7 @@ export function WorkOrderDetail({
   assets,
   contractName,
   caseName,
+  sla = null,
   assetIds,
   crewIds,
   faultCodes,
@@ -243,6 +246,8 @@ export function WorkOrderDetail({
   /** The contract or case the job answers, as the pickers name them. */
   contractName?: string;
   caseName?: string;
+  /** The case's SLA while its clock runs and the job is still หาช่าง. */
+  sla?: RunningSla | null;
   assetIds: string[];
   /** Technicians recorded as having been on site. */
   crewIds: string[];
@@ -672,6 +677,7 @@ export function WorkOrderDetail({
             {seekingTech(workOrder) ? (
               <Badge tone={SEEKING.tone}>{SEEKING.label}</Badge>
             ) : null}
+            <RunningSlaBadges sla={sla} />
             <Badge tone={p.tone}>{p.label}</Badge>
           </div>
           <h1 className="mt-1 break-words text-xl font-bold tracking-tight">
