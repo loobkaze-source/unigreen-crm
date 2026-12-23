@@ -706,7 +706,7 @@ export async function acceptWorkOrder(id: string): Promise<ActionResult> {
     myTechnicianId(ctx),
     supabase
       .from("work_orders")
-      .select("technician_id, accepted_at")
+      .select("technician_id, accepted_at, status, scheduled_start")
       .eq("id", id)
       .eq("org_id", org.id)
       .maybeSingle(),
@@ -719,9 +719,12 @@ export async function acceptWorkOrder(id: string): Promise<ActionResult> {
   if (!techId || wo.technician_id !== techId) return fail(NOT_YOURS);
   if (wo.accepted_at) return ok(id); // already accepted, nothing to do
 
+  // A job still ใหม่ that has a time is, once accepted, booked: นัดหมายแล้ว.
+  // One with no time stays ใหม่ until someone gives it one.
+  const booked = wo.status === "new" && wo.scheduled_start ? { status: "scheduled" as const } : {};
   const { error } = await supabase
     .from("work_orders")
-    .update({ accepted_at: new Date().toISOString(), accepted_by: userId })
+    .update({ accepted_at: new Date().toISOString(), accepted_by: userId, ...booked })
     .eq("id", id)
     .eq("org_id", org.id);
   if (error) return fail(error.message);
