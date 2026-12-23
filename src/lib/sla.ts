@@ -147,7 +147,7 @@ export function fmtSpan(ms: number): string {
 }
 
 /**
- * A running clock: "22:36:05" (hours:minutes:seconds), "2 วัน 04:12:05" from a
+ * A running clock: "22:36:05" (hours:minutes:seconds), "2D 04:12:05" from a
  * day up. Whole seconds, rounded down.
  */
 export function fmtClock(ms: number): string {
@@ -155,7 +155,7 @@ export function fmtClock(ms: number): string {
   const d = Math.floor(sec / 86400);
   const pad = (n: number) => String(n).padStart(2, "0");
   const clock = `${pad(Math.floor((sec % 86400) / 3600))}:${pad(Math.floor((sec % 3600) / 60))}:${pad(sec % 60)}`;
-  return d > 0 ? `${d} วัน ${clock}` : clock;
+  return d > 0 ? `${d}D ${clock}` : clock;
 }
 
 export type SlaState = {
