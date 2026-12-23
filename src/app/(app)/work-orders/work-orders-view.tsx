@@ -73,9 +73,9 @@ const STATUS_CHOICES: readonly StatusChoice[] = [
   ...WO_STATUSES.map((s) => s.value),
 ];
 
-/** หาช่าง beside the status; ปฏิเสธงาน already says no one has the job. */
+/** หาช่าง beside the status, ปฏิเสธงาน included: that job needs a technician too. */
 function SeekingBadge({ w }: { w: WorkOrder }) {
-  return seekingTech(w) && w.status !== "declined" ? (
+  return seekingTech(w) ? (
     <Badge tone={SEEKING.tone}>{SEEKING.label}</Badge>
   ) : null;
 }

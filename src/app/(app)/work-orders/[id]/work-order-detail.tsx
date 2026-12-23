@@ -669,7 +669,7 @@ export function WorkOrderDetail({
               {woCode(workOrder)}
             </span>
             <Badge tone={s.tone}>{s.label}</Badge>
-            {seekingTech(workOrder) && workOrder.status !== "declined" ? (
+            {seekingTech(workOrder) ? (
               <Badge tone={SEEKING.tone}>{SEEKING.label}</Badge>
             ) : null}
             <Badge tone={p.tone}>{p.label}</Badge>

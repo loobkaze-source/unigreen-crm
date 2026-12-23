@@ -716,7 +716,7 @@ export function CaseDetail({
                         </span>
                         <span className="flex shrink-0 gap-1">
                           <Badge tone={s.tone}>{s.label}</Badge>
-                          {seekingTech(w) && w.status !== "declined" ? (
+                          {seekingTech(w) ? (
                             <Badge tone={SEEKING.tone}>{SEEKING.label}</Badge>
                           ) : null}
                         </span>
