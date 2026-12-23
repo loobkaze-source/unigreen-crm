@@ -43,6 +43,8 @@ import {
   billingMeta,
   jobClassLabel,
   priorityMeta,
+  SEEKING,
+  seekingTech,
   statusMeta,
   typeLabel,
   woCode,
@@ -61,10 +63,21 @@ const SOONEST: NonNullable<Sort> = { key: "scheduled_start", dir: "asc", soonest
 /** Filter value for jobs with no board — not a real board key. */
 const NO_BOARD = "__none__";
 const BOARD_CHOICES: readonly string[] = ["all", ...SERVICE_BOARDS.map((b) => b.value), NO_BOARD];
-const STATUS_CHOICES: readonly (WorkOrderStatus | "all")[] = [
+/** Chip value for หาช่าง, which is read from accepted_at, not a stored status. */
+const SEEKING_CHIP = "seeking";
+type StatusChoice = WorkOrderStatus | "all" | typeof SEEKING_CHIP;
+const STATUS_CHOICES: readonly StatusChoice[] = [
   "all",
+  SEEKING_CHIP,
   ...WO_STATUSES.map((s) => s.value),
 ];
+
+/** หาช่าง beside the status; ปฏิเสธงาน already says no one has the job. */
+function SeekingBadge({ w }: { w: WorkOrder }) {
+  return seekingTech(w) && w.status !== "declined" ? (
+    <Badge tone={SEEKING.tone}>{SEEKING.label}</Badge>
+  ) : null;
+}
 
 // Loaded on demand — the 500-line modal stays out of the list page's chunk,
 // and its pickers' options are fetched when it opens (form-options.ts).
@@ -121,7 +134,7 @@ export function WorkOrdersView({
   }, [query, router, lastPushedQ]);
   // Opens on ใหม่, the jobs nobody has scheduled yet; after that, on the
   // status picked last time in this browser.
-  const [statusFilter, setStatusFilter] = useStoredChoice<WorkOrderStatus | "all">(
+  const [statusFilter, setStatusFilter] = useStoredChoice<StatusChoice>(
     "work-orders.status",
     STATUS_CHOICES,
     "new"
@@ -208,7 +221,12 @@ export function WorkOrdersView({
     return m;
   }, [inBoard]);
   const filtered = useMemo(
-    () => (statusFilter === "all" ? inBoard : inBoard.filter((w) => w.status === statusFilter)),
+    () =>
+      statusFilter === "all"
+        ? inBoard
+        : statusFilter === SEEKING_CHIP
+          ? inBoard.filter(seekingTech)
+          : inBoard.filter((w) => w.status === statusFilter),
     [inBoard, statusFilter]
   );
 
@@ -444,6 +462,13 @@ export function WorkOrdersView({
           >
             ทั้งหมด
           </Chip>
+          <Chip
+            active={statusFilter === SEEKING_CHIP}
+            onClick={() => setStatusFilter(SEEKING_CHIP)}
+            count={inBoard.filter(seekingTech).length}
+          >
+            {SEEKING.label}
+          </Chip>
           {WO_STATUSES.map((s) => (
             <Chip
               key={s.value}
@@ -657,7 +682,10 @@ function WorkOrderRow({
         ) : null}
       </td>
       <td className="px-4 py-3">
-        <Badge tone={s.tone}>{s.label}</Badge>
+        <div className="flex flex-wrap gap-1">
+          <Badge tone={s.tone}>{s.label}</Badge>
+          <SeekingBadge w={w} />
+        </div>
       </td>
       <td className="px-4 py-3 text-muted-foreground">{techName || "—"}</td>
       <td className="whitespace-nowrap px-4 py-3 tabular-nums text-muted-foreground">
@@ -779,6 +807,7 @@ function JobCard({
         <>
           <CustomerJobNo no={customerNo} />
           <Badge tone={s.tone}>{s.label}</Badge>
+          <SeekingBadge w={w} />
           <PriorityBadge w={w} />
         </>
       }

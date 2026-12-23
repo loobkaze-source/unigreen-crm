@@ -40,7 +40,7 @@ import { createClient } from "@/lib/supabase/client";
 import { shrinkImage } from "@/lib/image";
 import { canMoveCase, isCaseClosed } from "@/lib/case-status";
 import { CASE_STATUS, caseStatusMeta } from "../constants";
-import { billingMeta, statusMeta as woStatusMeta, woCode, woTypeOptions } from "../../work-orders/constants";
+import { SEEKING, billingMeta, seekingTech, statusMeta as woStatusMeta, woCode, woTypeOptions } from "../../work-orders/constants";
 import {
   saveCase,
   updateCaseStatus,
@@ -64,6 +64,7 @@ type CaseWorkOrder = {
   title: string;
   status: string;
   job_class: string | null;
+  accepted_at: string | null;
   scheduled_start: string | null;
   completed_at: string | null;
   technicianName: string | null;
@@ -713,9 +714,12 @@ export function CaseDetail({
                         <span className="min-w-0 truncate font-mono text-xs text-muted-foreground">
                           {woCode(w)}
                         </span>
-                        <Badge tone={s.tone} className="shrink-0">
-                          {s.label}
-                        </Badge>
+                        <span className="flex shrink-0 gap-1">
+                          <Badge tone={s.tone}>{s.label}</Badge>
+                          {seekingTech(w) && w.status !== "declined" ? (
+                            <Badge tone={SEEKING.tone}>{SEEKING.label}</Badge>
+                          ) : null}
+                        </span>
                       </div>
                       <div className="mt-0.5 line-clamp-2 break-words text-sm font-medium">
                         {w.title}

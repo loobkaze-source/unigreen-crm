@@ -5,6 +5,7 @@ import { CasesView } from "./cases-view";
 import { searchedRecordNumber } from "@/lib/search";
 import { requireFullAccess } from "@/lib/page-access";
 import { CASE_DEPTS } from "./constants";
+import { seekingTech } from "../work-orders/constants";
 import { SLA_JOB_COLUMNS, slaStop, type SlaJob } from "@/lib/sla";
 import type { SlaPriority } from "@/lib/database.types";
 
@@ -27,7 +28,7 @@ export default async function CasesPage({
       .select(
         // work_orders: when each job started and finished, which is when the
         // case's SLA clock stops (see slaStop).
-        `*, case_attachments(id, path, name, mime, created_at), case_assets(equipment_id, condition, equipment(name, serial_number)), work_orders(${SLA_JOB_COLUMNS}, billing)`
+        `*, case_attachments(id, path, name, mime, created_at), case_assets(equipment_id, condition, equipment(name, serial_number)), work_orders(${SLA_JOB_COLUMNS}, billing, accepted_at)`
       )
       .eq("org_id", org.id);
   const newest = <Q extends { order: (c: string, o: object) => Q }>(q: Q) =>
@@ -201,11 +202,20 @@ export default async function CasesPage({
     if (kind) billingByCase[c.id as string] = kind;
   }
 
+  /** Case id → how many of its jobs no technician has accepted yet (หาช่าง). */
+  const seekingByCase: Record<string, number> = {};
+  for (const c of cases) {
+    const n = ((c as { work_orders?: { status: string; accepted_at: string | null }[] }).work_orders ?? [])
+      .filter(seekingTech).length;
+    if (n) seekingByCase[c.id as string] = n;
+  }
+
   return (
     <CasesView
       cases={cases}
       respondedAt={respondedAt}
       billingByCase={billingByCase}
+      seekingByCase={seekingByCase}
       initialQuery={search}
       limitHit={cases.length >= CASES_PAGE_LIMIT}
       companies={companies ?? []}

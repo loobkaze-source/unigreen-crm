@@ -128,5 +128,16 @@ export const woCode = (
 const serial = (n: number | null) =>
   n == null ? "WO-—" : `WO-${String(n).padStart(4, "0")}`;
 
+/**
+ * หาช่าง: a job still waiting to be worked whose technician has not pressed
+ * รับงาน — none given yet, one given who has not answered, or one who turned
+ * it down. Read from accepted_at, not stored, so it ends the moment someone
+ * accepts and comes back if the job is handed to someone else.
+ */
+const SEEKING_STATUSES: readonly string[] = ["new", "scheduled", "on_hold", "declined"];
+export const SEEKING = { label: "หาช่าง", tone: "warning" as Tone };
+export const seekingTech = (w: { status: string; accepted_at: string | null }) =>
+  SEEKING_STATUSES.includes(w.status) && !w.accepted_at;
+
 /** Work finished on site: closed by the technician, whether or not signed off yet. */
 export const WORK_DONE: readonly WorkOrderStatus[] = ["review", "completed"];

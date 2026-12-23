@@ -63,6 +63,8 @@ import { fmtDateTime, fmtTime } from "@/lib/format";
 import {
   WO_STATUSES,
   priorityMeta,
+  SEEKING,
+  seekingTech,
   statusMeta,
   typeLabel,
   woCode,
@@ -667,6 +669,9 @@ export function WorkOrderDetail({
               {woCode(workOrder)}
             </span>
             <Badge tone={s.tone}>{s.label}</Badge>
+            {seekingTech(workOrder) && workOrder.status !== "declined" ? (
+              <Badge tone={SEEKING.tone}>{SEEKING.label}</Badge>
+            ) : null}
             <Badge tone={p.tone}>{p.label}</Badge>
           </div>
           <h1 className="mt-1 break-words text-xl font-bold tracking-tight">

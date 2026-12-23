@@ -59,7 +59,7 @@ import {
   type CaseDept,
 } from "./constants";
 import { useStoredChoice } from "@/lib/use-stored-choice";
-import { WO_BILLING, billingMeta, typeLabel, woTypeOptions } from "../work-orders/constants";
+import { SEEKING, WO_BILLING, billingMeta, typeLabel, woTypeOptions } from "../work-orders/constants";
 import {
   saveCase,
   deleteCase,
@@ -107,18 +107,33 @@ const STATUS = CASE_STATUS;
 const STATUS_CHOICES: readonly (CaseStatus | "all")[] = ["all", ...STATUS.map((s) => s.value)];
 const statusMeta = caseStatusMeta;
 const NO_BILLING: Record<string, string> = {};
+const NO_SEEKING: Record<string, number> = {};
 
 /** มีค่าซ่อม / อยู่ในประกัน / สัญญาบำรุงรักษา, as the case's jobs are marked. */
 function BillingBadge({ kind }: { kind?: string }) {
   const b = kind ? billingMeta(kind) : undefined;
   return b ? <Badge tone={b.tone}>{b.label}</Badge> : null;
 }
+
+/** หาช่าง: jobs on the case that no technician has accepted yet, with how many when more than one. */
+function SeekingBadge({ n }: { n?: number }) {
+  if (!n) return null;
+  return (
+    <Badge tone={SEEKING.tone}>
+      {SEEKING.label}
+      {n > 1 ? ` ${n} ใบ` : ""}
+    </Badge>
+  );
+}
+/** The status column's filter value for cases with a job in หาช่าง. */
+const SEEKING_FILTER = "seeking";
 const BOARD_CHOICES: readonly (CaseDept | "all")[] = ["all", ...CASE_DEPTS];
 
 export function CasesView({
   cases,
   respondedAt,
   billingByCase = NO_BILLING,
+  seekingByCase = NO_SEEKING,
   companies,
   contacts,
   sites,
@@ -138,6 +153,8 @@ export function CasesView({
   respondedAt: Record<string, string>;
   /** Case id → paid / warranty / contract, from its jobs' billing. */
   billingByCase?: Record<string, string>;
+  /** Case id → how many of its jobs no technician has accepted yet. */
+  seekingByCase?: Record<string, number>;
   companies: Option[];
   contacts: (Option & { company_id?: string | null })[];
   sites: SiteOption[];
@@ -413,16 +430,17 @@ export function CasesView({
         // The status and the charge badge under it, so มีค่าซ่อม is one pick.
         filter: {
           kind: "select",
-          accessor: (c) => [c.status, billingByCase[c.id] ?? null],
+          accessor: (c) => [c.status, billingByCase[c.id] ?? null, seekingByCase[c.id] ? SEEKING_FILTER : null],
           options: [
             ...STATUS.map((s) => ({ value: s.value, label: s.label })),
             ...WO_BILLING.map((b) => ({ value: b.value, label: b.label })),
+            { value: SEEKING_FILTER, label: SEEKING.label },
           ],
         },
       },
       { key: "_actions", header: "" },
     ],
-    [companyName, siteName, billingByCase]
+    [companyName, siteName, billingByCase, seekingByCase]
   );
   const table = useDataTable(filtered, columns, {
     initialSort: { key: "case_date", dir: "desc" },
@@ -749,6 +767,7 @@ export function CasesView({
                       <>
                         <Badge tone={meta.tone}>{meta.label}</Badge>
                         <BillingBadge kind={billingByCase[c.id]} />
+                        <SeekingBadge n={seekingByCase[c.id]} />
                         <SlaBadges
                           c={c}
                           respondedAt={respondedAt[c.id] ?? null}
@@ -924,6 +943,7 @@ export function CasesView({
                         <div className="flex flex-wrap gap-1">
                           <Badge tone={meta.tone}>{meta.label}</Badge>
                           <BillingBadge kind={billingByCase[c.id]} />
+                          <SeekingBadge n={seekingByCase[c.id]} />
                         </div>
                       </td>
                       <td className="px-4 py-3">

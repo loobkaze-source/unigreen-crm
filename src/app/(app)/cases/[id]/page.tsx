@@ -37,6 +37,7 @@ type WoRow = {
   status: string;
   job_class: string | null;
   billing: string | null;
+  accepted_at: string | null;
   scheduled_start: string | null;
   started_at: string | null;
   finished_at: string | null;
@@ -90,7 +91,7 @@ export default async function CaseDetailPage({
     supabase
       .from("work_orders")
       .select(
-        "id, number, report_no, title, status, job_class, billing, scheduled_start, started_at, finished_at, completed_at, " +
+        "id, number, report_no, title, status, job_class, billing, accepted_at, scheduled_start, started_at, finished_at, completed_at, " +
           "technicians(name, nickname), work_order_technicians(technicians(name, nickname))"
       )
       .eq("org_id", org.id)
@@ -183,6 +184,7 @@ export default async function CaseDetailPage({
         title: w.title,
         status: w.status,
         job_class: w.job_class,
+        accepted_at: w.accepted_at,
         scheduled_start: w.scheduled_start,
         completed_at: w.completed_at,
         technicianName: w.technicians
