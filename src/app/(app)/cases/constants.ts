@@ -8,7 +8,7 @@ export const CASE_STATUS: {
   tone: "default" | "primary" | "info" | "warning" | "success" | "muted";
 }[] = [
   { value: "open", label: "เปิด", tone: "info" },
-  { value: "in_progress", label: "กำลังดำเนินการ", tone: "warning" },
+  { value: "in_progress", label: "กำลังดำเนินการ", tone: "info" },
   // Waiting on something outside the team (a part, the customer). Same label
   // and tone as a job on hold.
   { value: "on_hold", label: "พักไว้", tone: "default" },

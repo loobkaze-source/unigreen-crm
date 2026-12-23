@@ -59,7 +59,7 @@ import {
   type CaseDept,
 } from "./constants";
 import { useStoredChoice } from "@/lib/use-stored-choice";
-import { SEEKING, WO_BILLING, billingMeta, typeLabel, woTypeOptions } from "../work-orders/constants";
+import { SEEKING, WO_BILLING, billingBadgeText, billingMeta, typeLabel, woTypeOptions } from "../work-orders/constants";
 import {
   saveCase,
   deleteCase,
@@ -112,7 +112,7 @@ const NO_SEEKING: Record<string, number> = {};
 /** มีค่าซ่อม / อยู่ในประกัน / สัญญาบำรุงรักษา, as the case's jobs are marked. */
 function BillingBadge({ kind }: { kind?: string }) {
   const b = kind ? billingMeta(kind) : undefined;
-  return b ? <Badge tone={b.tone}>{b.label}</Badge> : null;
+  return b ? <Badge tone={b.tone}>{billingBadgeText(b.value)}</Badge> : null;
 }
 
 /** หาช่าง: jobs on the case that no technician has accepted yet, with how many when more than one. */

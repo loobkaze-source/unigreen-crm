@@ -44,6 +44,7 @@ import {
   jobClassLabel,
   priorityMeta,
   SEEKING,
+  billingBadgeText,
   seekingTech,
   statusMeta,
   typeLabel,
@@ -675,7 +676,7 @@ function WorkOrderRow({
             {w.job_class ? <Badge tone="info">{jobClassLabel(w.job_class)}</Badge> : null}
             {w.billing ? (
               <Badge tone={billingMeta(w.billing)?.tone ?? "muted"}>
-                {billingMeta(w.billing)?.label}
+                {billingBadgeText(w.billing)}
               </Badge>
             ) : null}
           </div>

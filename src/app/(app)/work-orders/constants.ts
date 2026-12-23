@@ -4,7 +4,7 @@ import type {
   WorkOrderType,
 } from "@/lib/database.types";
 
-type Tone = "default" | "primary" | "success" | "warning" | "danger" | "info" | "muted";
+type Tone = "default" | "primary" | "success" | "warning" | "danger" | "info" | "violet" | "muted";
 
 /**
  * The system the job is on. Not the shape of the visit — CM/PM says whether it
@@ -54,7 +54,7 @@ export const WO_STATUSES: { value: WorkOrderStatus; label: string; tone: Tone }[
   { value: "scheduled", label: "นัดหมายแล้ว", tone: "info" },
   // Turned down by its technician: waiting for the dispatcher to find another.
   { value: "declined", label: "ปฏิเสธงาน", tone: "danger" },
-  { value: "in_progress", label: "กำลังดำเนินการ", tone: "warning" },
+  { value: "in_progress", label: "กำลังดำเนินการ", tone: "info" },
   { value: "on_hold", label: "พักไว้", tone: "default" },
   // Closed by the technician, waiting for an admin to sign it off.
   { value: "review", label: "ตรวจสอบ", tone: "primary" },
@@ -75,9 +75,9 @@ export const WO_JOB_CLASS = [
 ] as const;
 
 export const WO_BILLING = [
-  { value: "warranty", label: "อยู่ในประกัน", tone: "success" as Tone },
+  { value: "warranty", label: "อยู่ในประกัน", tone: "violet" as Tone },
   { value: "contract", label: "สัญญาบำรุงรักษา", tone: "info" as Tone },
-  { value: "paid", label: "มีค่าซ่อม", tone: "warning" as Tone },
+  { value: "paid", label: "มีค่าซ่อม", tone: "success" as Tone, emoji: "💵" },
 ] as const;
 
 /**
@@ -100,6 +100,12 @@ export const jobClassLabel = (v: string | null) =>
   WO_JOB_CLASS.find((x) => x.value === v)?.label ?? v ?? "";
 export const billingMeta = (v: string | null) =>
   WO_BILLING.find((x) => x.value === v);
+/** A charge as its badge reads: มีค่าซ่อม carries a banknote so it is seen at a glance. */
+export const billingBadgeText = (v: string | null) => {
+  const b = billingMeta(v);
+  if (!b) return "";
+  return "emoji" in b ? `${b.emoji} ${b.label}` : b.label;
+};
 
 export const typeLabel = (v: WorkOrderType) =>
   WO_TYPES.find((x) => x.value === v)?.label ?? v;

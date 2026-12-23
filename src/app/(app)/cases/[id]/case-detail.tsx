@@ -40,7 +40,7 @@ import { createClient } from "@/lib/supabase/client";
 import { shrinkImage } from "@/lib/image";
 import { canMoveCase, isCaseClosed } from "@/lib/case-status";
 import { CASE_STATUS, caseStatusMeta } from "../constants";
-import { SEEKING, billingMeta, seekingTech, statusMeta as woStatusMeta, woCode, woTypeOptions } from "../../work-orders/constants";
+import { SEEKING, billingBadgeText, billingMeta, seekingTech, statusMeta as woStatusMeta, woCode, woTypeOptions } from "../../work-orders/constants";
 import {
   saveCase,
   updateCaseStatus,
@@ -333,7 +333,7 @@ export function CaseDetail({
             </span>
             <Badge tone={meta.tone}>{meta.label}</Badge>
             {billing && billingMeta(billing) ? (
-              <Badge tone={billingMeta(billing)!.tone}>{billingMeta(billing)!.label}</Badge>
+              <Badge tone={billingMeta(billing)!.tone}>{billingBadgeText(billing)}</Badge>
             ) : null}
           </div>
           <h1 className="mt-1 break-words text-xl font-bold tracking-tight">{caseRow.subject}</h1>
