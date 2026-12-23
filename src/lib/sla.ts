@@ -1,5 +1,4 @@
 import type { SlaPriority, WorkOrderPriority } from "@/lib/database.types";
-import { bangkokDay } from "@/lib/format";
 import { isCaseClosed } from "@/lib/case-status";
 
 type Tone = "default" | "primary" | "success" | "warning" | "danger" | "info" | "muted";
@@ -39,9 +38,8 @@ export type SlaLevel = {
   /** The promise as the document words it, for the picker and the hint. */
   response: string;
   tone: Tone;
-  /** The tight end of the range: hours, "sbd" for same business day, or
-   *  hours by region. */
-  due: number | "sbd" | Record<SlaRegion, number>;
+  /** The time a new case starts from: hours, or hours by region. */
+  due: number | Record<SlaRegion, number>;
 };
 
 /**
@@ -52,6 +50,11 @@ export type SlaLevel = {
  * one. A case that shows late too early is a phone call; one that shows on
  * time while it is late is a penalty.
  *
+ * P3 is the exception: it starts from 24 hours, not "same day". Shell's eM+
+ * portal gives its level 3 jobs 24 hours from creation, and the same-day
+ * reading marked evening cases late while eM+ still had them on time. The few
+ * same-business-day jobs (eM+ level 2, SBD) need their due time set by hand.
+ *
  * EV: the due time is the resolution the policy guarantees. Its response times
  * (30 min / 1 hr / 4 hr) are an internal target the CRM has no timestamp for,
  * so they are shown, not tracked.
@@ -59,7 +62,7 @@ export type SlaLevel = {
 export const SLA_PRIORITIES: SlaLevel[] = [
   { value: "P5", scheme: "shell", short: "P5", label: "เหตุฉุกเฉิน / น้ำมันหมดทั้งสถานี", response: "4 ชม.", tone: "danger", due: 4 },
   { value: "P4", scheme: "shell", short: "P4", label: "HSSE — ทำให้ปลอดภัย (Make safe)", response: "4 ชม. / ภายในวัน", tone: "danger", due: 4 },
-  { value: "P3", scheme: "shell", short: "P3", label: "อุปกรณ์ใช้งานไม่ได้", response: "ภายในวัน – 24 ชม.", tone: "warning", due: "sbd" },
+  { value: "P3", scheme: "shell", short: "P3", label: "อุปกรณ์ใช้งานไม่ได้", response: "ภายในวัน – 24 ชม.", tone: "warning", due: 24 },
   { value: "P2", scheme: "shell", short: "P2", label: "ใช้งานได้ แต่กระทบการขาย", response: "24 ชม. – 5 วัน", tone: "info", due: 24 },
   { value: "P1", scheme: "shell", short: "P1", label: "ความสวยงาม (Look & feel)", response: "5 – 30 วัน", tone: "muted", due: 5 * 24 },
   {
@@ -110,18 +113,13 @@ export function slaHint(v: SlaPriority | null | undefined): string | null {
   if (!meta) return null;
   if (meta.scheme === "ev")
     return `ตามนโยบาย UGP-POL-SLA-001 ${meta.short}: ${meta.response} — เหตุที่เสี่ยงต่อความปลอดภัย (อาร์ค ไหม้ ควัน ไฟรั่ว) ให้ใช้ CAT 1 เสมอ แก้กำหนดเวลาได้ถ้ามีเหตุหยุดนับเวลาตามข้อ 7`;
-  return `ตามสัญญา ${meta.short}: ${meta.response} — เวลาจริงขึ้นกับ Tier ของไซต์และ Asset Priority ที่ Shell กำหนด แก้กำหนดเวลาได้ถ้า Shell ให้เวลามากกว่านี้`;
+  return `ตามสัญญา ${meta.short}: ${meta.response} — เวลาจริงขึ้นกับ Tier ของไซต์และ Asset Priority ที่ Shell กำหนด แก้กำหนดเวลาได้ถ้า Shell ให้เวลาต่างจากนี้`;
 }
 
 const HOUR = 3600_000;
 
 /**
  * The due time a priority proposes, counted from when the case came in.
- *
- * "Same business day" is read as the end of that Bangkok calendar day. The
- * contract does not define business hours, so this is the plain reading; a
- * case logged late in the evening gets little time and its due time can be
- * moved to what Shell actually expects.
  *
  * An EV level with no region given takes Bangkok's, the tighter one.
  */
@@ -133,10 +131,6 @@ export function proposedDue(
   const meta = slaMeta(priority);
   const start = from instanceof Date ? from : new Date(from);
   if (!meta || Number.isNaN(start.getTime())) return null;
-  if (meta.due === "sbd") {
-    const day = bangkokDay(start);
-    return new Date(`${day}T23:59:59+07:00`).toISOString();
-  }
   const hours = typeof meta.due === "number" ? meta.due : meta.due[region];
   return new Date(start.getTime() + hours * HOUR).toISOString();
 }
@@ -269,8 +263,7 @@ export function woPriorityForSla(
   const due = c.sla_due_at ? Date.parse(c.sla_due_at) : NaN;
   if (!stoppedAt && !Number.isNaN(due)) {
     const left = due - now;
-    const window =
-      meta.due === "sbd" ? 8 : typeof meta.due === "number" ? meta.due : meta.due.metro;
+    const window = typeof meta.due === "number" ? meta.due : meta.due.metro;
     if (left <= Math.max(4, window / 4) * HOUR) {
       return {
         priority: "urgent",
