@@ -256,20 +256,23 @@ export function WorkOrdersView({
         key: "title",
         header: "เลขที่ / งาน",
         // Sorted and filtered by what the cell actually prints: the code people
-        // quote, the job's name, and whose it is. Filtering only the title left
-        // the column's own number unsearchable in the box under it.
+        // quote and the job's name. Filtering only the title left the column's
+        // own number unsearchable in the box under it.
         sortAccessor: (w) => woCode(w),
         filter: {
           kind: "text",
-          accessor: (w) =>
-            `${woCode(w)} ${customerNos?.[w.id] ?? ""} ${w.title} ${companyName(w.company_id) ?? ""}`,
+          accessor: (w) => `${woCode(w)} ${customerNos?.[w.id] ?? ""} ${w.title}`,
         },
       },
       {
         key: "site",
-        header: "ไซต์",
+        header: "ไซต์ / ลูกค้า",
         sortAccessor: (w) => siteName(w.site_id) ?? null,
-        filter: { kind: "select", accessor: (w) => siteName(w.site_id) ?? null },
+        // Typed, not picked: the cell prints two names, and either finds the job.
+        filter: {
+          kind: "text",
+          accessor: (w) => `${siteName(w.site_id) ?? ""} ${companyName(w.company_id) ?? ""}`,
+        },
       },
       {
         key: "type",
@@ -705,12 +708,16 @@ function WorkOrderRow({
             <PriorityBadge w={w} />
           </div>
           <div className="break-words font-medium hover:text-primary">{w.title}</div>
-          {companyName ? (
-            <div className="break-words text-xs text-muted-foreground">{companyName}</div>
-          ) : null}
         </Link>
       </td>
-      <td className="break-words px-4 py-3 text-muted-foreground">{siteName || "—"}</td>
+      <td className="px-4 py-3">
+        <div className={cn("break-words", siteName ? "font-medium" : "text-muted-foreground")}>
+          {siteName || "—"}
+        </div>
+        {companyName ? (
+          <div className="break-words text-xs text-muted-foreground">{companyName}</div>
+        ) : null}
+      </td>
       <td className="px-4 py-3 text-muted-foreground">
         <div>{typeLabel(w.type)}</div>
         {w.job_class || w.billing ? (
@@ -876,10 +883,10 @@ function JobCard({
                 : "ยังไม่นัดหมาย"}
             </span>
           ) : null}
-          {/* Whose job it is gets a line to itself: at the end of the line
-              below it would be the first thing cut. */}
-          {companyName ? <span className="truncate">{companyName}</span> : null}
+          {/* The site, then whose it is, as in the table. Each gets a line to
+              itself: at the end of the line below it would be the first cut. */}
           {siteName ? <span className="truncate">{siteName}</span> : null}
+          {companyName ? <span className="truncate">{companyName}</span> : null}
           {/* What the table's ประเภท column holds: the system, CM / PM, and
               who pays — in words: status and priority are the card's badges. */}
           <span className="truncate">
