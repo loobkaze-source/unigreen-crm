@@ -6,6 +6,7 @@ import { type ActionResult, ok, fail } from "@/lib/action-result";
 import { canApproveJobs, isTechnicianOnly } from "@/lib/roles";
 import { isOwnStoragePath } from "@/lib/storage-path";
 import { bangkokInputToIso } from "@/lib/format";
+import { siteDutyLock } from "@/lib/site-duty";
 import { SERVICE_BOARDS } from "@/lib/departments";
 import { DEFAULT_WO_TYPE, WORK_DONE, woCode } from "./constants";
 import {
@@ -188,7 +189,7 @@ export async function saveWorkOrder(input: WorkOrderInput): Promise<ActionResult
   const { data: existing, error: exErr } = input.id
     ? await supabase
         .from("work_orders")
-        .select("status, technician_id, team_id, scheduled_start, priority")
+        .select("status, technician_id, team_id, scheduled_start, scheduled_end, priority")
         .eq("id", input.id)
         .eq("org_id", org.id)
         .maybeSingle()
@@ -275,6 +276,30 @@ export async function saveWorkOrder(input: WorkOrderInput): Promise<ActionResult
       payload.accepted_by = null;
     }
 
+    const crewBefore = await crewOf(supabase, org.id, input.id);
+    const crew = await crewForTeam(supabase, org.id, {
+      crew: crewBefore,
+      status: payload.status as WorkOrderStatus,
+      team,
+      left: hadTeam && !teamId ? { teamId: hadTeam, lead: existing.technician_id as string | null } : null,
+    });
+    if ("error" in crew) return fail(crew.error);
+    // Site-duty locks a technician's queue. Moved or brought back, the job is
+    // asked of everyone being sent; otherwise only of whoever is new to it.
+    const moved =
+      !sameTime(existing.scheduled_start, startIso) ||
+      !sameTime(existing.scheduled_end, endIso) ||
+      CLOSED.includes(existing.status as WorkOrderStatus);
+    const sent = ["new", "scheduled"].includes(payload.status as string) ? crew.ids : [];
+    const asked = CLOSED.includes(payload.status as WorkOrderStatus)
+      ? []
+      : [
+          ...(moved || technicianId !== existing.technician_id ? [technicianId] : []),
+          ...sent.filter((t) => moved || !crewBefore.includes(t)),
+        ];
+    const locked = await siteDutyLock(supabase, org.id, asked, startIso, endIso);
+    if (locked) return fail(locked);
+
     const { error } = await supabase
       .from("work_orders")
       .update(payload)
@@ -296,14 +321,6 @@ export async function saveWorkOrder(input: WorkOrderInput): Promise<ActionResult
       const rcErr = await reviewCase(supabase, org.id, input.id);
       if (rcErr) return fail("บันทึกงานแล้ว แต่ปรับสถานะเคสไม่สำเร็จ: " + rcErr);
     }
-    const crewBefore = await crewOf(supabase, org.id, input.id);
-    const crew = await crewForTeam(supabase, org.id, {
-      crew: crewBefore,
-      status: payload.status as WorkOrderStatus,
-      team,
-      left: hadTeam && !teamId ? { teamId: hadTeam, lead: existing.technician_id as string | null } : null,
-    });
-    if ("error" in crew) return fail("บันทึกงานแล้ว แต่ปรับรายชื่อช่างไม่สำเร็จ: " + crew.error);
     if (crew.ids !== crewBefore) {
       const wErr = await replaceCrew(supabase, org.id, input.id, crew.ids);
       if (wErr) return fail("บันทึกงานแล้ว แต่ปรับรายชื่อช่างไม่สำเร็จ: " + wErr);
@@ -326,6 +343,16 @@ export async function saveWorkOrder(input: WorkOrderInput): Promise<ActionResult
     revalidatePath("/my-jobs");
   } else {
     if (isDone(payload.status as string)) payload.completed_at = new Date().toISOString();
+    if (!CLOSED.includes(payload.status as WorkOrderStatus)) {
+      const locked = await siteDutyLock(
+        supabase,
+        org.id,
+        [technicianId, ...(team?.members ?? [])],
+        startIso,
+        endIso
+      );
+      if (locked) return fail(locked);
+    }
     // New WO is owned by its creator (the Dispatcher).
     payload.owner_id = userId;
     const { data, error } = await supabase
@@ -1087,11 +1114,23 @@ export async function saveWorkOrderDiagnosis(
       crewOf(ctx.supabase, ctx.org.id, workOrderId),
       ctx.supabase
         .from("work_orders")
-        .select("status, technician_id")
+        .select("status, technician_id, scheduled_start, scheduled_end")
         .eq("id", workOrderId)
         .eq("org_id", ctx.org.id)
         .maybeSingle(),
     ]);
+    // Until work starts the crew is who is being sent, and someone on
+    // site-duty cannot be; after that it is the record of who came.
+    if (["new", "scheduled"].includes(job?.status as string)) {
+      const locked = await siteDutyLock(
+        ctx.supabase,
+        ctx.org.id,
+        keep.filter((t) => !crewBefore.includes(t)),
+        job?.scheduled_start as string | null,
+        job?.scheduled_end as string | null
+      );
+      if (locked) return fail(locked);
+    }
     const wErr = await replaceCrew(ctx.supabase, ctx.org.id, workOrderId, keep);
     if (wErr) return fail(wErr);
 

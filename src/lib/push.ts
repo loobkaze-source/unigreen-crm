@@ -465,6 +465,42 @@ export async function notifyBilling(
   }
 }
 
+/** A site-duty as its notices tell it. */
+export type DutyNotice = { id: string; projectCode: string; site: string | null; when: string };
+
+/**
+ * Tells technicians they were taken for a project site, that its days or place
+ * changed, or that they are off it and their queue is open again. All three
+ * open งานของฉัน, where the duty and its map are.
+ */
+export async function notifySiteDuty(
+  orgId: string,
+  kind: "assigned" | "changed" | "released",
+  technicianIds: string[],
+  duty: DutyNotice,
+  actorUserId: string
+): Promise<void> {
+  if (!technicianIds.length) return;
+  const users = [...(await usersOfTechnicians(orgId, technicianIds)).values()].filter((u) => u !== actorUserId);
+  if (!users.length) return;
+  const title = {
+    assigned: "มอบหมาย Site-Duty",
+    changed: "เปลี่ยนแปลง Site-Duty",
+    released: "ยกเลิก Site-Duty",
+  }[kind];
+  const what = [`โครงการ ${duty.projectCode}`, duty.site].filter(Boolean).join(" · ");
+  await pushToUsers(
+    users,
+    {
+      title: `${title} ${duty.projectCode}`,
+      body: `${what}\n${duty.when}${kind === "released" ? "\nคุณไม่ได้อยู่ใน Site-Duty นี้แล้ว" : ""}`,
+      url: "/my-jobs",
+      tag: `site-duty-${duty.id}`,
+    },
+    { orgId }
+  );
+}
+
 /** How long before a job's เวลาไป its technicians are reminded, largest first. */
 export const REMINDER_MINUTES = [15, 10, 5] as const;
 

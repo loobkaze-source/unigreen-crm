@@ -33,6 +33,8 @@ export const TABLE_LABELS: Record<string, string> = {
   warranties: "การรับประกัน",
   technicians: "ช่าง",
   technician_team_members: "สมาชิกทีมช่าง",
+  site_duties: "Site-Duty",
+  site_duty_technicians: "ช่างใน Site-Duty",
 };
 
 /** Thai for the columns people change. Anything else shows its own name. */
@@ -114,13 +116,15 @@ const FIELD_LABELS: Record<string, string> = {
   signed_by: "ผู้เซ็น",
   signed_at: "เซ็นเมื่อ",
   project_number: "เลขโครงการ",
+  project_code: "รหัสโครงการ",
+  site_duty_id: "Site-Duty",
   provider: "ผู้ให้ประกัน",
   terms: "เงื่อนไข",
   user_id: "บัญชีผู้ใช้",
 };
 
 /** Columns that hold a row from another table, and which table. */
-const FOREIGN: Record<string, "companies" | "sites" | "contacts" | "technicians" | "technician_teams" | "equipment" | "service_contracts" | "cases"> = {
+const FOREIGN: Record<string, "companies" | "sites" | "contacts" | "technicians" | "technician_teams" | "equipment" | "service_contracts" | "cases" | "site_duties"> = {
   company_id: "companies",
   site_id: "sites",
   contact_id: "contacts",
@@ -129,6 +133,7 @@ const FOREIGN: Record<string, "companies" | "sites" | "contacts" | "technicians"
   equipment_id: "equipment",
   contract_id: "service_contracts",
   case_id: "cases",
+  site_duty_id: "site_duties",
 };
 
 /** Bookkeeping the reader did not change and does not need to see. */
@@ -206,7 +211,7 @@ export async function loadAudit(
       : Promise.resolve({ data: [] as { id: string; full_name: string | null }[] }),
     ...[...refs.entries()].map(([t, ids]) => {
       const nameCol =
-        t === "contacts" ? "first_name, last_name" : t === "service_contracts" ? "contract_no, title" : t === "cases" ? "case_code, title" : "name";
+        t === "contacts" ? "first_name, last_name" : t === "service_contracts" ? "contract_no, title" : t === "cases" ? "case_code, title" : t === "site_duties" ? "project_code" : "name";
       // The select string is built at runtime, so the query parser cannot
       // type the rows; they are plain records and read as such below.
       return supabase
@@ -228,7 +233,9 @@ export async function loadAudit(
             ? [row.contract_no, row.title].filter(Boolean).join(" · ")
             : table === "cases"
               ? [row.case_code, row.title].filter(Boolean).join(" · ")
-              : (row.name as string);
+              : table === "site_duties"
+                ? (row.project_code as string)
+                : (row.name as string);
       refName.set(`${table}:${id}`, name || id);
     }
   }
@@ -254,6 +261,10 @@ export async function loadAudit(
       (rec.contract_no as string) ||
       (rec.case_code as string) ||
       (rec.report_no as string) ||
+      (rec.project_code as string) ||
+      (r.table_name === "site_duty_technicians"
+        ? [show("technician_id", rec.technician_id), show("site_duty_id", rec.site_duty_id)].filter(Boolean).join(" · ")
+        : "") ||
       (r.table_name === "technician_team_members"
         ? [show("technician_id", rec.technician_id), show("team_id", rec.team_id)].filter(Boolean).join(" · ")
         : "");

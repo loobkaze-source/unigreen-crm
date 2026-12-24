@@ -13,6 +13,7 @@ export const USER_ROLES = [
   "Customer Service",
   "Accounting",
   "Safety",
+  "Project Manager",
 ] as const;
 
 /** Roles allowed to open/manage cases (admin can always do everything). */
@@ -72,6 +73,17 @@ export function canSettleCases(
   roles: readonly string[] | null | undefined
 ) {
   return isAdmin || hasRole(roles, ...SETTLE_ROLES);
+}
+
+/** Roles that take technicians for a project site — มอบหมาย Site-Duty (admin always
+ *  can). The database holds the same rule: can_assign_site_duty, migration 0079. */
+export const SITE_DUTY_ROLES = ["Project Manager"] as const;
+
+export function canAssignSiteDuty(
+  isAdmin: boolean,
+  roles: readonly string[] | null | undefined
+) {
+  return isAdmin || hasRole(roles, ...SITE_DUTY_ROLES);
 }
 
 /** Field technicians get a reduced nav — but only when that is ALL they are.

@@ -48,8 +48,10 @@ export async function saveCompany(input: CompanyInput): Promise<ActionResult> {
     if (error) return fail(error.message);
     if (!updated?.length) return fail("ไม่พบบริษัทนี้ในองค์กรของคุณ");
   } else {
-    const { error } = await supabase.from("companies").insert(payload);
+    const { data, error } = await supabase.from("companies").insert(payload).select("id").single();
     if (error) return fail(error.message);
+    revalidatePath("/companies");
+    return ok(data.id);
   }
 
   revalidatePath("/companies");

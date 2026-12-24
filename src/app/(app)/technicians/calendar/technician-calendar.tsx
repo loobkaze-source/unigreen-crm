@@ -14,6 +14,7 @@ import {
   Check,
   ChevronDown,
   ChevronRight,
+  Construction,
   Filter,
   GraduationCap,
   Search,
@@ -32,6 +33,7 @@ import { MonthCalendar, type CalendarItem } from "@/components/app/month-calenda
 import { SERVICE_BOARDS } from "@/lib/departments";
 import { useStoredChoice, useStoredList } from "@/lib/use-stored-choice";
 import { cn } from "@/lib/utils";
+import { MAX_DUTY_DAYS } from "@/lib/site-duty";
 import { techColor, textOn } from "@/lib/technician-colors";
 import {
   deleteDayOff,
@@ -40,10 +42,10 @@ import {
   type DayOffPreviewRow,
 } from "./actions";
 
-/** One job or course, with everyone on it. Built by the page. */
+/** One job, course or site-duty, with everyone on it. Built by the page. */
 export type CalEntry = {
   id: string;
-  kind: "wo" | "training";
+  kind: "wo" | "training" | "duty";
   /** First and last day, YYYY-MM-DD in Bangkok time. */
   start: string;
   end: string;
@@ -101,16 +103,19 @@ const nextDay = (ymd: string) => {
   return new Date(Date.UTC(y, m - 1, d + 1)).toISOString().slice(0, 10);
 };
 /** Every day a booking covers, first to last. */
-function spanDays(start: string, end: string): string[] {
+function spanDays(start: string, end: string, max = MAX_SPAN_DAYS): string[] {
   if (!start) return [];
   const days = [start];
   let d = start;
-  while (end > d && days.length < MAX_SPAN_DAYS) {
+  while (end > d && days.length < max) {
     d = nextDay(d);
     days.push(d);
   }
   return days;
 }
+/** An entry's days. A site-duty really does run for months, and is drawn whole. */
+const entryDays = (e: Pick<CalEntry, "kind" | "start" | "end">) =>
+  spanDays(e.start, e.end, e.kind === "duty" ? MAX_DUTY_DAYS : MAX_SPAN_DAYS);
 const shortName = (t: Tech) => t.nickname || t.name;
 
 export function TechnicianCalendar({
@@ -145,6 +150,7 @@ export function TechnicianCalendar({
   );
   const [showJobs, setShowJobs] = useState(true);
   const [showTraining, setShowTraining] = useState(true);
+  const [showDuty, setShowDuty] = useState(true);
   const [showClosed, setShowClosed] = useState(true);
   const [showInactive, setShowInactive] = useState(false);
   const [showDaysOff, setShowDaysOff] = useState(true);
@@ -188,6 +194,7 @@ export function TechnicianCalendar({
     for (const e of entries) {
       if (e.kind === "wo" && !showJobs) continue;
       if (e.kind === "training" && !showTraining) continue;
+      if (e.kind === "duty" && !showDuty) continue;
       if (e.closed && !showClosed) continue;
       // Board is a property of jobs; courses are org-wide.
       if (board !== ALL && e.kind === "wo" && e.board !== board) continue;
@@ -198,7 +205,7 @@ export function TechnicianCalendar({
       if (on.length) out.push({ ...e, on });
     }
     return out;
-  }, [entries, showJobs, showTraining, showClosed, board, shown, techById]);
+  }, [entries, showJobs, showTraining, showDuty, showClosed, board, shown, techById]);
 
   /** Everyone the filters show, in team order then by name — the day view's rows. */
   const rowsPeople = useMemo(() => {
@@ -219,7 +226,7 @@ export function TechnicianCalendar({
       // job says nothing, so it is left out of the line under the label too.
       const names = self ? "" : people.map(shortName).join(", ");
       const sub = [e.statusLabel, names, e.site].filter(Boolean).join(" · ");
-      const days = spanDays(e.start, e.end);
+      const days = entryDays(e);
       days.forEach((date, i) =>
         out.push({
           id: `${e.id}-${date}`,
@@ -243,7 +250,9 @@ export function TechnicianCalendar({
               : undefined
             : e.kind === "training"
               ? "อบรม:"
-              : undefined,
+              : e.kind === "duty"
+                ? "Site-Duty:"
+                : undefined,
           // A phone's month cell is dots, and neither the day's list under
           // it nor the week view draws `chip`: on one's own calendar this
           // line is where they say when, in the day view's own words.
@@ -324,6 +333,7 @@ export function TechnicianCalendar({
   const hiddenKinds = [
     showJobs ? null : "ใบงาน",
     showTraining ? null : "อบรม",
+    showDuty ? null : "Site-Duty",
     showClosed ? null : "งานที่ปิดแล้ว",
     showDaysOff ? null : "วันหยุด/ลา",
   ].filter(Boolean);
@@ -446,6 +456,9 @@ export function TechnicianCalendar({
               </Toggle>
               <Toggle on={showTraining} onClick={() => setShowTraining((v) => !v)}>
                 <GraduationCap className="h-3.5 w-3.5" /> อบรม
+              </Toggle>
+              <Toggle on={showDuty} onClick={() => setShowDuty((v) => !v)}>
+                <Construction className="h-3.5 w-3.5" /> Site-Duty
               </Toggle>
               <Toggle on={showClosed} onClick={() => setShowClosed((v) => !v)}>
                 งานที่ปิดแล้ว
@@ -701,7 +714,7 @@ type Bar = {
 
 /** Where a booking sits on `date`, and the time to print on it. */
 function barFor(e: CalEntry, date: string): Omit<Bar, "lane"> {
-  const days = spanDays(e.start, e.end);
+  const days = entryDays(e);
   const first = date === e.start;
   const last = date === days[days.length - 1];
   const nth = days.length > 1 ? ` (วันที่ ${days.indexOf(date) + 1}/${days.length})` : "";
@@ -824,7 +837,7 @@ function DayView({
   }, []);
 
   const { rows, startH, endH } = useMemo(() => {
-    const today = entries.filter((e) => spanDays(e.start, e.end).includes(date));
+    const today = entries.filter((e) => entryDays(e).includes(date));
     const booked = people.map((p) => ({
       person: p,
       bars: today

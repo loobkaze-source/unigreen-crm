@@ -13,6 +13,7 @@ import {
   ChevronDown,
   ClipboardCheck,
   ClipboardList,
+  Construction,
   HardHat,
   Handshake,
   History,
@@ -50,7 +51,7 @@ import {
   isTechnicianAllowed,
   routeMatches,
 } from "@/lib/nav-access";
-import { canUseDeals, isTechnicianOnly } from "@/lib/roles";
+import { canAssignSiteDuty, canUseDeals, hasRole, isTechnicianOnly, SITE_DUTY_ROLES } from "@/lib/roles";
 import { DESK_QUERY, saveSidebarCollapsed } from "@/lib/sidebar-state";
 
 type NavItem = {
@@ -92,6 +93,8 @@ const NAV_SECTIONS: { label: string | null; items: NavItem[] }[] = [
       { href: "/service-board", label: "Service Board", tab: "บอร์ด", icon: ClipboardList },
       { href: "/cases", label: "เคส (แจ้งซ่อม)", tab: "เคส", icon: LifeBuoy },
       { href: "/work-orders", label: "ใบงาน (แจกงานซ่อม/บริการ)", tab: "ใบงาน", icon: Wrench },
+      // Project Managers only: takes technicians for a project site.
+      { href: "/site-duty", label: "มอบหมาย Site-Duty", tab: "Site-Duty", icon: Construction },
       { href: "/service-contracts", label: "สัญญาบริการ", icon: Repeat },
       { href: "/warranties", label: "การรับประกัน", icon: ShieldCheck },
       // Where the QR on a stamped photo leads.
@@ -115,6 +118,7 @@ const NAV = NAV_SECTIONS.flatMap((s) => s.items);
 // so the bar never offers a page the sidebar would not.
 const TABS_TECHNICIAN = [TECH_HOME, TECH_CAMERA, TECH_CALENDAR, TECH_REPORT];
 const TABS_TECHNICIAN_PLUS = [TECH_HOME, TECH_CAMERA, TECH_CALENDAR, "/work-orders", "/cases"];
+const TABS_PROJECT = ["/site-duty", "/work-orders", "/companies", "/sites"];
 const TABS_OFFICE = ["/service-board", "/cases", "/work-orders", "/companies"];
 
 // Whether the sidebar layout (`desk:`) is what is on screen. Read through
@@ -234,12 +238,14 @@ export function AppShell({
 
   const isFieldTech = appRoles.includes("Technician");
   const dealsAllowed = canUseDeals(isAdmin, appRoles);
+  const siteDutyAllowed = canAssignSiteDuty(isAdmin, appRoles);
 
   const isVisible = (item: NavItem) => {
     // "งานของฉัน" only means something for someone on the technician roster.
     if (routeMatches(item.href, TECH_HOME) && !isFieldTech) return false;
     // Deals / the sales pipeline are for Sales only.
     if (item.href === "/deals" && !dealsAllowed) return false;
+    if (item.href === "/site-duty" && !siteDutyAllowed) return false;
     return !isTechnician || TECH_ROUTES.some((r) => routeMatches(item.href, r));
   };
   // A section none of whose rows this user may see is dropped, heading and all.
@@ -255,7 +261,9 @@ export function AppShell({
     ? TABS_TECHNICIAN
     : isFieldTech
       ? TABS_TECHNICIAN_PLUS
-      : TABS_OFFICE;
+      : hasRole(appRoles, ...SITE_DUTY_ROLES)
+        ? TABS_PROJECT
+        : TABS_OFFICE;
   const tabBar = tabHrefs.flatMap((href) => NAV.find((i) => i.href === href && isVisible(i)) ?? []);
 
   const inSettings = pathname.startsWith("/users") || pathname.startsWith("/settings");

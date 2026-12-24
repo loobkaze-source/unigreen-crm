@@ -7,11 +7,13 @@
  */
 
 import { bangkokDay } from "@/lib/format";
+import { siteDutyLabel } from "@/lib/site-duty";
+
 export type Booking = {
   technicianId: string;
   /** YYYY-MM-DD. */
   date: string;
-  kind: "job" | "training";
+  kind: "job" | "training" | "duty";
   /** The record it came from, so a warning can point at it. */
   id: string;
   label: string;
@@ -68,12 +70,14 @@ type Db = Awaited<ReturnType<typeof import("@/lib/data").getSessionContext>>["su
  * Reads every future-facing assignment in the org and returns what clashes.
  *
  * A job counts the technician it is assigned to and everyone on its crew; a
- * training course counts everyone booked on it. Finished and cancelled jobs
+ * training course counts everyone booked on it, and a site-duty everyone on it
+ * for each of its days that has a course: a job cannot clash with one, the
+ * database refuses that. Finished and cancelled jobs
  * are left out — a person cannot be double-booked by something that already
  * happened.
  */
 export async function loadConflicts(supabase: Db, orgId: string): Promise<Conflicts> {
-  const [jobsRes, crewRes, actsRes, attendeesRes] = await Promise.all([
+  const [jobsRes, crewRes, actsRes, attendeesRes, dutyRes] = await Promise.all([
     supabase
       .from("work_orders")
       .select("id, title, number, report_no, technician_id, scheduled_start, status")
@@ -91,6 +95,11 @@ export async function loadConflicts(supabase: Db, orgId: string): Promise<Confli
       .not("due_date", "is", null)
       .limit(2000),
     supabase.from("activity_technicians").select("activity_id, technician_id").eq("org_id", orgId),
+    supabase
+      .from("site_duties")
+      .select("id, project_code, start_date, end_date, sites(name), site_duty_technicians(technician_id)")
+      .eq("org_id", orgId)
+      .limit(1000),
   ]);
 
   // The Bangkok day — a 06:00 job is not on the previous (UTC) day.
@@ -147,6 +156,28 @@ export async function loadConflicts(supabase: Db, orgId: string): Promise<Confli
       label: `อบรม · ${act.subject}`,
       href: "/activities",
     });
+  }
+
+  // Only on days the person is down for something else as well: a duty runs for
+  // weeks, and by itself is no clash.
+  const others = [...bookings];
+  for (const d of dutyRes.data ?? []) {
+    const crew = new Set((d.site_duty_technicians as { technician_id: string }[]).map((t) => t.technician_id));
+    const seen = new Set<string>();
+    for (const b of others) {
+      const key = `${b.technicianId}|${b.date}`;
+      if (!crew.has(b.technicianId) || seen.has(key)) continue;
+      if (b.date < (d.start_date as string) || b.date > (d.end_date as string)) continue;
+      seen.add(key);
+      bookings.push({
+        technicianId: b.technicianId,
+        date: b.date,
+        kind: "duty",
+        id: d.id as string,
+        label: siteDutyLabel(d),
+        href: "/technicians/calendar",
+      });
+    }
   }
 
   return findConflicts(bookings);

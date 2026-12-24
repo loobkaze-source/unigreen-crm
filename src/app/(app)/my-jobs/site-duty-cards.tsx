@@ -1,0 +1,54 @@
+import { Construction, Navigation } from "lucide-react";
+import { bangkokDay } from "@/lib/format";
+import { dutyRange } from "@/lib/site-duty";
+import { Badge } from "@/components/ui/badge";
+
+export type MyDuty = {
+  id: string;
+  project_code: string;
+  map_url: string;
+  start_date: string;
+  end_date: string;
+  notes: string | null;
+  sites: { name: string; address: string | null } | null;
+};
+
+/** The project sites the technician has been taken for, now and ahead. */
+export function SiteDutyCards({ duties }: { duties: MyDuty[] }) {
+  if (!duties.length) return null;
+  const today = bangkokDay(new Date());
+  return (
+    <section aria-label="Site-Duty" className="mb-4 space-y-2">
+      {duties.map((d) => (
+        <div
+          key={d.id}
+          className="flex flex-wrap items-center gap-3 rounded-lg border border-border bg-card p-4 shadow-sm"
+        >
+          <Construction className="h-5 w-5 shrink-0 text-primary" />
+          <div className="min-w-0 flex-1 basis-48">
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+              <span className="break-words font-semibold">Site-Duty {d.project_code}</span>
+              <Badge tone={d.start_date <= today ? "success" : "info"}>
+                {d.start_date <= today ? "อยู่ระหว่างปฏิบัติงาน" : "กำลังจะถึง"}
+              </Badge>
+            </div>
+            <div className="break-words text-sm">{d.sites?.name}</div>
+            <div className="text-sm text-muted-foreground">{dutyRange(d.start_date, d.end_date)}</div>
+            {d.sites?.address ? (
+              <div className="break-words text-xs text-muted-foreground">{d.sites.address}</div>
+            ) : null}
+            {d.notes ? <p className="mt-1 whitespace-pre-line break-words text-sm">{d.notes}</p> : null}
+          </div>
+          <a
+            href={d.map_url}
+            target="_blank"
+            rel="noreferrer"
+            className="inline-flex h-(--control-h) shrink-0 items-center gap-2 rounded-md border border-border px-3 text-sm font-medium transition-colors hover:bg-muted active:bg-muted/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            <Navigation className="h-4 w-4" /> นำทาง
+          </a>
+        </div>
+      ))}
+    </section>
+  );
+}

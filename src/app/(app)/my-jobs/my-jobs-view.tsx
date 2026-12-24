@@ -110,6 +110,7 @@ export function MyJobsView({
   technicianName,
   linked,
   orgId,
+  notice,
 }: {
   /** Every unfinished job, then the most recent finished ones (newest first). */
   jobs: Job[];
@@ -118,6 +119,8 @@ export function MyJobsView({
   technicianName: string | null;
   linked: boolean;
   orgId: string;
+  /** Shown above the jobs: the site-duties the technician is on. */
+  notice?: React.ReactNode;
 }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
@@ -317,6 +320,8 @@ export function MyJobsView({
 
       {/* Until this phone takes notifications; gone once it does. */}
       <PushToggle compact />
+
+      {notice}
 
       {/* The filters and the list size themselves by the room this column
           has, not by the screen: beside the sidebar a laptop has less of it

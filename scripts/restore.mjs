@@ -62,6 +62,7 @@ const ORDER = [
   "work_orders", "work_order_items", "work_order_assets", "work_order_photos",
   "work_order_parts", "photo_stamps",
   "service_contracts", "service_visits", "warranties", "board_assignments",
+  "site_duties", "site_duty_technicians",
 ];
 
 // Inserting the organization fires on_org_created (migration 0001), which seeds

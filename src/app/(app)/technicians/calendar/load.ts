@@ -1,6 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { rows } from "@/lib/data";
 import { bangkokDay, fmtTime } from "@/lib/format";
+import { siteDutyLabel } from "@/lib/site-duty";
 import { statusMeta, woCode } from "../../work-orders/constants";
 import type { CalEntry, CalTech, CalTeam, DayOff } from "./technician-calendar";
 
@@ -22,7 +23,8 @@ export type CalendarData = {
  *
  * A technician is on a job either as its owner (work_orders.technician_id) or
  * as crew (work_order_technicians), and on a course through
- * activity_technicians. All three are folded into one list of entries, each
+ * activity_technicians. A site-duty (0079) books everyone on it for every one
+ * of its days. All of these are folded into one list of entries, each
  * carrying the people on it; the browser does the filtering, because the
  * whole of it is a few hundred rows and every filter change would otherwise
  * be a round trip.
@@ -84,7 +86,21 @@ export async function loadCalendarData(
   // Holidays (no technician) are everyone's; leave is only one's own.
   if (selfId) offQuery = offQuery.or(`technician_id.is.null,technician_id.eq.${selfId}`);
 
-  const [techRes, teamsRes, woRes, crewRes, trainingRes, traineesRes, offRes] = await Promise.all([
+  // For one person the join is an inner one: only the duties they are on, and
+  // of those only their own row, so nobody else's booking reaches the phone.
+  let dutyQuery = supabase
+    .from("site_duties")
+    .select(
+      selfId
+        ? "id, project_code, start_date, end_date, sites(name), site_duty_technicians!inner(technician_id)"
+        : "id, project_code, start_date, end_date, sites(name), site_duty_technicians(technician_id)"
+    )
+    .eq("org_id", orgId)
+    .order("start_date", { ascending: false })
+    .limit(1000);
+  if (selfId) dutyQuery = dutyQuery.eq("site_duty_technicians.technician_id", selfId);
+
+  const [techRes, teamsRes, woRes, crewRes, trainingRes, traineesRes, offRes, dutyRes] = await Promise.all([
     techQuery,
     supabase
       .from("technician_teams")
@@ -107,6 +123,7 @@ export async function loadCalendarData(
       .not("due_date", "is", null),
     traineeQuery,
     offQuery,
+    dutyQuery,
   ]);
   // Days off are extra: if they cannot be read (say, before their table
   // exists) the calendar still opens, just without them.
@@ -180,6 +197,37 @@ export async function loadCalendarData(
       board: null,
       site: null,
       people,
+    });
+  }
+
+  const today = bangkokDay(new Date());
+  type DutyRow = {
+    id: string;
+    project_code: string;
+    start_date: string;
+    end_date: string;
+    sites: unknown;
+    site_duty_technicians: { technician_id: string }[];
+  };
+  // Read like the days off: without its table the rest still opens.
+  if (dutyRes.error) console.error("[technicians/calendar] site-duty:", dutyRes.error.message);
+  for (const d of (dutyRes.error ? [] : dutyRes.data ?? []) as unknown as DutyRow[]) {
+    entries.push({
+      id: `d-${d.id}`,
+      kind: "duty",
+      start: d.start_date,
+      end: d.end_date,
+      startTime: null,
+      endTime: null,
+      // Only a Project Manager can open its page; here it just shows.
+      href: null,
+      label: siteDutyLabel(d),
+      statusLabel: d.end_date < today ? "Site-Duty จบแล้ว" : "ล็อกคิว",
+      tone: d.end_date < today ? "muted" : "danger",
+      closed: d.end_date < today,
+      board: null,
+      site: null,
+      people: d.site_duty_technicians.map((t) => t.technician_id),
     });
   }
 

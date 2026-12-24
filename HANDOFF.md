@@ -193,6 +193,13 @@ Open Supabase → **SQL Editor** and run in order:
     taken again with the stamp on (`sealPhotoStamp`), so an edited time or place shows too. A
     row with no `sha256` is a shot that was dropped: no photo was handed out for it.
 
+79. `0079_site_duty.sql` — role **Project Manager** and `/site-duty`: `site_duties` +
+    `site_duty_technicians`. While on site-duty a technician's queue is locked, by Bangkok day,
+    in the database: triggers on `work_orders` / `work_order_technicians` refuse the job, and
+    `save_site_duty` (the only way to write one; PM or admin) refuses a technician who already
+    has an open dated job. `lib/site-duty.ts` says the same before a save. A script that inserts
+    work orders meets the lock too. Applied to the live project 24 Dec 2026.
+
 **Dates:** all displayed dates use `src/lib/format.ts` `fmtDate` (DD-MM-YYYY) / `fmtDateTime`
 (DD-MM-YYYY HH:mm), Gregorian year. Prefer these over date-fns/พ.ศ. for new date output.
 Date-picker values are zoneless **Bangkok** wall-clock strings: convert with

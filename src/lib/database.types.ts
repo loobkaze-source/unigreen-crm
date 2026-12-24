@@ -195,6 +195,22 @@ export interface TechnicianDayOff {
   created_by: string | null;
 }
 
+/** A stretch on a project site that locks its technicians' queue (0079). */
+export interface SiteDuty {
+  id: string;
+  org_id: string;
+  project_code: string;
+  site_id: string | null;
+  map_url: string;
+  /** YYYY-MM-DD, both days included. */
+  start_date: string;
+  end_date: string;
+  notes: string | null;
+  created_at: string;
+  updated_at: string;
+  created_by: string | null;
+}
+
 /** One technician's place in one team; they can be in several (0077). */
 export interface TechnicianTeamMember {
   team_id: string;
