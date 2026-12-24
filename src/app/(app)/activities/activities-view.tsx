@@ -26,6 +26,7 @@ import type { Activity, ActivityType } from "@/lib/database.types";
 import { PageHeader } from "@/components/app/page-header";
 import { Button } from "@/components/ui/button";
 import { Chip, ChipRow } from "@/components/ui/chip";
+import { DatePicker } from "@/components/ui/date-picker";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select } from "@/components/ui/select";
@@ -192,6 +193,12 @@ export function ActivitiesView({
   /** The clashes this activity is part of, if any. */
   const clashes = (a: Activity) => conflicts.byRecord[a.id] ?? [];
 
+  /** Clashes with an activity in them. Two jobs on one day are the job pages' to tell. */
+  const clashCount = useMemo(
+    () => Object.values(conflicts.byPerson).filter((on) => on.some((b) => b.kind === "activity")).length,
+    [conflicts]
+  );
+
   const calendarItems = useMemo<CalendarItem[]>(
     () =>
       filtered
@@ -266,15 +273,15 @@ export function ActivitiesView({
 
       {/* Said once at the top, because a clash is about a person and the rows
           are about activities — you would otherwise have to spot it twice. */}
-      {Object.keys(conflicts.byPerson).length ? (
+      {clashCount ? (
         <div className="mb-4 flex items-start gap-2 rounded-lg border border-destructive/40 bg-red-50 px-4 py-3 text-sm text-red-700 dark:bg-red-950/40 dark:text-red-400">
           <TriangleAlert className="mt-0.5 h-4 w-4 shrink-0" />
           <div className="min-w-0">
             <div className="font-medium">
-              มีช่างถูกจองซ้อนกัน {Object.keys(conflicts.byPerson).length} รายการ
+              มีช่างถูกจองซ้อนกัน {clashCount} รายการ
             </div>
             <div className="text-xs opacity-90">
-              ช่างคนเดียวถูกลงใบงาน ประชุม อบรม หรือสอบ มากกว่าหนึ่งรายการในวันเดียวกัน — รายการที่ชนกันมีเครื่องหมายเตือนกำกับไว้
+              ช่างมีประชุม อบรม หรือสอบ ตรงกับใบงานหรือกิจกรรมอื่นในวันเดียวกัน — รายการที่ชนกันมีเครื่องหมายเตือนกำกับไว้
             </div>
           </div>
         </div>
@@ -433,11 +440,12 @@ export function ActivitiesView({
             </div>
             <div>
               <Label htmlFor="due_date">{hasCrew ? "วันและเวลา" : "กำหนดส่ง"}</Label>
-              <Input
+              <DatePicker
                 id="due_date"
-                type="datetime-local"
+                align="right"
+                placeholder="เลือกวันและเวลา"
                 value={form.due_date}
-                onChange={(e) => setForm({ ...form, due_date: e.target.value })}
+                onChange={(due_date) => setForm((f) => ({ ...f, due_date }))}
               />
             </div>
           </div>

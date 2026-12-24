@@ -73,8 +73,8 @@ type Db = Awaited<ReturnType<typeof import("@/lib/data").getSessionContext>>["su
  * A job counts the technician it is assigned to and everyone on its crew; a
  * meeting, course or exam counts everyone booked on it, and a site-duty everyone on it
  * for each of its days that has a course: a job cannot clash with one, the
- * database refuses that. Finished and cancelled jobs
- * are left out — a person cannot be double-booked by something that already
+ * database refuses that. Jobs closed
+ * (review included), cancelled or turned down are left out — a person cannot be double-booked by something that already
  * happened.
  */
 export async function loadConflicts(supabase: Db, orgId: string): Promise<Conflicts> {
@@ -84,7 +84,7 @@ export async function loadConflicts(supabase: Db, orgId: string): Promise<Confli
       .select("id, title, number, report_no, technician_id, scheduled_start, status")
       .eq("org_id", orgId)
       .not("scheduled_start", "is", null)
-      .not("status", "in", "(completed,cancelled)")
+      .not("status", "in", "(review,completed,cancelled,declined)")
       .limit(2000),
     supabase.from("work_order_technicians").select("work_order_id, technician_id").eq("org_id", orgId),
     supabase

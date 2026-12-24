@@ -5,6 +5,7 @@ import { Clock, FileText, Loader2, Stethoscope, X } from "lucide-react";
 import type { WorkOrder } from "@/lib/database.types";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { DatePicker } from "@/components/ui/date-picker";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Chip } from "@/components/ui/chip";
@@ -83,7 +84,7 @@ const sameList = (a: string[], b: string[]) => a.join("\u0000") === b.join("\u00
  *  to the end of the list without changing what is ticked. */
 const sameSet = (a: string[], b: string[]) => sameList([...a].sort(), [...b].sort());
 
-/** `<input type="datetime-local">` wants wall-clock, not an ISO instant — and
+/** The date picker wants wall-clock, not an ISO instant — and
  *  Bangkok's, so the server render and the phone agree on it. */
 const toLocalInput = (iso: string | null) => isoToBangkokInput(iso);
 const fromLocalInput = (v: string) => bangkokInputToIso(v);
@@ -382,12 +383,14 @@ export function TimeMileageCard({
           <div>
             <Label htmlFor="started_at">เวลาเริ่มงาน</Label>
             <div className="flex gap-2">
-              <Input
-                id="started_at"
-                type="datetime-local"
-                value={startAt}
-                onChange={(e) => setStartAt(e.target.value)}
-              />
+              <div className="min-w-0 flex-1">
+                <DatePicker
+                  id="started_at"
+                  placeholder="เลือกวันและเวลา"
+                  value={startAt}
+                  onChange={setStartAt}
+                />
+              </div>
               <StampButton
                 what="เวลาเริ่มงาน"
                 disabled={saving}
@@ -398,12 +401,15 @@ export function TimeMileageCard({
           <div>
             <Label htmlFor="finished_at">เวลาเสร็จงาน</Label>
             <div className="flex gap-2">
-              <Input
-                id="finished_at"
-                type="datetime-local"
-                value={endAt}
-                onChange={(e) => setEndAt(e.target.value)}
-              />
+              <div className="min-w-0 flex-1">
+                <DatePicker
+                  id="finished_at"
+                  defaultTime="17:00"
+                  placeholder="เลือกวันและเวลา"
+                  value={endAt}
+                  onChange={setEndAt}
+                />
+              </div>
               <StampButton
                 what="เวลาเสร็จงาน"
                 disabled={saving}
