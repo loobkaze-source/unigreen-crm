@@ -92,6 +92,7 @@ const FIELD_LABELS: Record<string, string> = {
   finished_at: "จบงาน",
   completed_at: "เสร็จเมื่อ",
   accepted_at: "รับงานเมื่อ",
+  accepted_by: "ผู้กดรับงาน",
   start_date: "วันที่เริ่ม",
   end_date: "วันที่สิ้นสุด",
   first_visit_date: "เข้าบริการครั้งแรก",
@@ -193,7 +194,12 @@ export async function loadAudit(
 
   // Everyone who appears, and every foreign row that appears, in one lookup
   // per table rather than one per line.
-  const actorIds = [...new Set(rows.map((r) => r.changed_by).filter(Boolean))] as string[];
+  // accepted_by holds a user too, so it is named from the same lookup.
+  const actorIds = [
+    ...new Set(
+      rows.flatMap((r) => [r.changed_by, r.before?.accepted_by, r.after?.accepted_by]).filter(Boolean)
+    ),
+  ] as string[];
   const refs = new Map<string, Set<string>>();
   for (const r of rows) {
     for (const src of [r.before, r.after]) {
@@ -240,6 +246,7 @@ export async function loadAudit(
     }
   }
   const show = (field: string, v: unknown): string | null => {
+    if (field === "accepted_by" && typeof v === "string" && v) return actorName.get(v) ?? "—";
     const t = FOREIGN[field];
     if (t && typeof v === "string" && v) return refName.get(`${t}:${v}`) ?? v.slice(0, 8) + "…";
     return fmtValue(v);

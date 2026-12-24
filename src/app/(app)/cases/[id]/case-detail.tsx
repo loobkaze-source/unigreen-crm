@@ -66,6 +66,8 @@ type CaseWorkOrder = {
   status: string;
   job_class: string | null;
   accepted_at: string | null;
+  /** รับงาน was pressed for the technician by an admin or dispatcher. */
+  accepted_for: boolean;
   scheduled_start: string | null;
   completed_at: string | null;
   technicianName: string | null;

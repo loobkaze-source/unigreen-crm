@@ -1,4 +1,5 @@
 import { cache } from "react";
+import { acceptedForTech } from "../../work-orders/constants";
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
 import { getSessionContext, row, rows } from "@/lib/data";
@@ -38,11 +39,12 @@ type WoRow = {
   job_class: string | null;
   billing: string | null;
   accepted_at: string | null;
+  accepted_by: string | null;
   scheduled_start: string | null;
   started_at: string | null;
   finished_at: string | null;
   completed_at: string | null;
-  technicians: { name: string; nickname: string | null } | null;
+  technicians: { name: string; nickname: string | null; user_id: string | null } | null;
   work_order_technicians: { technicians: { name: string; nickname: string | null } | null }[];
 };
 
@@ -91,8 +93,8 @@ export default async function CaseDetailPage({
     supabase
       .from("work_orders")
       .select(
-        "id, number, report_no, title, status, job_class, billing, accepted_at, scheduled_start, started_at, finished_at, completed_at, " +
-          "technicians(name, nickname), work_order_technicians(technicians(name, nickname))"
+        "id, number, report_no, title, status, job_class, billing, accepted_at, accepted_by, scheduled_start, started_at, finished_at, completed_at, " +
+          "technicians(name, nickname, user_id), work_order_technicians(technicians(name, nickname))"
       )
       .eq("org_id", org.id)
       .eq("case_id", id)
@@ -185,6 +187,7 @@ export default async function CaseDetailPage({
         status: w.status,
         job_class: w.job_class,
         accepted_at: w.accepted_at,
+        accepted_for: acceptedForTech(w, w.technicians?.user_id),
         scheduled_start: w.scheduled_start,
         completed_at: w.completed_at,
         technicianName: w.technicians

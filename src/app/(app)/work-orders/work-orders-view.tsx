@@ -14,7 +14,7 @@ import {
   Trash2,
   Wrench,
 } from "lucide-react";
-import type { WorkOrder, WorkOrderStatus } from "@/lib/database.types";
+import type { WorkOrder as WorkOrderRecord, WorkOrderStatus } from "@/lib/database.types";
 import { PageHeader } from "@/components/app/page-header";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -67,6 +67,9 @@ const SOONEST: NonNullable<Sort> = { key: "scheduled_start", dir: "asc", soonest
 /** Filter value for jobs with no board — not a real board key. */
 const NO_BOARD = "__none__";
 const BOARD_CHOICES: readonly string[] = ["all", ...SERVICE_BOARDS.map((b) => b.value), NO_BOARD];
+/** A listed job, and whether รับงาน was pressed for its technician. */
+type WorkOrder = WorkOrderRecord & { accepted_for?: boolean };
+
 /** Chip value for หาช่าง, which is read from accepted_at, not a stored status. */
 const SEEKING_CHIP = "seeking";
 type StatusChoice = WorkOrderStatus | "all" | typeof SEEKING_CHIP;

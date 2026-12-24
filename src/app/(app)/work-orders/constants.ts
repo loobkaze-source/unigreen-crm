@@ -145,5 +145,14 @@ export const SEEKING = { label: "หาช่าง", tone: "warning" as Tone };
 export const seekingTech = (w: { status: string; accepted_at: string | null }) =>
   SEEKING_STATUSES.includes(w.status) && !w.accepted_at;
 
+/**
+ * An admin or dispatcher pressed รับงาน for the technician: whoever pressed is
+ * not the login the job's technician uses.
+ */
+export const acceptedForTech = (
+  w: { accepted_at: string | null; accepted_by: string | null },
+  techUserId: string | null | undefined
+) => !!w.accepted_at && !!w.accepted_by && w.accepted_by !== techUserId;
+
 /** Work finished on site: closed by the technician, whether or not signed off yet. */
 export const WORK_DONE: readonly WorkOrderStatus[] = ["review", "completed"];

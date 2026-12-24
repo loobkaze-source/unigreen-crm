@@ -222,6 +222,8 @@ export function WorkOrderDetail({
   viewOnly = false,
   canApprove = false,
   canAccept = false,
+  canAcceptFor = false,
+  acceptedForBy = null,
   declined = null,
   backHref = "/work-orders",
   backLabel = "กลับไปใบงาน",
@@ -266,6 +268,10 @@ export function WorkOrderDetail({
   canApprove?: boolean;
   /** The signed-in user is this job's technician, so may press รับงาน. */
   canAccept?: boolean;
+  /** An admin or dispatcher, not this job's technician: may press it for them. */
+  canAcceptFor?: boolean;
+  /** Who pressed รับงาน for the technician; null when they did it themselves. */
+  acceptedForBy?: string | null;
   /** The last technician turned this job down and it has nobody yet. */
   declined?: { by: string; at: string; reason: string } | null;
   /** Where "back" goes — a field technician can't reach the work-order list. */
@@ -342,6 +348,11 @@ export function WorkOrderDetail({
     });
   }
   function accept() {
+    if (
+      !canAccept &&
+      !confirm(`รับงาน ${woCode(workOrder)} แทน ${technicianName ?? "ช่าง"}? ระบบจะบันทึกว่าคุณเป็นผู้กดรับแทน`)
+    )
+      return;
     run("accept", async () => {
       const res = await acceptWorkOrder(workOrder.id);
       if (!res.ok) alert(res.error);
@@ -686,7 +697,7 @@ export function WorkOrderDetail({
           {workOrder.technician_id ? (
             <p className="mt-1 text-xs text-muted-foreground">
               {workOrder.accepted_at
-                ? `ช่างรับงานแล้ว · ${fmtDateTime(workOrder.accepted_at)}`
+                ? `${acceptedForBy ? `รับงานแล้ว · ${acceptedForBy} กดรับแทนช่าง` : "ช่างรับงานแล้ว"} · ${fmtDateTime(workOrder.accepted_at)}`
                 : "รอช่างกดรับงาน"}
             </p>
           ) : null}
@@ -723,6 +734,23 @@ export function WorkOrderDetail({
                 ปฏิเสธ
               </Button>
             </div>
+          ) : null}
+          {/* For the technician who said yes by phone. Only the accepting:
+              turning a job down stays theirs. */}
+          {canAcceptFor && !workOrder.accepted_at && seekingTech(workOrder) ? (
+            <Button
+              variant="secondary"
+              onClick={accept}
+              disabled={busy("accept")}
+              className="mt-3"
+            >
+              {busy("accept") ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                <ThumbsUp className="h-4 w-4" />
+              )}
+              {busy("accept") ? "กำลังบันทึก…" : "รับงานแทนช่าง"}
+            </Button>
           ) : null}
           {viewOnly ? (
             <p className="mt-3 rounded-md border border-border bg-muted/50 px-3 py-2 text-sm">

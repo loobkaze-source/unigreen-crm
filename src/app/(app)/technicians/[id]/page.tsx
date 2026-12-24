@@ -14,7 +14,8 @@ const LIMIT = 500;
 
 /**
  * A technician's record: every job they were given and how they answered it,
- * รับงาน or ปฏิเสธ with the reason, newest first, and the totals on top.
+ * รับงาน or ปฏิเสธ with the reason, newest first, and the totals on top. A job
+ * an admin or dispatcher accepted for them names who pressed.
  */
 export default async function TechnicianHistoryPage({
   params,
@@ -37,6 +38,18 @@ export default async function TechnicianHistoryPage({
   const tech = row<Technician>(techRes);
   if (!tech) notFound();
   const responses = rows<WorkOrderResponse>(responsesRes);
+
+  // Pressed by someone other than the technician's own login.
+  const pressedFor = (r: WorkOrderResponse) =>
+    r.response === "accepted" && !!r.created_by && r.created_by !== tech.user_id;
+  const presserIds = [...new Set(responses.filter(pressedFor).map((r) => r.created_by as string))];
+  const pressers = new Map(
+    presserIds.length
+      ? rows<{ id: string; full_name: string | null }>(
+          await supabase.from("profiles").select("id, full_name").in("id", presserIds)
+        ).map((p) => [p.id, p.full_name])
+      : []
+  );
 
   const accepted = responses.filter((r) => r.response === "accepted").length;
   const declined = responses.length - accepted;
@@ -135,6 +148,11 @@ export default async function TechnicianHistoryPage({
                         ปฏิเสธ
                       </Badge>
                     )}
+                    {pressedFor(r) ? (
+                      <div className="mt-1 whitespace-normal break-words text-xs text-muted-foreground">
+                        กดรับแทนโดย {pressers.get(r.created_by as string) || "ไม่ทราบชื่อ"}
+                      </div>
+                    ) : null}
                   </td>
                   <td className="hidden break-words px-4 py-2.5 sm:table-cell">
                     {r.reason || <span className="text-muted-foreground">—</span>}

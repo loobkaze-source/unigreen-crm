@@ -65,6 +65,16 @@ export function canApproveJobs(
   return isAdmin || hasRole(roles, ...APPROVE_ROLES);
 }
 
+/** Roles that may press รับงาน for a job's technician (admin always can). */
+export const ACCEPT_FOR_ROLES = ["Dispatcher"] as const;
+
+export function canAcceptForTechnician(
+  isAdmin: boolean,
+  roles: readonly string[] | null | undefined
+) {
+  return isAdmin || hasRole(roles, ...ACCEPT_FOR_ROLES);
+}
+
 /** Roles that record a billed case as ชำระแล้ว (admin always can). */
 export const SETTLE_ROLES = ["Accounting"] as const;
 

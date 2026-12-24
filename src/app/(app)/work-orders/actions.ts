@@ -3,12 +3,12 @@
 import { revalidatePath } from "next/cache";
 import { getSessionContext } from "@/lib/data";
 import { type ActionResult, ok, fail } from "@/lib/action-result";
-import { canApproveJobs, isTechnicianOnly } from "@/lib/roles";
+import { canAcceptForTechnician, canApproveJobs, isTechnicianOnly } from "@/lib/roles";
 import { isOwnStoragePath } from "@/lib/storage-path";
 import { bangkokInputToIso } from "@/lib/format";
 import { siteDutyLock } from "@/lib/site-duty";
 import { SERVICE_BOARDS } from "@/lib/departments";
-import { DEFAULT_WO_TYPE, WORK_DONE, woCode } from "./constants";
+import { DEFAULT_WO_TYPE, WORK_DONE, seekingTech, woCode } from "./constants";
 import {
   loadJobSnapshot,
   notifyBilling,
@@ -270,7 +270,7 @@ export async function saveWorkOrder(input: WorkOrderInput): Promise<ActionResult
     if (becameCompleted) payload.completed_at = new Date().toISOString();
     else if (!isDone(payload.status as string) && isDone(existing.status))
       payload.completed_at = null;
-    // "Accepted" belongs to the technician who pressed รับงาน. Hand the job to
+    // "Accepted" belongs to the technician it was accepted for. Hand the job to
     // someone else and it is theirs to accept — otherwise it lands on the new
     // technician's phone as already taken, with no รับงาน button, and the
     // dispatcher sees the previous person's acceptance time.
@@ -776,7 +776,11 @@ async function assertMayWork(
   return techId && woRes.data.technician_id === techId ? null : NOT_YOURS;
 }
 
-/** The assigned technician acknowledges the job ("กดรับงาน"). */
+/**
+ * The assigned technician acknowledges the job ("กดรับงาน"), or an admin or
+ * dispatcher does it for them. accepted_by, and created_by on the technician's
+ * record, hold whoever pressed, so an acceptance made for them says by whom.
+ */
 export async function acceptWorkOrder(id: string): Promise<ActionResult> {
   const ctx = await getSessionContext();
   const { supabase, org, userId } = ctx;
@@ -794,25 +798,39 @@ export async function acceptWorkOrder(id: string): Promise<ActionResult> {
   if (woRes.error) return fail(woRes.error.message);
   const wo = woRes.data;
   if (!wo) return fail("ไม่พบใบสั่งงาน");
-  // Only the technician it was assigned to can accept it — not an admin on
-  // their behalf, otherwise the timestamp would not mean anything.
-  if (!techId || wo.technician_id !== techId) return fail(NOT_YOURS);
+  const assignee = wo.technician_id as string | null;
+  const forThem = !techId || assignee !== techId;
+  if (forThem) {
+    if (!canAcceptForTechnician(ctx.isAdmin, ctx.appRoles)) return fail(NOT_YOURS);
+    if (!assignee) return fail("ใบสั่งงานนี้ยังไม่ได้มอบหมายช่าง");
+  }
   if (wo.accepted_at) return ok(id); // already accepted, nothing to do
+  if (forThem && !seekingTech({ status: wo.status as string, accepted_at: null })) {
+    return fail("งานนี้เริ่มไปแล้วหรือปิดแล้ว ไม่ต้องกดรับงาน");
+  }
 
   // A job still ใหม่ that has a time is, once accepted, booked: นัดหมายแล้ว.
   // One with no time stays ใหม่ until someone gives it one.
   const booked = wo.status === "new" && wo.scheduled_start ? { status: "scheduled" as const } : {};
-  const { error } = await supabase
+  // Only while it is still this technician's and unanswered: handed to someone
+  // else in the meantime, it is not accepted for the wrong person.
+  const { data: taken, error } = await supabase
     .from("work_orders")
     .update({ accepted_at: new Date().toISOString(), accepted_by: userId, ...booked })
     .eq("id", id)
-    .eq("org_id", org.id);
+    .eq("org_id", org.id)
+    .eq("technician_id", assignee as string)
+    .is("accepted_at", null)
+    .select("id");
   if (error) return fail(error.message);
-  await recordResponse(ctx, id, techId, "accepted", null);
+  if (!taken?.length) return fail("ใบสั่งงานนี้เพิ่งมีการเปลี่ยนแปลง — โหลดหน้าใหม่แล้วลองอีกครั้ง");
+  // The answer goes on the assignee's record, whoever pressed.
+  await recordResponse(ctx, id, assignee as string, "accepted", null);
   revalidatePath("/my-jobs");
   revalidatePath("/work-orders");
   revalidatePath(`/work-orders/${id}`);
   revalidatePath("/service-board");
+  revalidatePath(`/technicians/${assignee}`);
   return ok(id);
 }
 

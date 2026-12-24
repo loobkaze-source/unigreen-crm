@@ -6,10 +6,10 @@ import { loadConflicts } from "@/lib/schedule-conflicts";
 import { SUPABASE_URL } from "@/lib/supabase/env";
 import { ASSET_LABEL_COLUMNS, assetLabel } from "@/lib/asset";
 import { WorkOrderDetail } from "./work-order-detail";
-import { canApproveJobs } from "@/lib/roles";
+import { canAcceptForTechnician, canApproveJobs } from "@/lib/roles";
 import { loadVisibleWorkOrder } from "./load-work-order";
 import { SLA_JOB_COLUMNS, runningSla } from "@/lib/sla";
-import { seekingTech } from "../constants";
+import { acceptedForTech, seekingTech } from "../constants";
 
 /** A to-one embed comes back as an object; the generated types say array. */
 const one = <T,>(v: T | T[] | null | undefined): T | null =>
@@ -49,6 +49,8 @@ export default async function WorkOrderDetailPage({
     lastResponseRes,
     catalogRes,
     teamRes,
+    assigneeRes,
+    accepterRes,
   ] = await Promise.all([
     supabase
       .from("work_order_photos")
@@ -135,7 +137,7 @@ export default async function WorkOrderDetailPage({
     loadAudit(supabase, org.id, { table: "work_orders", rowId: id, limit: 100 }),
     loadConflicts(supabase, org.id),
     // The signed-in user's place on the roster: only the job's own
-    // technician gets the รับงาน button.
+    // technician gets the รับงาน / ปฏิเสธ pair.
     supabase
       .from("technicians")
       .select("id")
@@ -170,6 +172,14 @@ export default async function WorkOrderDetailPage({
     // The team it was given to, when it was given to one.
     workOrder.team_id && workOrder.technician_id
       ? supabase.from("technician_teams").select("name").eq("id", workOrder.team_id).maybeSingle()
+      : Promise.resolve({ data: null, error: null }),
+    // Whose login the job's technician uses, and who pressed รับงาน: when they
+    // differ, an admin or dispatcher accepted it for them.
+    workOrder.technician_id
+      ? supabase.from("technicians").select("user_id").eq("id", workOrder.technician_id).maybeSingle()
+      : Promise.resolve({ data: null, error: null }),
+    workOrder.accepted_by
+      ? supabase.from("profiles").select("full_name").eq("id", workOrder.accepted_by).maybeSingle()
       : Promise.resolve({ data: null, error: null }),
   ]);
   // The embed is to-one (technician_id), whatever the inferred type says.
@@ -250,6 +260,13 @@ export default async function WorkOrderDetailPage({
         .join(" · ")
     : undefined;
 
+  const isAssignee =
+    !!workOrder.technician_id && row<{ id: string }>(myTechRes)?.id === workOrder.technician_id;
+  const acceptedFor = acceptedForTech(
+    workOrder,
+    row<{ user_id: string | null }>(assigneeRes)?.user_id
+  );
+
   return (
     <WorkOrderDetail
       workOrder={workOrder}
@@ -286,9 +303,12 @@ export default async function WorkOrderDetailPage({
             }
           : null
       }
-      canAccept={
-        !!workOrder.technician_id &&
-        row<{ id: string }>(myTechRes)?.id === workOrder.technician_id
+      canAccept={isAssignee}
+      canAcceptFor={
+        !!workOrder.technician_id && !isAssignee && canAcceptForTechnician(isAdmin, appRoles)
+      }
+      acceptedForBy={
+        acceptedFor ? row<{ full_name: string | null }>(accepterRes)?.full_name || "ไม่ทราบชื่อ" : null
       }
       backHref={fieldOnly ? "/my-jobs" : "/work-orders"}
       backLabel={fieldOnly ? "กลับไปงานของฉัน" : "กลับไปใบงาน"}
