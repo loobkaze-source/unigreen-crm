@@ -11,6 +11,7 @@ import { SERVICE_BOARDS } from "@/lib/departments";
 import { DEFAULT_WO_TYPE, WORK_DONE, woCode } from "./constants";
 import {
   loadJobSnapshot,
+  notifyBilling,
   notifyDeclined,
   notifyJob,
   notifyReview,
@@ -189,7 +190,9 @@ export async function saveWorkOrder(input: WorkOrderInput): Promise<ActionResult
   const { data: existing, error: exErr } = input.id
     ? await supabase
         .from("work_orders")
-        .select("status, technician_id, team_id, scheduled_start, scheduled_end, priority")
+        .select(
+          "status, technician_id, team_id, scheduled_start, scheduled_end, priority, billing, case_id"
+        )
         .eq("id", input.id)
         .eq("org_id", org.id)
         .maybeSingle()
@@ -321,6 +324,16 @@ export async function saveWorkOrder(input: WorkOrderInput): Promise<ActionResult
       const rcErr = await reviewCase(supabase, org.id, input.id);
       if (rcErr) return fail("บันทึกงานแล้ว แต่ปรับสถานะเคสไม่สำเร็จ: " + rcErr);
     }
+    // Only when this save is what made it so: fixing a typo on an old charged
+    // job must not send its long-closed case back to Accounting.
+    if (
+      payload.case_id !== existing.case_id ||
+      payload.status !== existing.status ||
+      payload.billing !== existing.billing
+    ) {
+      const bErr = await billClosedCase(supabase, org.id, input.id, userId);
+      if (bErr) return fail("บันทึกงานแล้ว แต่ปรับสถานะเคสไม่สำเร็จ: " + bErr);
+    }
     if (crew.ids !== crewBefore) {
       const wErr = await replaceCrew(supabase, org.id, input.id, crew.ids);
       if (wErr) return fail("บันทึกงานแล้ว แต่ปรับรายชื่อช่างไม่สำเร็จ: " + wErr);
@@ -372,6 +385,8 @@ export async function saveWorkOrder(input: WorkOrderInput): Promise<ActionResult
     if (payload.status === "completed") {
       const rcErr = await reviewCase(supabase, org.id, data.id);
       if (rcErr) return fail("สร้างใบสั่งงานแล้ว แต่ปรับสถานะเคสไม่สำเร็จ: " + rcErr);
+      const bErr = await billClosedCase(supabase, org.id, data.id, userId);
+      if (bErr) return fail("สร้างใบสั่งงานแล้ว แต่ปรับสถานะเคสไม่สำเร็จ: " + bErr);
     }
     if (technicianId && !CLOSED.includes(payload.status as WorkOrderStatus)) {
       await notifyJob(
@@ -480,6 +495,44 @@ async function reviewCase(
     .select("id");
   if (error) return error.message;
   if (data?.length) revalidatePath("/cases", "layout");
+  return null;
+}
+
+/**
+ * A case already ปิดแล้ว when a job on it is signed off with มีค่าซ่อม moves to
+ * วางบิล, and Accounting is told. Closing a case checks its jobs for a charge
+ * (nextStatus in cases/actions); this covers the other order, a case opened as
+ * closed and its job raised, finished or marked with the charge afterwards.
+ * Callers run it only when the job has just changed, so cases closed before
+ * there was a วางบิล stay as they are.
+ * Returns an error message or null.
+ */
+async function billClosedCase(
+  supabase: Supabase,
+  orgId: string,
+  workOrderId: string,
+  userId: string
+): Promise<string | null> {
+  const { data: wo, error: wErr } = await supabase
+    .from("work_orders")
+    .select("case_id, status, billing")
+    .eq("id", workOrderId)
+    .eq("org_id", orgId)
+    .maybeSingle();
+  if (wErr) return wErr.message;
+  if (!wo?.case_id || wo.status !== "completed" || wo.billing !== "paid") return null;
+  const { data, error } = await supabase
+    .from("cases")
+    .update({ status: "billing" })
+    .eq("id", wo.case_id)
+    .eq("org_id", orgId)
+    .eq("status", "closed")
+    .select("id");
+  if (error) return error.message;
+  if (data?.length) {
+    await notifyBilling(orgId, wo.case_id as string, userId);
+    revalidatePath("/cases", "layout");
+  }
   return null;
 }
 
@@ -930,6 +983,8 @@ export async function updateWorkOrderStatus(
   if ((status === "completed" || status === "cancelled") && before?.status !== status) {
     const rcErr = await reviewCase(supabase, org.id, id);
     if (rcErr) return fail("เปลี่ยนสถานะงานแล้ว แต่ปรับสถานะเคสไม่สำเร็จ: " + rcErr);
+    const bErr = await billClosedCase(supabase, org.id, id, ctx.userId);
+    if (bErr) return fail("เปลี่ยนสถานะงานแล้ว แต่ปรับสถานะเคสไม่สำเร็จ: " + bErr);
   }
   if (status === "review" && before?.status !== "review") {
     await notifyReview(
@@ -1206,12 +1261,29 @@ export async function saveServiceReport(
   if ("mileage_end" in patch) update.mileage_end = num(patch.mileage_end);
   if (Object.keys(update).length === 0) return ok();
 
+  // The card sends the charge on every save; only a newly marked one counts.
+  let newlyCharged = false;
+  if (update.billing === "paid") {
+    const { data: before, error: bfErr } = await ctx.supabase
+      .from("work_orders")
+      .select("billing")
+      .eq("id", workOrderId)
+      .eq("org_id", ctx.org.id)
+      .maybeSingle();
+    if (bfErr) return fail(bfErr.message);
+    newlyCharged = before?.billing !== "paid";
+  }
+
   const { error } = await ctx.supabase
     .from("work_orders")
     .update(update)
     .eq("id", workOrderId)
     .eq("org_id", ctx.org.id);
   if (error) return fail(error.message);
+  if (newlyCharged) {
+    const bErr = await billClosedCase(ctx.supabase, ctx.org.id, workOrderId, ctx.userId);
+    if (bErr) return fail("บันทึกแล้ว แต่ปรับสถานะเคสไม่สำเร็จ: " + bErr);
+  }
   // "layout" also refreshes the nested /report page these fields print on.
   revalidatePath(`/work-orders/${workOrderId}`, "layout");
   revalidatePath("/my-jobs");
