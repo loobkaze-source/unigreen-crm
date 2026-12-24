@@ -497,7 +497,7 @@
             <tr><td>Customer Service</td><td>เมนูทั่วไป</td><td>เปิดและจัดการเคส</td></tr>
             <tr><td>Dispatcher</td><td>เมนูทั่วไป</td><td>เปิดและจัดการเคส ปรับสถานะเครื่อง และใช้ Service Board ที่ได้รับมอบหมาย</td></tr>
             <tr><td>Technical Supporter</td><td>เมนูทั่วไป</td><td>ถูกระบุเป็นผู้ดูแลเทคนิคในเคส และใช้ Service Board ที่ได้รับมอบหมาย</td></tr>
-            <tr><td>Project Manager</td><td>เมนูทั่วไป + มอบหมาย Site-Duty</td><td>ขอตัวช่างไปทำงานที่ไซต์โครงการ และล็อกคิวงานของช่างตลอดช่วงวันที่กำหนด</td></tr>
+            <tr><td>Project Manager</td><td>เมนูทั่วไป + มอบหมาย Site-Duty</td><td>ขอตัวช่างไปทำงานที่ไซต์โครงการ และล็อกคิวงานของช่างตลอดช่วงวันที่กำหนด (ดูใบงานได้ แต่สร้างใบงานไม่ได้)</td></tr>
             <tr><td>Manager, Accounting, Safety</td><td>เมนูทั่วไป</td><td>ไม่มีสิทธิ์พิเศษเพิ่มจากเมนูทั่วไป</td></tr>
             <tr><td>Technician อย่างเดียว</td><td>งานของฉัน</td><td>ทำงานตามที่มอบหมายให้ตัวเองเท่านั้น ดูขั้นตอนที่หัวข้อ <a href="#tech">ช่างภาคสนาม</a></td></tr>
             <tr><td>Technician + บทบาทอื่น</td><td>เมนูทั่วไป + งานของฉัน</td><td>ทำงานของตัวเอง และได้สิทธิ์ของบทบาทอื่นด้วย</td></tr>
@@ -820,6 +820,7 @@
 
         <h3>Service Board</h3>
         <p>Service Board มี 3 บอร์ด คือ SER, UNG และ ETD แต่ละบอร์ดแสดง <strong>รอบบริการที่จะถึง</strong> และ <strong>ใบงานที่เปิดอยู่</strong> ดูเป็นรายการหรือปฏิทินก็ได้ แอดมินเห็นทุกบอร์ด ส่วนคนอื่นเห็นเฉพาะบอร์ดที่ได้รับมอบหมาย</p>
+        <p>แท็บ <strong>ภาพรวม</strong> สรุปจำนวนเคสตามภาค จังหวัด เดือน และประเภท พร้อมจำนวนงานของช่างแต่ละคน กรองตามช่วงเวลา บอร์ด และพื้นที่ได้ ภาคและจังหวัดอ่านจากที่อยู่ของไซต์ ถ้าไซต์ขึ้น "ไม่ระบุพื้นที่" ให้เติมชื่อจังหวัดในที่อยู่</p>
         <figure class="shot">
           <div class="shot-frame"><div class="ui wide ui-stack">
             <div class="ui-row"><div class="ui-tabs" style="flex:1"><span class="ui-tab on">SER 4</span><span class="ui-tab">UNG 1</span><span class="ui-tab">ETD 0</span></div><i class="pin">1</i></div>

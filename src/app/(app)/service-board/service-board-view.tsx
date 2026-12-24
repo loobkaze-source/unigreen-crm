@@ -5,6 +5,7 @@ import Link from "next/link";
 import {
   CalendarClock,
   CalendarDays,
+  ChartColumn,
   Check,
   ClipboardList,
   LifeBuoy,
@@ -37,6 +38,7 @@ import { slaMeta, slaState } from "@/lib/sla";
 import { SlaStateBadge } from "@/components/app/sla-state-badge";
 import { useNow } from "@/lib/use-now";
 import { MonthCalendar, type CalendarItem } from "@/components/app/month-calendar";
+import { TAB_STRIP, tabClass } from "./tab-styles";
 import {
   CARDS,
   parseBoardUi,
@@ -339,25 +341,14 @@ export function ServiceBoardView({
           well unless told not to, and the tabs' -mb-px gave it one pixel to
           scroll — enough for a swipe that starts on a tab to move the strip
           instead of the page. */}
-      <div
-        role="group"
-        aria-label="บอร์ด"
-        className="mb-4 flex gap-1 overflow-x-auto overflow-y-hidden overscroll-x-contain border-b border-border"
-      >
+      <div role="group" aria-label="บอร์ด" className={TAB_STRIP}>
         {boards.map((b) => (
           <button
             key={b.value}
             type="button"
             aria-pressed={active === b.value}
             onClick={() => setActive(b.value)}
-            className={cn(
-              // The ring is drawn inside: the strip clips what spills out.
-              "relative -mb-px inline-flex shrink-0 items-center whitespace-nowrap rounded-t-md border-b-2 px-4 py-2 text-sm font-medium transition-colors pointer-coarse:min-h-11",
-              "active:bg-muted/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
-              active === b.value
-                ? "border-primary text-primary"
-                : "border-transparent text-muted-foreground hover:bg-muted/60 hover:text-foreground"
-            )}
+            className={tabClass(active === b.value)}
           >
             {b.label}
             <span className="ml-2 rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground">
@@ -365,6 +356,11 @@ export function ServiceBoardView({
             </span>
           </button>
         ))}
+        {/* A page of its own: it reads closed cases too, which this one never loads. */}
+        <Link href="/service-board/overview" className={tabClass(false)}>
+          <ChartColumn className="mr-1.5 h-4 w-4" />
+          <LinkPendingLabel>ภาพรวม</LinkPendingLabel>
+        </Link>
       </div>
 
       {/* One toolbar: on a phone the two controls stack with a small gap, on
