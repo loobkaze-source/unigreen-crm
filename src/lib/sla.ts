@@ -167,7 +167,7 @@ export type SlaState = {
 /**
  * Where a case stands against its SLA.
  *
- * `stoppedAt` is when the clock stopped, from `slaStop`. Returns null for a
+ * `stoppedAt` is `slaStop`'s answer for the case. Returns null for a
  * case with no SLA, and needs `now` from the caller so a server render and the
  * browser agree on the answer.
  */
@@ -179,14 +179,14 @@ export function slaState(
   if (!c.sla_priority || !c.sla_due_at) return null;
   const due = Date.parse(c.sla_due_at);
   if (Number.isNaN(due)) return null;
-  if (stoppedAt) {
+  if (stoppedAt && stoppedAt !== SLA_STOP_UNRECORDED) {
     const at = Date.parse(stoppedAt);
     return at <= due
       ? { key: "met", label: "ทันเวลา", tone: "success" }
       : { key: "missed", label: `ช้า ${fmtSpan(at - due)}`, tone: "danger" };
   }
-  // Closed with nothing on its jobs that says when the clock stopped.
-  if (isCaseClosed(c.status))
+  // Answered or closed, with nothing on its jobs that says when.
+  if (stoppedAt || isCaseClosed(c.status))
     return {
       key: "unrecorded",
       label: slaCountsToFix(c.sla_priority) ? "ไม่มีเวลาแก้ไขเสร็จ" : "ไม่มีเวลาเริ่มงาน",
@@ -196,6 +196,12 @@ export function slaState(
     ? { key: "due", label: `เหลือ ${fmtClock(due - now)}`, tone: due - now < 2 * HOUR ? "warning" : "info" }
     : { key: "overdue", label: `เลยกำหนด ${fmtClock(now - due)}`, tone: "danger" };
 }
+
+/**
+ * What `slaStop` gives for a clock that has stopped at a time nobody recorded.
+ * Not a time: check for it before formatting or parsing the answer.
+ */
+export const SLA_STOP_UNRECORDED = "unrecorded";
 
 /** What `slaStop` reads off a case's work orders. */
 export type SlaJob = {
@@ -243,13 +249,20 @@ export function lastFix(jobs: SlaJob[] | null | undefined): string | null {
  *
  * - Shell — the first start on site. That is the moment a response is
  *   something the customer can see; a job being accepted on a phone is not.
+ *   A job that was finished without its start written down was still answered,
+ *   so the clock stops there too, as SLA_STOP_UNRECORDED: the closing stamp is
+ *   not used in its place, since jobs are often closed hours after the visit.
  * - EV — the fix (see `lastFix`).
+ *
+ * Null while the clock is still running.
  */
 export function slaStop(
   priority: SlaPriority | null | undefined,
   jobs: SlaJob[] | null | undefined
 ): string | null {
-  return slaCountsToFix(priority) ? lastFix(jobs) : firstStart(jobs);
+  if (slaCountsToFix(priority)) return lastFix(jobs);
+  const visited = (jobs ?? []).some((j) => j.status === "completed" || j.status === "review");
+  return firstStart(jobs) ?? (visited ? SLA_STOP_UNRECORDED : null);
 }
 
 /** A case's SLA while its clock is still running: what a countdown needs. */

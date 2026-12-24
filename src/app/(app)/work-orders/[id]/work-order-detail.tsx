@@ -1441,32 +1441,38 @@ export function WorkOrderDetail({
           type="button"
           disabled={busy("status")}
           onClick={() =>
-            workOrder.signature_path
-              ? changeStatus(canApprove ? "completed" : "review")
-              : setSigning(true)
+            !workOrder.signature_path
+              ? setSigning(true)
+              : workOrder.started_at
+                ? changeStatus(canApprove ? "completed" : "review")
+                : document.getElementById("started_at")?.focus()
           }
           className={cn(
             "mt-4 flex w-full items-center justify-center gap-2 rounded-lg py-4 text-base font-semibold text-white shadow-sm transition-colors disabled:opacity-50 sm:mt-6",
             FOCUS_RING,
             // A step deeper than emerald-600: white on that is 3.8:1, short
             // of what a label needs to be read outdoors.
-            workOrder.signature_path
+            workOrder.signature_path && workOrder.started_at
               ? "bg-emerald-700 hover:bg-emerald-800 active:bg-emerald-900"
               : "bg-slate-500 hover:bg-slate-600 active:bg-slate-700"
           )}
         >
           {busy("status") ? (
             <Loader2 className="h-5 w-5 animate-spin" />
-          ) : workOrder.signature_path ? (
+          ) : !workOrder.signature_path ? (
+            <PenLine className="h-5 w-5" />
+          ) : workOrder.started_at ? (
             <CheckCircle2 className="h-5 w-5" />
           ) : (
-            <PenLine className="h-5 w-5" />
+            <CalendarClock className="h-5 w-5" />
           )}
           {busy("status")
             ? "กำลังบันทึก…"
-            : workOrder.signature_path
-              ? "ปิดงาน"
-              : "ขอลายเซ็นก่อนปิดงาน"}
+            : !workOrder.signature_path
+              ? "ขอลายเซ็นก่อนปิดงาน"
+              : workOrder.started_at
+                ? "ปิดงาน"
+                : "กรอกเวลาเริ่มงานก่อนปิดงาน"}
         </button>
       )}
 

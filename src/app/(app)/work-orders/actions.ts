@@ -915,9 +915,15 @@ export async function declineWorkOrder(id: string, reason: string): Promise<Acti
   return ok(id);
 }
 
+/**
+ * `stampStart`: the technician pressed เริ่มงาน on site, so now is also when
+ * the work started. Left off by the job page's dropdown, which the office uses
+ * from its desk. A time already written down is never replaced.
+ */
 export async function updateWorkOrderStatus(
   id: string,
-  asked: WorkOrderStatus
+  asked: WorkOrderStatus,
+  { stampStart = false }: { stampStart?: boolean } = {}
 ): Promise<ActionResult> {
   const ctx = await getSessionContext();
   const { supabase, org } = ctx;
@@ -926,7 +932,8 @@ export async function updateWorkOrderStatus(
   if (denied) return fail(denied);
 
   /**
-   * A job is not finished until the customer has put their name to it. Enforced
+   * A job is not finished until the customer has put their name to it, and the
+   * time work started is written down. Enforced
    * here rather than only on the button, because the same status can be set
    * from the job page's dropdown — and a rule that lives in one screen is not a
    * rule. Cancelling is untouched: a job called off was never done.
@@ -937,7 +944,7 @@ export async function updateWorkOrderStatus(
   // Read before the change: only a job that was open can be called off.
   const { data: before } = await supabase
     .from("work_orders")
-    .select("status, technician_id, completed_at")
+    .select("status, technician_id, completed_at, started_at, finished_at")
     .eq("id", id)
     .eq("org_id", org.id)
     .maybeSingle();
@@ -951,22 +958,32 @@ export async function updateWorkOrderStatus(
   if (isDone(status) && !isDone(before?.status as string | null)) {
     const { data: wo } = await supabase
       .from("work_orders")
-      .select("signature_path")
+      .select("signature_path, started_at")
       .eq("id", id)
       .eq("org_id", org.id)
       .maybeSingle();
     if (!wo?.signature_path) {
       return fail("ยังไม่มีลายเซ็นลูกค้า — ขอลายเซ็นก่อนจึงจะปิดงานได้");
     }
+    // The start on site is what stops a Shell case's SLA clock (see slaStop).
+    if (!wo.started_at) {
+      return fail(
+        "ยังไม่มีเวลาเริ่มงาน — เปิดใบงาน กรอกเวลาเริ่มงานในช่อง “เวลาและระยะทาง” แล้วกดบันทึก จึงจะปิดงานได้"
+      );
+    }
   }
 
   // The work finished when the technician closed it; an admin signing it off
   // afterwards keeps that time.
   const finishing = isDone(status) && !isDone(before?.status as string | null);
+  // Not over a finish time already entered: the start would come after it.
+  const starting =
+    stampStart && status === "in_progress" && !!before && !before.started_at && !before.finished_at;
   const { error } = await supabase
     .from("work_orders")
     .update({
       status,
+      ...(starting ? { started_at: new Date().toISOString() } : {}),
       completed_at: finishing
         ? new Date().toISOString()
         : isDone(status)

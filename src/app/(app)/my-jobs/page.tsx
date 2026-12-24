@@ -155,6 +155,7 @@ export default async function MyJobsPage() {
       scheduled_start: w.scheduled_start,
       scheduled_end: w.scheduled_end,
       accepted_at: w.accepted_at,
+      started_at: w.started_at,
       company: w.companies?.name ?? null,
       companyPhone: w.companies?.phone ?? null,
       contactName: contactName(contact),

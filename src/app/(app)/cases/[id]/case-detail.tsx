@@ -20,7 +20,7 @@ import {
   Wrench,
 } from "lucide-react";
 import type { Case, CaseStatus, SlaPriority, WorkOrderStatus } from "@/lib/database.types";
-import { proposedDue, slaCountsToFix, slaDueLabel, slaMeta, type SlaRegion } from "@/lib/sla";
+import { SLA_STOP_UNRECORDED, proposedDue, slaCountsToFix, slaDueLabel, slaMeta, type SlaRegion } from "@/lib/sla";
 import { SlaStateBadge } from "@/components/app/sla-state-badge";
 import { SlaPicker } from "@/components/app/sla-picker";
 import { Badge } from "@/components/ui/badge";
@@ -344,7 +344,7 @@ export function CaseDetail({
               <SlaStateBadge c={caseRow} stoppedAt={respondedAt} />
               <span className="min-w-0 break-words text-muted-foreground">
                 {sla.label} · {slaDueLabel(caseRow.sla_priority)} {fmtDateTime(caseRow.sla_due_at)}
-                {respondedAt
+                {respondedAt && respondedAt !== SLA_STOP_UNRECORDED
                   ? ` · ${slaCountsToFix(caseRow.sla_priority) ? "แก้ไขเสร็จ" : "เริ่มงาน"} ${fmtDateTime(respondedAt)}`
                   : ""}
               </span>

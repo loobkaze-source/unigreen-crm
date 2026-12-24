@@ -56,6 +56,8 @@ export type Job = {
   scheduled_start: string | null;
   scheduled_end: string | null;
   accepted_at: string | null;
+  /** เวลาเริ่มงาน on the job's time card; a job cannot close without it. */
+  started_at: string | null;
   company: string | null;
   companyPhone: string | null;
   contactName: string | null;
@@ -273,7 +275,10 @@ export function MyJobsView({
     });
   }
   const setStatus = (job: Job, status: WorkOrderStatus) =>
-    run(job, () => updateWorkOrderStatus(job.id, status));
+    // เริ่มงาน is pressed on site: it writes down the start time as well.
+    run(job, () =>
+      updateWorkOrderStatus(job.id, status, { stampStart: status === "in_progress" })
+    );
   const accept = (job: Job) => run(job, () => acceptWorkOrder(job.id));
 
   // What is theirs to finish; a job they only help on is the lead's.
@@ -716,7 +721,18 @@ function JobCard({
           thumb is reaching for, so it gets the bottom of the card to itself
           rather than a third of a row shared with the phone. Under the
           signature, because that is the order the two happen in. */}
-      {needsAccept || helping || done ? null : (
+      {needsAccept || helping || done ? null : signed && !job.started_at ? (
+        // Signed but with no start time, which the job's own page takes.
+        <Link
+          href={`/work-orders/${job.id}#started_at`}
+          className="flex w-full items-center justify-center gap-2 border-t border-border bg-slate-600 px-3 py-4 text-base font-semibold text-white transition-colors hover:bg-slate-700 active:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-white"
+        >
+          <LinkPending className="h-5 w-5">
+            <CalendarClock className="h-5 w-5" />
+          </LinkPending>
+          กรอกเวลาเริ่มงานก่อนปิดงาน
+        </Link>
+      ) : (
         <button
           type="button"
           disabled={busy}
