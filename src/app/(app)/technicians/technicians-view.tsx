@@ -8,6 +8,7 @@ import {
   FileBarChart,
   HardHat,
   Mail,
+  MapPin,
   Pencil,
   Phone,
   Plus,
@@ -45,6 +46,7 @@ import {
 } from "@/components/ui/data-table";
 import { cn, initials } from "@/lib/utils";
 import { TECH_COLORS, randomTechColor, techColor, textOn } from "@/lib/technician-colors";
+import { REGIONS, provincesOf } from "@/lib/thai-region";
 import {
   saveTechnician,
   deleteTechnician,
@@ -52,6 +54,7 @@ import {
   deleteTeam,
   setTeamMember,
   setTeamLeader,
+  setTechnicianZone,
 } from "./actions";
 import { forgetFormOptions } from "../work-orders/form-options-cache";
 
@@ -94,9 +97,14 @@ const EMPTY = {
   active: "true",
   team_ids: [] as string[],
   color: "",
+  zones: [] as string[],
 };
 
 const NO_TEAM = "ยังไม่มีทีม";
+const NO_ZONE = "ไม่ได้ประจำเขต";
+/** The zones with their provinces, which never change while the page is open. */
+const ZONE_CARDS = REGIONS.map((z) => ({ ...z, provinces: provincesOf(z.value) }));
+const zoneLabel = (code: string) => REGIONS.find((z) => z.value === code)?.label ?? code;
 /** "สมชาย (ต้อง)" — the nickname is what the crew actually calls each other. */
 const techLabel = (t: Pick<Technician, "name" | "nickname">) =>
   t.nickname ? `${t.name} (${t.nickname})` : t.name;
@@ -233,6 +241,14 @@ export function TechniciansView({
     });
   }
 
+  function setZone(zone: string, techId: string, member: boolean) {
+    startTransition(async () => {
+      const res = await setTechnicianZone(techId, zone, member);
+      if (!res.ok) return alert(res.error);
+      router.refresh();
+    });
+  }
+
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     if (!q) return technicians;
@@ -265,6 +281,20 @@ export function TechniciansView({
             const names = teamsOf(t.id).map((x) => x.name);
             return names.length ? names : NO_TEAM;
           },
+        },
+      },
+      {
+        key: "zones",
+        header: "เขต",
+        className: "w-32",
+        sortAccessor: (t) => t.zones?.join(", ") || null,
+        filter: {
+          kind: "select",
+          accessor: (t) => (t.zones?.length ? t.zones : NO_ZONE),
+          options: [
+            ...REGIONS.map((z) => ({ value: z.value as string, label: z.label })),
+            { value: NO_ZONE, label: NO_ZONE },
+          ],
         },
       },
       {
@@ -329,6 +359,7 @@ export function TechniciansView({
       active: t.active ? "true" : "false",
       team_ids: teamsOf(t.id).map((x) => x.id),
       color: techColor(t),
+      zones: t.zones || [],
     });
     setCustomCert("");
     setError(null);
@@ -349,6 +380,7 @@ export function TechniciansView({
         active: form.active === "true",
         team_ids: form.team_ids,
         color: form.color || undefined,
+        zones: form.zones,
       });
       if (!res.ok) return setError(res.error);
       forgetFormOptions();
@@ -378,6 +410,13 @@ export function TechniciansView({
     setForm((f) => ({
       ...f,
       team_ids: f.team_ids.includes(id) ? f.team_ids.filter((x) => x !== id) : [...f.team_ids, id],
+    }));
+  }
+  function toggleZone(z: string) {
+    markEdited();
+    setForm((f) => ({
+      ...f,
+      zones: f.zones.includes(z) ? f.zones.filter((x) => x !== z) : [...f.zones, z],
     }));
   }
   function toggleCert(c: string) {
@@ -434,6 +473,95 @@ export function TechniciansView({
           <Plus className="h-4 w-4" /> เพิ่มทีม
         </Button>
       </PageHeader>
+
+      {/* Zones: each part of the country and its ช่างเขต. */}
+      <section className="mb-6" aria-labelledby="zones_heading">
+        <h2 id="zones_heading" className="mb-3 text-sm font-semibold">
+          โซนนิ่ง — ช่างเขต
+        </h2>
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-4 xl:grid-cols-3 2xl:grid-cols-5">
+          {ZONE_CARDS.map((zone) => {
+            const inZone = technicians
+              .filter((t) => t.zones?.includes(zone.value))
+              .sort((a, b) => a.name.localeCompare(b.name, "th"));
+            const candidates = technicians
+              .filter((t) => t.active && !t.zones?.includes(zone.value))
+              .sort((a, b) => a.name.localeCompare(b.name, "th"))
+              .map((t) => ({
+                value: t.id,
+                label: techLabel(t),
+                hint: t.zones?.length ? `เขต ${t.zones.join(", ")}` : NO_ZONE,
+              }));
+            return (
+              <div
+                key={zone.value}
+                className="flex min-w-0 flex-col rounded-lg border border-border bg-card p-4 shadow-sm"
+              >
+                <div className="flex items-center gap-2">
+                  <MapPin className="h-4 w-4 shrink-0 text-primary" />
+                  <h3 className="min-w-0 text-sm font-semibold">{zone.label}</h3>
+                  <span
+                    className="shrink-0 rounded-full bg-muted px-2 py-0.5 text-xs tabular-nums text-muted-foreground"
+                    title={`ช่างเขต ${inZone.length} คน`}
+                  >
+                    {inZone.length}
+                  </span>
+                </div>
+                <details className="mb-3 text-xs text-muted-foreground">
+                  <summary className="cursor-pointer rounded-sm py-1 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:py-3">
+                    {zone.provinces.length} จังหวัด
+                  </summary>
+                  <p className="break-words">{zone.provinces.join(" · ")}</p>
+                </details>
+                {inZone.length === 0 ? (
+                  <p className="mb-3 text-xs text-muted-foreground">ยังไม่มีช่างเขต</p>
+                ) : (
+                  <ul className="mb-3 space-y-1.5 pointer-coarse:space-y-0.5">
+                    {inZone.map((t) => (
+                      <li key={t.id} className="flex items-center gap-2 text-sm">
+                        <TechBadge t={t} small />
+                        <span
+                          className={cn(
+                            "min-w-0 flex-1 truncate",
+                            !t.active && "text-muted-foreground"
+                          )}
+                          title={techLabel(t)}
+                        >
+                          {t.name}
+                          {!t.active ? " · พักงาน" : ""}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => setZone(zone.value, t.id, false)}
+                          disabled={pending}
+                          title="เอาออกจากเขต"
+                          aria-label={`เอา ${t.name} ออกจากเขต ${zone.value}`}
+                          className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded text-muted-foreground transition-colors hover:bg-muted hover:text-destructive active:bg-border/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50 pointer-coarse:-mr-2 pointer-coarse:h-11 pointer-coarse:w-11"
+                        >
+                          <X className="h-3.5 w-3.5 pointer-coarse:h-4 pointer-coarse:w-4" />
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                <div className="mt-auto">
+                  <Combobox
+                    value=""
+                    onChange={(id) => {
+                      if (id) setZone(zone.value, id, true);
+                    }}
+                    options={candidates}
+                    placeholder="+ กำหนดช่างเขต…"
+                    emptyText="ไม่มีช่างให้เพิ่ม"
+                    allowClear={false}
+                    disabled={pending}
+                  />
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </section>
 
       {/* Teams: each crew and who is in it. */}
       <section className="mb-6">
@@ -638,6 +766,11 @@ export function TechniciansView({
                             {x.name}
                           </Badge>
                         ))}
+                        {t.zones?.map((z) => (
+                          <Badge key={z} tone="muted" title={zoneLabel(z)}>
+                            เขต {z}
+                          </Badge>
+                        ))}
                       </>
                     }
                     meta={
@@ -693,7 +826,7 @@ export function TechniciansView({
             {/* Names and numbers stay on one line, so where the table is
                 narrower than its columns it scrolls sideways rather than
                 cutting one off. */}
-            <DataTableFrame table={table} className={listTableClass} tableClassName="min-w-[48rem]">
+            <DataTableFrame table={table} className={listTableClass} tableClassName="min-w-[56rem]">
               <DataTableHead
                 table={table}
                 sourceRows={technicians}
@@ -730,6 +863,19 @@ export function TechniciansView({
                           {teamsOf(t.id).map((x) => (
                             <Badge key={x.id} tone="info" className="whitespace-nowrap">
                               {x.name}
+                            </Badge>
+                          ))}
+                        </div>
+                      ) : (
+                        <span className="text-muted-foreground">—</span>
+                      )}
+                    </td>
+                    <td className="px-4 py-3">
+                      {t.zones?.length ? (
+                        <div className="flex flex-wrap gap-1">
+                          {t.zones.map((z) => (
+                            <Badge key={z} tone="muted" title={zoneLabel(z)}>
+                              {z}
                             </Badge>
                           ))}
                         </div>
@@ -1037,6 +1183,20 @@ export function TechniciansView({
             ) : (
               <p className="text-sm text-muted-foreground">ยังไม่มีทีมให้เลือก</p>
             )}
+          </div>
+          <div>
+            <Label id="zones_label">ช่างเขต (ดูแลได้หลายเขต)</Label>
+            <div role="group" aria-labelledby="zones_label" className="flex flex-wrap gap-2">
+              {REGIONS.map((z) => (
+                <Chip
+                  key={z.value}
+                  active={form.zones.includes(z.value)}
+                  onClick={() => toggleZone(z.value)}
+                >
+                  {z.label}
+                </Chip>
+              ))}
+            </div>
           </div>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div>

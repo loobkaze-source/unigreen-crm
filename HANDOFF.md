@@ -200,6 +200,10 @@ Open Supabase → **SQL Editor** and run in order:
     has an open dated job. `lib/site-duty.ts` says the same before a save. A script that inserts
     work orders meets the lock too. Applied to the live project 24 Dec 2026.
 
+80. `0080_technician_zones.sql` — `technicians.zones`: the zone codes (BKK, CEN, NOR, ISN, SOU)
+    a ช่างเขต covers, set on กองช่าง. Which province is in which zone is `REGIONS` in
+    `lib/thai-region.ts`. Information only so far: dispatch does not look at it. Applied to the live project 24 Dec 2026.
+
 **Dates:** all displayed dates use `src/lib/format.ts` `fmtDate` (DD-MM-YYYY) / `fmtDateTime`
 (DD-MM-YYYY HH:mm), Gregorian year. Prefer these over date-fns/พ.ศ. for new date output.
 Date-picker values are zoneless **Bangkok** wall-clock strings: convert with

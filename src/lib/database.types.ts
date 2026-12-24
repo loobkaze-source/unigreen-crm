@@ -163,6 +163,8 @@ export interface Technician extends Mutable {
   active: boolean;
   /** "#rrggbb" from TECH_COLORS (lib/technician-colors), or null until given one. */
   color: string | null;
+  /** Zone codes they cover as ช่างเขต (REGIONS in lib/thai-region); empty = none. */
+  zones: string[];
 }
 
 /** One answer a technician gave to a job given to them (migration 0067). */

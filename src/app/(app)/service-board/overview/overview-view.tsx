@@ -225,7 +225,7 @@ export function OverviewView({
         <div className="grid grid-cols-1 gap-2 sm:flex sm:flex-wrap sm:items-center">
           <Select
             aria-label="ภาค"
-            className="sm:w-52"
+            className="sm:w-64"
             value={region}
             onChange={(e) => pickRegion(e.target.value as RegionKey | "all")}
           >
@@ -411,7 +411,7 @@ function Bar({ row, max }: { row: Tally; max: number }) {
 
 /** On a phone the bar takes a line of its own: beside the name and the figures it had 50px. */
 const BAR_ROW =
-  "grid w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 px-2 py-1.5 text-left text-sm sm:grid-cols-[minmax(0,8.5rem)_minmax(0,1fr)_auto]";
+  "grid w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 px-2 py-1.5 text-left text-sm sm:grid-cols-[minmax(0,12.5rem)_minmax(0,1fr)_auto]";
 const BAR_CELL = "max-sm:order-last max-sm:col-span-2";
 
 /** Ranked bars. With `onPick` each row is a button that filters by it. */

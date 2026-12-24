@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { getSessionContext } from "@/lib/data";
 import { type ActionResult, ok, fail } from "@/lib/action-result";
 import { isTechColor } from "@/lib/technician-colors";
+import { isRegion, REGIONS } from "@/lib/thai-region";
 
 export type TechnicianInput = {
   id?: string;
@@ -18,7 +19,13 @@ export type TechnicianInput = {
   team_ids?: string[];
   /** One of TECH_COLORS. Left out = unchanged. */
   color?: string;
+  /** Zone codes they cover (ช่างเขต). Left out = unchanged. */
+  zones?: string[];
 };
+
+/** Known zones only, each once, in the order they are listed. */
+const tidyZones = (zones: string[]) =>
+  REGIONS.map((z) => z.value).filter((z) => zones.includes(z));
 
 type Supabase = Awaited<ReturnType<typeof getSessionContext>>["supabase"];
 
@@ -50,6 +57,7 @@ export async function saveTechnician(
   if (input.color !== undefined && !isTechColor(input.color)) {
     return fail("เลือกสีจากชุดสีที่มีให้");
   }
+  if (input.zones && !input.zones.every(isRegion)) return fail("ไม่รู้จักรหัสเขตที่เลือก");
   if (input.active !== false) {
     const { data: row } = await supabase
       .from("technicians")
@@ -87,6 +95,7 @@ export async function saveTechnician(
     certifications: input.certifications ?? [],
     active: input.active ?? true,
     ...(input.color !== undefined ? { color: input.color } : {}),
+    ...(input.zones ? { zones: tidyZones(input.zones) } : {}),
   };
 
   const { data: updated, error } = await supabase
@@ -130,6 +139,36 @@ export async function deleteTechnician(id: string): Promise<ActionResult> {
     .eq("id", id)
     .eq("org_id", org.id);
   if (error) return fail(error.message);
+  revalidatePath("/technicians");
+  return ok();
+}
+
+/** Make a technician a ช่างเขต of a zone, or take them off it. Their other
+ *  zones are left alone. */
+export async function setTechnicianZone(
+  technicianId: string,
+  zone: string,
+  member: boolean
+): Promise<ActionResult> {
+  if (!isRegion(zone)) return fail("ไม่รู้จักรหัสเขตที่เลือก");
+  const { supabase, org } = await getSessionContext();
+  const { data: tech, error: rErr } = await supabase
+    .from("technicians")
+    .select("zones")
+    .eq("id", technicianId)
+    .eq("org_id", org.id)
+    .maybeSingle();
+  if (rErr) return fail(rErr.message);
+  if (!tech) return fail("ไม่พบช่างคนนี้ในองค์กรของคุณ");
+  const rest = ((tech.zones as string[] | null) ?? []).filter((z) => z !== zone);
+  const { data, error } = await supabase
+    .from("technicians")
+    .update({ zones: tidyZones(member ? [...rest, zone] : rest) })
+    .eq("id", technicianId)
+    .eq("org_id", org.id)
+    .select("id");
+  if (error) return fail(error.message);
+  if (!data?.length) return fail("ไม่พบช่างคนนี้ในองค์กรของคุณ");
   revalidatePath("/technicians");
   return ok();
 }
