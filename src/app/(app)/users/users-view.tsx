@@ -3,10 +3,10 @@
 import { useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import {
-  AtSign,
   Check,
   Copy,
   KeyRound,
+  Pencil,
   Search,
   Trash2,
   UserCog,
@@ -40,7 +40,7 @@ import { USER_ROLES } from "@/lib/roles";
 import { RoleMultiSelect } from "./role-multi-select";
 import { displayUsername } from "@/lib/username";
 import { generateTempPassword, tempPasswordProblem } from "@/lib/temp-password";
-import { updateMember, createUser, resetUserPassword, removeMember, renameUser } from "./actions";
+import { updateMember, createUser, resetUserPassword, removeMember, editMember } from "./actions";
 
 type Member = {
   id: string;
@@ -55,7 +55,7 @@ type Member = {
 
 /** The three things done to a member that are asked about first. */
 type MemberDialog =
-  | { kind: "rename"; member: Member }
+  | { kind: "edit"; member: Member }
   // The suggested password is made when the button is pressed, not while
   // the dialog draws itself.
   | { kind: "reset"; member: Member; suggested: string }
@@ -193,7 +193,7 @@ export function UsersView({
     <div className="space-y-6">
       <PageHeader
         title="ผู้ใช้และบทบาท"
-        subtitle="แอดมินสร้างผู้ใช้ กำหนดบทบาท เปลี่ยนชื่อผู้ใช้ และรีเซ็ตรหัสผ่านได้ที่นี่"
+        subtitle="แอดมินสร้างผู้ใช้ กำหนดบทบาท แก้ไขชื่อและชื่อผู้ใช้ และรีเซ็ตรหัสผ่านได้ที่นี่"
       />
 
       {canManage && !keyReady ? (
@@ -376,42 +376,46 @@ export function UsersView({
                         </p>
                       ) : null}
                     </div>
-                    {canManage && !isOwner ? (
+                    {canManage ? (
                       // Named, not icons alone: there is no hover under a
-                      // thumb to say what a key or an @ will do.
+                      // thumb to say what a key or a pencil will do.
                       <div className="mt-2 flex flex-wrap items-center gap-1 border-t border-border pt-2">
                         <Button
                           variant="ghost"
                           size="sm"
                           className="px-2"
-                          title="เปลี่ยนชื่อผู้ใช้"
+                          title="แก้ไขชื่อและชื่อผู้ใช้"
                           disabled={!keyReady || busy}
-                          onClick={() => setDialog({ kind: "rename", member: m })}
+                          onClick={() => setDialog({ kind: "edit", member: m })}
                         >
-                          <AtSign className="h-4 w-4" /> เปลี่ยนชื่อ
+                          <Pencil className="h-4 w-4" /> แก้ไข
                         </Button>
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          className="px-2"
-                          title="รีเซ็ตรหัสผ่าน"
-                          disabled={!keyReady || busy}
-                          onClick={() =>
-                            setDialog({ kind: "reset", member: m, suggested: generateTempPassword() })
-                          }
-                        >
-                          <KeyRound className="h-4 w-4" /> รีเซ็ตรหัส
-                        </Button>
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          className="ml-auto px-2 text-destructive hover:bg-destructive/10 hover:text-destructive active:text-destructive"
-                          title="นำออกจากพื้นที่ทำงาน"
-                          disabled={busy}
-                          onClick={() => setDialog({ kind: "remove", member: m })}
-                        >
-                          <Trash2 className="h-4 w-4" /> นำออก
-                        </Button>
+                        {!isOwner ? (
+                          <>
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              className="px-2"
+                              title="รีเซ็ตรหัสผ่าน"
+                              disabled={!keyReady || busy}
+                              onClick={() =>
+                                setDialog({ kind: "reset", member: m, suggested: generateTempPassword() })
+                              }
+                            >
+                              <KeyRound className="h-4 w-4" /> รีเซ็ตรหัส
+                            </Button>
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              className="ml-auto px-2 text-destructive hover:bg-destructive/10 hover:text-destructive active:text-destructive"
+                              title="นำออกจากพื้นที่ทำงาน"
+                              disabled={busy}
+                              onClick={() => setDialog({ kind: "remove", member: m })}
+                            >
+                              <Trash2 className="h-4 w-4" /> นำออก
+                            </Button>
+                          </>
+                        ) : null}
                       </div>
                     ) : null}
                   </div>
@@ -462,19 +466,19 @@ export function UsersView({
                       {canManage ? (
                         <td className="px-4 py-3">
                           <div className="flex items-center justify-end gap-1 pointer-coarse:gap-2">
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              className="hover:text-primary"
+                              title="แก้ไขชื่อและชื่อผู้ใช้"
+                              aria-label={`แก้ไขข้อมูล ${who(m)}`}
+                              disabled={!keyReady || busy}
+                              onClick={() => setDialog({ kind: "edit", member: m })}
+                            >
+                              <Pencil className="h-4 w-4" />
+                            </Button>
                             {!isOwner ? (
                               <>
-                                <Button
-                                  variant="ghost"
-                                  size="icon"
-                                  className="hover:text-primary"
-                                  title="เปลี่ยนชื่อผู้ใช้"
-                                  aria-label={`เปลี่ยนชื่อผู้ใช้ ${who(m)}`}
-                                  disabled={!keyReady || busy}
-                                  onClick={() => setDialog({ kind: "rename", member: m })}
-                                >
-                                  <AtSign className="h-4 w-4" />
-                                </Button>
                                 <Button
                                   variant="ghost"
                                   size="icon"
@@ -525,8 +529,8 @@ export function UsersView({
 
       {/* Mounted only while open, so each starts from the member it is for —
           and outside the spaced column above, whose gaps are not theirs. */}
-      {dialog?.kind === "rename" ? (
-        <RenameDialog member={dialog.member} onClose={() => setDialog(null)} onDone={dialogDone} />
+      {dialog?.kind === "edit" ? (
+        <EditDialog member={dialog.member} onClose={() => setDialog(null)} onDone={dialogDone} />
       ) : null}
       {dialog?.kind === "reset" ? (
         <ResetPasswordDialog
@@ -545,10 +549,15 @@ export function UsersView({
 
 type DialogProps = { member: Member; onClose: () => void; onDone: () => void };
 
-/** A new login name for a member. Their password stays as it is. */
-function RenameDialog({ member, onClose, onDone }: DialogProps) {
-  const current = displayUsername(member.email);
-  const [value, setValue] = useState(current);
+/**
+ * A member's name and the name they sign in with. Their password stays as it
+ * is. The owner's login cannot be changed here, only their name.
+ */
+function EditDialog({ member, onClose, onDone }: DialogProps) {
+  const currentLogin = displayUsername(member.email);
+  const isOwner = member.role === "owner";
+  const [fullName, setFullName] = useState(member.name);
+  const [login, setLogin] = useState(currentLogin);
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
   // Not while the change is on its way: closed then, a failure would come
@@ -556,15 +565,21 @@ function RenameDialog({ member, onClose, onDone }: DialogProps) {
   const close = () => {
     if (!pending) onClose();
   };
+  const loginChanged = !isOwner && login.trim().toLowerCase() !== currentLogin.toLowerCase();
 
   function submit(e: React.FormEvent) {
     e.preventDefault();
-    const login = value.trim();
-    // Left empty, or the same name again: there is nothing to change.
-    if (!login || login.toLowerCase() === current.toLowerCase()) return onClose();
+    const name = fullName.trim();
+    if (!name) return setError("กรุณากรอกชื่อ-นามสกุล");
+    if (!isOwner && !login.trim()) return setError("กรุณากรอกชื่อผู้ใช้");
+    // The same again: there is nothing to change.
+    if (name === member.name && !loginChanged) return onClose();
     setError(null);
     startTransition(async () => {
-      const res = await renameUser(member.id, login);
+      const res = await editMember(member.id, {
+        fullName: name,
+        ...(loginChanged ? { username: login.trim() } : {}),
+      });
       if (!res.ok) return setError(res.error);
       onDone();
     });
@@ -574,26 +589,48 @@ function RenameDialog({ member, onClose, onDone }: DialogProps) {
     <Modal
       open
       onClose={close}
-      title="เปลี่ยนชื่อผู้ใช้"
-      description={`ชื่อผู้ใช้ใหม่สำหรับ ${who(member)}`}
+      title="แก้ไขข้อมูลผู้ใช้"
+      description={who(member)}
       size="sm"
     >
-      <form onSubmit={submit}>
-        <Label htmlFor="rename_login">ชื่อผู้ใช้ (ใช้ล็อกอิน)</Label>
-        <Input
-          id="rename_login"
-          value={value}
-          onChange={(e) => setValue(e.target.value)}
-          autoComplete="off"
-          autoCapitalize="none"
-          autoCorrect="off"
-          spellCheck={false}
-          enterKeyHint="done"
-          autoFocus
-        />
-        <p className="mt-2 break-words text-xs text-muted-foreground">
-          ใช้ล็อกอินแทนชื่อเดิม &quot;{current}&quot; — รหัสผ่านเดิมยังใช้ได้ แจ้งผู้ใช้ด้วย
-        </p>
+      <form onSubmit={submit} className="space-y-4">
+        <div>
+          <Label htmlFor="edit_name">ชื่อ-นามสกุล</Label>
+          <Input
+            id="edit_name"
+            value={fullName}
+            onChange={(e) => setFullName(e.target.value)}
+            maxLength={100}
+            autoComplete="off"
+            autoCapitalize="words"
+            autoFocus
+          />
+        </div>
+        <div>
+          <Label htmlFor="edit_login">ชื่อผู้ใช้ (ใช้ล็อกอิน)</Label>
+          <Input
+            id="edit_login"
+            value={login}
+            onChange={(e) => setLogin(e.target.value)}
+            disabled={isOwner}
+            autoComplete="off"
+            autoCapitalize="none"
+            autoCorrect="off"
+            spellCheck={false}
+            enterKeyHint="done"
+          />
+          <p className="mt-2 break-words text-xs text-muted-foreground">
+            {isOwner ? (
+              "ชื่อผู้ใช้ของเจ้าของระบบเปลี่ยนไม่ได้"
+            ) : loginChanged ? (
+              <>
+                ต้องใช้ชื่อใหม่ล็อกอินแทน &quot;{currentLogin}&quot; — รหัสผ่านเดิมยังใช้ได้ แจ้งผู้ใช้ด้วย
+              </>
+            ) : (
+              "ถ้าเปลี่ยน ผู้ใช้ต้องล็อกอินด้วยชื่อใหม่ รหัสผ่านเดิมยังใช้ได้"
+            )}
+          </p>
+        </div>
         <ModalFooter>
           {error ? (
             <p role="alert" className="text-destructive">

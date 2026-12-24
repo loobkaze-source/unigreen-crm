@@ -265,26 +265,35 @@ export async function resetUserPassword(
 }
 
 /**
- * Admin changes the name a member signs in with. The login is an email under
- * the hood (`name@unicloud.local`), so this changes the auth email, and the
- * copy on the profile the users list reads. Everything else — jobs, roles, the
- * technician roster, history — hangs on the user id, which does not change, and
- * the password stays as it was.
+ * Admin corrects who a member is: their name, and the name they sign in with.
+ *
+ * `username` is left out when it is not being changed. The login is an email
+ * under the hood (`name@unicloud.local`), so changing it changes the auth
+ * email, and the copy on the profile the users list reads. Everything else —
+ * jobs, roles, the technician roster, history — hangs on the user id, which
+ * does not change, and the password stays as it was.
+ *
+ * Every step can be run again: if one fails, saving the same form a second
+ * time picks up where it stopped.
  */
-export async function renameUser(
+export async function editMember(
   memberId: string,
-  newUsername: string
+  input: { fullName: string; username?: string }
 ): Promise<ActionResult> {
   const { ctx, error } = await requireAdmin();
   if (error) return fail(error);
 
-  if (!isValidLoginId(newUsername))
+  // Both checked before anything is written.
+  const fullName = input.fullName.trim();
+  if (!fullName) return fail("กรุณากรอกชื่อ-นามสกุล");
+  if (fullName.length > 100) return fail("ชื่อ-นามสกุลยาวเกินไป (ไม่เกิน 100 ตัวอักษร)");
+  if (input.username !== undefined && !isValidLoginId(input.username))
     return fail("ชื่อผู้ใช้ไม่ถูกต้อง (ใช้ตัวอักษร/ตัวเลข . _ - อย่างน้อย 2 ตัว หรือกรอกอีเมล)");
-  const email = toAuthEmail(newUsername);
+  const email = input.username === undefined ? null : toAuthEmail(input.username);
 
   // The service-role client below ignores RLS, so this lookup is what keeps
-  // the change inside the admin's own org. The owner is off limits, as with
-  // a password reset: their login is also what the import scripts look up.
+  // the change inside the admin's own org. The owner's login is off limits,
+  // as with a password reset: it is also what the import scripts look up.
   const { data: mem, error: memErr } = await ctx.supabase
     .from("organization_members")
     .select("user_id, role")
@@ -293,7 +302,7 @@ export async function renameUser(
     .maybeSingle();
   if (memErr) return fail(memErr.message);
   if (!mem?.user_id) return fail("ไม่พบสมาชิก");
-  if (mem.role === "owner") return fail("เปลี่ยนชื่อผู้ใช้ของเจ้าของระบบไม่ได้");
+  if (email && mem.role === "owner") return fail("เปลี่ยนชื่อผู้ใช้ของเจ้าของระบบไม่ได้");
 
   let admin;
   try {
@@ -303,38 +312,68 @@ export async function renameUser(
   }
   const userId = mem.user_id as string;
 
-  const { data: current, error: getErr } = await admin.auth.admin.getUserById(userId);
-  if (getErr) return fail(getErr.message);
-  // Already the login: a retry after the profile step failed. Skip the auth
-  // change, but still write the profile below, or the list never catches up.
-  const alreadyLogin = (current.user?.email ?? "").toLowerCase() === email;
+  const { data: before, error: beforeErr } = await admin
+    .from("profiles")
+    .select("full_name, email")
+    .eq("id", userId)
+    .maybeSingle();
+  if (beforeErr) return fail(beforeErr.message);
+  if (!before) return fail("ไม่พบข้อมูลผู้ใช้");
 
-  if (!alreadyLogin) {
-    // Asked up front: GoTrue answers a taken address with a bare 500 and a
-    // message of "{}", which cannot be told apart from any other failure.
-    // Every account has a profile carrying its login, so that is where to look.
-    const { data: taken, error: takenErr } = await admin
-      .from("profiles")
-      .select("id")
-      // Exact, not ilike: "_" is a wildcard there, and usernames use it.
-      // toAuthEmail already lowercased the new address.
-      .eq("email", email)
-      .neq("id", userId)
-      .limit(1);
-    if (takenErr) return fail(takenErr.message);
-    if (taken?.length) return fail("ชื่อผู้ใช้นี้มีคนใช้อยู่แล้ว");
+  // The login first: it is the step most likely to be refused (a name already
+  // taken), and then nothing else has been touched.
+  if (email) {
+    const { data: current, error: getErr } = await admin.auth.admin.getUserById(userId);
+    if (getErr) return fail(getErr.message);
+    // Already the login: a retry after a later step failed. Skip the auth
+    // change, but still write the profile below, or the list never catches up.
+    const alreadyLogin = (current.user?.email ?? "").toLowerCase() === email;
 
-    // email_confirm applies the change at once. Without it GoTrue may hold the
-    // new address as pending and try to mail a confirmation to it — and
-    // @unicloud.local mailboxes do not exist.
-    const { error: e } = await admin.auth.admin.updateUserById(userId, {
-      email,
-      email_confirm: true,
-    });
-    if (e) {
-      const detail = e.message && e.message !== "{}" ? ": " + e.message : "";
-      return fail("เปลี่ยนชื่อผู้ใช้ไม่สำเร็จ — ชื่อนี้อาจมีคนใช้อยู่แล้ว หรือลองใหม่อีกครั้ง" + detail);
+    if (!alreadyLogin) {
+      // Asked up front: GoTrue answers a taken address with a bare 500 and a
+      // message of "{}", which cannot be told apart from any other failure.
+      // Every account has a profile carrying its login, so that is where to look.
+      const { data: taken, error: takenErr } = await admin
+        .from("profiles")
+        .select("id")
+        // Exact, not ilike: "_" is a wildcard there, and usernames use it.
+        // toAuthEmail already lowercased the new address.
+        .eq("email", email)
+        .neq("id", userId)
+        .limit(1);
+      if (takenErr) return fail(takenErr.message);
+      if (taken?.length) return fail("ชื่อผู้ใช้นี้มีคนใช้อยู่แล้ว");
+
+      // email_confirm applies the change at once. Without it GoTrue may hold the
+      // new address as pending and try to mail a confirmation to it — and
+      // @unicloud.local mailboxes do not exist.
+      const { error: e } = await admin.auth.admin.updateUserById(userId, {
+        email,
+        email_confirm: true,
+      });
+      if (e) {
+        const detail = e.message && e.message !== "{}" ? ": " + e.message : "";
+        return fail("เปลี่ยนชื่อผู้ใช้ไม่สำเร็จ — ชื่อนี้อาจมีคนใช้อยู่แล้ว หรือลองใหม่อีกครั้ง" + detail);
+      }
     }
+  }
+
+  // Jobs and the calendar show the roster's own copy of the name, taken when
+  // the technician joined (ensureTechnician). It follows the change as long as
+  // it is still that copy; one edited by hand in กองช่าง is left alone. Done
+  // before the profile, whose old name is how the copy is recognised: the
+  // other way round, a retry could no longer tell. The session client, so the
+  // audit log says who did it.
+  if (before.full_name !== fullName) {
+    const copied = before.full_name || displayUsername(before.email) || "ช่าง";
+    const { error: techErr } = await ctx.supabase
+      .from("technicians")
+      .update({ name: fullName })
+      .eq("org_id", ctx.org.id)
+      .eq("user_id", userId)
+      .eq("name", copied);
+    if (techErr)
+      return fail("ปรับชื่อในทะเบียนช่างไม่สำเร็จ กดบันทึกอีกครั้ง: " + techErr.message);
   }
 
   // Profiles only let a user update their own row, so the session client
@@ -342,15 +381,15 @@ export async function renameUser(
   // empty result counts as a failure.
   const { data: prof, error: profErr } = await admin
     .from("profiles")
-    .update({ email })
+    .update({ full_name: fullName, ...(email ? { email } : {}) })
     .eq("id", userId)
     .select("id");
   revalidatePath("/users");
   revalidatePath("/technicians");
+  revalidatePath("/work-orders");
   if (profErr || !prof?.length)
     return fail(
-      "เปลี่ยนชื่อผู้ใช้สำหรับล็อกอินแล้ว แต่ปรับชื่อที่แสดงในรายการไม่สำเร็จ" +
-        (profErr ? ": " + profErr.message : "")
+      "บันทึกข้อมูลผู้ใช้ไม่ครบ กดบันทึกอีกครั้ง" + (profErr ? ": " + profErr.message : "")
     );
   return ok();
 }
