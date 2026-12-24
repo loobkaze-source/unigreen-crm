@@ -96,6 +96,17 @@ export function canAssignSiteDuty(
   return isAdmin || hasRole(roles, ...SITE_DUTY_ROLES);
 }
 
+/** Who may raise a job: everyone but the field technicians and the Project
+ *  Managers, who take technicians through Site-Duty instead. Someone who holds
+ *  another role as well raises jobs by that one. */
+export function canCreateJobs(
+  isAdmin: boolean,
+  roles: readonly string[] | null | undefined
+) {
+  const list = roles ?? [];
+  return isAdmin || !list.length || list.some((r) => r !== "Technician" && r !== "Project Manager");
+}
+
 /** Field technicians get a reduced nav — but only when that is ALL they are.
  *  Someone who is Technician *and* Sales still needs the full app. */
 export function isTechnicianOnly(roles: readonly string[] | null | undefined) {

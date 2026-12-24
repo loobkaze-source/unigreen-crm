@@ -73,6 +73,7 @@ type VisitWorkOrder = {
 };
 
 export function ContractDetail({
+  canCreateJob,
   history,
   contract,
   visits,
@@ -85,6 +86,8 @@ export function ContractDetail({
   siteName,
   technicianName,
 }: {
+  /** Whether the reader may raise the job for a round. */
+  canCreateJob: boolean;
   /** Every change to the contract row itself, from the audit log. */
   history: AuditEntry[];
   contract: ServiceContract;
@@ -373,7 +376,7 @@ export function ContractDetail({
                             </span>
                           ) : null}
                         </Link>
-                      ) : (
+                      ) : canCreateJob ? (
                         // Nothing has been raised for this round yet, and that is
                         // the only thing that can move it along.
                         <Link
@@ -383,7 +386,7 @@ export function ContractDetail({
                           <Plus className="h-3.5 w-3.5" />{" "}
                           สร้างใบงานสำหรับรอบนี้
                         </Link>
-                      )}
+                      ) : null}
                     </div>
                   </div>
                 );

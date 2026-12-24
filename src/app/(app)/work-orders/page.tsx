@@ -3,6 +3,7 @@ import type { WorkOrder } from "@/lib/database.types";
 import { WorkOrdersView } from "./work-orders-view";
 import { searchedRecordNumber } from "@/lib/search";
 import { requireFullAccess } from "@/lib/page-access";
+import { canCreateJobs } from "@/lib/roles";
 import { SLA_JOB_COLUMNS, runningSla, type RunningSla } from "@/lib/sla";
 import { acceptedForTech, seekingTech } from "./constants";
 
@@ -13,13 +14,14 @@ export default async function WorkOrdersPage({
 }: {
   searchParams: Promise<{ q?: string; case?: string; visit?: string }>;
 }) {
-  const { supabase, org } = await requireFullAccess();
+  const { supabase, org, isAdmin, appRoles } = await requireFullAccess();
+  const canCreate = canCreateJobs(isAdmin, appRoles);
   const sp = await searchParams;
   const search = (sp.q ?? "").trim();
   // Arriving from a case that has just been opened — see cases-view.
-  const fromCase = (sp.case ?? "").trim() || null;
+  const fromCase = (canCreate && sp.case?.trim()) || null;
   // Arriving from a contract round that wants a job raising for it.
-  const fromVisit = (sp.visit ?? "").trim() || null;
+  const fromVisit = (canCreate && sp.visit?.trim()) || null;
 
   // ?q= searches server-side so older rows stay reachable as the table grows.
   let searchOr: string | null = null;
@@ -126,6 +128,7 @@ export default async function WorkOrdersPage({
 
   return (
     <WorkOrdersView
+      canCreate={canCreate}
       workOrders={workOrders}
       initialQuery={search}
       initialCaseId={fromCase}

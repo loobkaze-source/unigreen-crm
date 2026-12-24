@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { getSessionContext } from "@/lib/data";
 import { type ActionResult, ok, fail } from "@/lib/action-result";
-import { canAcceptForTechnician, canApproveJobs, isTechnicianOnly } from "@/lib/roles";
+import { canAcceptForTechnician, canApproveJobs, canCreateJobs, isTechnicianOnly } from "@/lib/roles";
 import { isOwnStoragePath } from "@/lib/storage-path";
 import { bangkokInputToIso } from "@/lib/format";
 import { siteDutyLock } from "@/lib/site-duty";
@@ -176,6 +176,9 @@ export async function saveWorkOrder(input: WorkOrderInput): Promise<ActionResult
   const ctx = await getSessionContext();
   const { supabase, org, userId } = ctx;
   if (!ctx.isAdmin && isTechnicianOnly(ctx.appRoles)) return fail(NO_EDIT);
+  if (!input.id && !canCreateJobs(ctx.isAdmin, ctx.appRoles)) {
+    return fail("Project Manager สร้างใบงานไม่ได้ — ขอตัวช่างที่เมนู มอบหมาย Site-Duty");
+  }
   const title = input.title?.trim();
   if (!title) return fail("กรุณากรอกชื่องาน");
 

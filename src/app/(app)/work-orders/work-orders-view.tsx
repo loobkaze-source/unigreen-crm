@@ -94,6 +94,7 @@ const WorkOrderModal = dynamic(
 );
 
 export function WorkOrdersView({
+  canCreate,
   workOrders,
   technicians,
   companyNames,
@@ -107,6 +108,8 @@ export function WorkOrdersView({
   limitHit = false,
   openAlwaysShown = false,
 }: {
+  /** A Project Manager reads the jobs but raises none. */
+  canCreate: boolean;
   workOrders: WorkOrder[];
   technicians: Option[];
   /** company id → name, for the companies on the listed jobs only. */
@@ -375,11 +378,13 @@ export function WorkOrdersView({
     <div>
       <PageHeader title="ใบงาน" subtitle="ใบสั่งงานสำรวจ ติดตั้ง และบำรุงรักษาหน้างาน">
         {/* The short label keeps the button on the title's row on a phone. */}
-        <Button onClick={openCreate} aria-label="สร้างใบสั่งงาน">
-          <Plus className="h-4 w-4" />
-          <span className="sm:hidden">สร้าง</span>
-          <span className="hidden sm:inline">สร้างใบสั่งงาน</span>
-        </Button>
+        {canCreate ? (
+          <Button onClick={openCreate} aria-label="สร้างใบสั่งงาน">
+            <Plus className="h-4 w-4" />
+            <span className="sm:hidden">สร้าง</span>
+            <span className="hidden sm:inline">สร้างใบสั่งงาน</span>
+          </Button>
+        ) : null}
       </PageHeader>
 
       {/* The container the card / table switch measures. It holds the toolbar
@@ -518,11 +523,13 @@ export function WorkOrdersView({
           <EmptyState
             icon={Wrench}
             title="ยังไม่มีใบสั่งงาน"
-            description="สร้างใบสั่งงานแรกเพื่อมอบหมายงานหน้างานให้ทีมช่าง"
+            description={canCreate ? "สร้างใบสั่งงานแรกเพื่อมอบหมายงานหน้างานให้ทีมช่าง" : undefined}
             action={
-              <Button onClick={openCreate}>
-                <Plus className="h-4 w-4" /> สร้างใบสั่งงาน
-              </Button>
+              canCreate ? (
+                <Button onClick={openCreate}>
+                  <Plus className="h-4 w-4" /> สร้างใบสั่งงาน
+                </Button>
+              ) : undefined
             }
           />
         ) : tab === "list" ? (

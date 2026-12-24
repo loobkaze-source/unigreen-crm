@@ -4,6 +4,7 @@ import { loadAudit } from "@/lib/audit";
 import type { ServiceContract, ServiceVisit } from "@/lib/database.types";
 import { ContractDetail, type ScheduleSnapshot } from "./contract-detail";
 import { requireFullAccess } from "@/lib/page-access";
+import { canCreateJobs } from "@/lib/roles";
 
 type Named = { name: string } | null;
 type ContractRow = ServiceContract & {
@@ -28,7 +29,7 @@ export default async function ContractDetailPage({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
-  const { supabase, org } = await requireFullAccess();
+  const { supabase, org, isAdmin, appRoles } = await requireFullAccess();
 
   // The three names ride along embedded — resolving them by fetching every
   // company and site in the org was several round trips for three strings.
@@ -100,6 +101,7 @@ export default async function ContractDetailPage({
 
   return (
     <ContractDetail
+      canCreateJob={canCreateJobs(isAdmin, appRoles)}
       contract={contract}
       visits={visits.map((v) => {
         const copy = { ...v, work_orders: undefined };
