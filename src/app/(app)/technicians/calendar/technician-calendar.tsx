@@ -42,26 +42,28 @@ import {
   type DayOffPreviewRow,
 } from "./actions";
 
-/** One job, course or site-duty, with everyone on it. Built by the page. */
+/** One job, activity (meeting, course, exam) or site-duty, with everyone on it. Built by the page. */
 export type CalEntry = {
   id: string;
-  kind: "wo" | "training" | "duty";
+  kind: "wo" | "activity" | "duty";
   /** First and last day, YYYY-MM-DD in Bangkok time. */
   start: string;
   end: string;
   /** "HH:MM" Bangkok on the first day / last day; null when not set. */
   startTime: string | null;
   endTime: string | null;
-  /** Null when there is no page to open (a course, on ปฏิทินของฉัน). */
+  /** Null when there is no page to open (an activity, on ปฏิทินของฉัน). */
   href: string | null;
   label: string;
   statusLabel: string;
+  /** What a day cell says before the names; an activity says which kind it is. */
+  chip?: string;
   tone: CalendarItem["tone"];
-  /** Finished or cancelled job; course already held. */
+  /** Finished or cancelled job; activity already held. */
   closed: boolean;
   board: string | null;
   site: string | null;
-  /** Technician ids — owner and crew, or the people on the course. */
+  /** Technician ids — owner and crew, or the people on the activity. */
   people: string[];
 };
 /** A stored day off: a holiday for everyone (no technician) or one person's leave. */
@@ -149,7 +151,7 @@ export function TechnicianCalendar({
     ALL
   );
   const [showJobs, setShowJobs] = useState(true);
-  const [showTraining, setShowTraining] = useState(true);
+  const [showActivities, setShowActivities] = useState(true);
   const [showDuty, setShowDuty] = useState(true);
   const [showClosed, setShowClosed] = useState(true);
   const [showInactive, setShowInactive] = useState(false);
@@ -193,10 +195,10 @@ export function TechnicianCalendar({
     const out: (CalEntry & { on: Tech[] })[] = [];
     for (const e of entries) {
       if (e.kind === "wo" && !showJobs) continue;
-      if (e.kind === "training" && !showTraining) continue;
+      if (e.kind === "activity" && !showActivities) continue;
       if (e.kind === "duty" && !showDuty) continue;
       if (e.closed && !showClosed) continue;
-      // Board is a property of jobs; courses are org-wide.
+      // Board is a property of jobs; activities are org-wide.
       if (board !== ALL && e.kind === "wo" && e.board !== board) continue;
       const on = e.people
         .filter((p) => shown.has(p))
@@ -205,7 +207,7 @@ export function TechnicianCalendar({
       if (on.length) out.push({ ...e, on });
     }
     return out;
-  }, [entries, showJobs, showTraining, showDuty, showClosed, board, shown, techById]);
+  }, [entries, showJobs, showActivities, showDuty, showClosed, board, shown, techById]);
 
   /** Everyone the filters show, in team order then by name — the day view's rows. */
   const rowsPeople = useMemo(() => {
@@ -248,8 +250,8 @@ export function TechnicianCalendar({
             ? i === 0 && e.startTime
               ? `${e.startTime} ${e.label}`
               : undefined
-            : e.kind === "training"
-              ? "อบรม:"
+            : e.kind === "activity"
+              ? e.chip
               : e.kind === "duty"
                 ? "Site-Duty:"
                 : undefined,
@@ -332,7 +334,7 @@ export function TechnicianCalendar({
   // so a calendar with little on it explains itself without being opened.
   const hiddenKinds = [
     showJobs ? null : "ใบงาน",
-    showTraining ? null : "อบรม",
+    showActivities ? null : "กิจกรรม",
     showDuty ? null : "Site-Duty",
     showClosed ? null : "งานที่ปิดแล้ว",
     showDaysOff ? null : "วันหยุด/ลา",
@@ -353,12 +355,12 @@ export function TechnicianCalendar({
       {self ? (
         <PageHeader
           title="ปฏิทินของฉัน"
-          subtitle="งาน การอบรม วันลาของฉัน และวันหยุดบริษัท ตามวันที่นัดหมาย"
+          subtitle="งาน ประชุม อบรม สอบ วันลาของฉัน และวันหยุดบริษัท ตามวันที่นัดหมาย"
         />
       ) : (
         <PageHeader
           title="ปฏิทินช่าง"
-          subtitle="ดูงานและการอบรมของช่างแต่ละคน หรือทั้งทีม ตามวันที่นัดหมาย"
+          subtitle="ดูงาน ประชุม อบรม และสอบของช่างแต่ละคน หรือทั้งทีม ตามวันที่นัดหมาย"
         >
           <Button variant="outline" onClick={() => setDaysOffOpen(true)}>
             <CalendarOff className="h-4 w-4" /> วันหยุด/วันลา
@@ -454,8 +456,8 @@ export function TechnicianCalendar({
               <Toggle on={showJobs} onClick={() => setShowJobs((v) => !v)}>
                 <Wrench className="h-3.5 w-3.5" /> ใบงาน
               </Toggle>
-              <Toggle on={showTraining} onClick={() => setShowTraining((v) => !v)}>
-                <GraduationCap className="h-3.5 w-3.5" /> อบรม
+              <Toggle on={showActivities} onClick={() => setShowActivities((v) => !v)}>
+                <GraduationCap className="h-3.5 w-3.5" /> ประชุม/อบรม/สอบ
               </Toggle>
               <Toggle on={showDuty} onClick={() => setShowDuty((v) => !v)}>
                 <Construction className="h-3.5 w-3.5" /> Site-Duty

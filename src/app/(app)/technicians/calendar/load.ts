@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { rows } from "@/lib/data";
+import { ASSIGNABLE_TYPES, assignableLabel } from "@/lib/activity-types";
 import { bangkokDay, fmtTime } from "@/lib/format";
 import { siteDutyLabel } from "@/lib/site-duty";
 import { statusMeta, woCode } from "../../work-orders/constants";
@@ -22,8 +23,8 @@ export type CalendarData = {
  * Everything the technician calendar draws.
  *
  * A technician is on a job either as its owner (work_orders.technician_id) or
- * as crew (work_order_technicians), and on a course through
- * activity_technicians. A site-duty (0079) books everyone on it for every one
+ * as crew (work_order_technicians), and on a meeting,
+ * course or exam through activity_technicians. A site-duty (0079) books everyone on it for every one
  * of its days. All of these are folded into one list of entries, each
  * carrying the people on it; the browser does the filtering, because the
  * whole of it is a few hundred rows and every filter change would otherwise
@@ -72,11 +73,11 @@ export async function loadCalendarData(
     .order("name", { ascending: true });
   if (selfId) techQuery = techQuery.eq("id", selfId);
 
-  let traineeQuery = supabase
+  let attendeeQuery = supabase
     .from("activity_technicians")
     .select("activity_id, technician_id")
     .eq("org_id", orgId);
-  if (selfId) traineeQuery = traineeQuery.eq("technician_id", selfId);
+  if (selfId) attendeeQuery = attendeeQuery.eq("technician_id", selfId);
 
   let offQuery = supabase
     .from("technician_days_off")
@@ -100,7 +101,7 @@ export async function loadCalendarData(
     .limit(1000);
   if (selfId) dutyQuery = dutyQuery.eq("site_duty_technicians.technician_id", selfId);
 
-  const [techRes, teamsRes, woRes, crewRes, trainingRes, traineesRes, offRes, dutyRes] = await Promise.all([
+  const [techRes, teamsRes, woRes, crewRes, activityRes, attendeesRes, offRes, dutyRes] = await Promise.all([
     techQuery,
     supabase
       .from("technician_teams")
@@ -117,11 +118,11 @@ export async function loadCalendarData(
           .eq("org_id", orgId),
     supabase
       .from("activities")
-      .select("id, subject, due_date, done")
+      .select("id, type, subject, due_date, done")
       .eq("org_id", orgId)
-      .eq("type", "training")
+      .in("type", ASSIGNABLE_TYPES)
       .not("due_date", "is", null),
-    traineeQuery,
+    attendeeQuery,
     offQuery,
     dutyQuery,
   ]);
@@ -142,11 +143,11 @@ export async function loadCalendarData(
     set.add(c.technician_id as string);
     crewOf.set(c.work_order_id as string, set);
   }
-  const traineesOf = new Map<string, string[]>();
-  for (const t of rows(traineesRes)) {
-    const arr = traineesOf.get(t.activity_id as string) ?? [];
+  const attendeesOf = new Map<string, string[]>();
+  for (const t of rows(attendeesRes)) {
+    const arr = attendeesOf.get(t.activity_id as string) ?? [];
     arr.push(t.technician_id as string);
-    traineesOf.set(t.activity_id as string, arr);
+    attendeesOf.set(t.activity_id as string, arr);
   }
 
   const entries: CalEntry[] = [];
@@ -175,23 +176,25 @@ export async function loadCalendarData(
       people: [...people],
     });
   }
-  for (const a of rows(trainingRes)) {
-    const people = traineesOf.get(a.id as string) ?? [];
+  for (const a of rows(activityRes)) {
+    const people = attendeesOf.get(a.id as string) ?? [];
     if (!people.length) continue;
+    const what = assignableLabel(a.type);
     const day = bangkokDay(a.due_date as string);
-    // A course saved with no time of day sits at midnight: that is all day.
+    // One saved with no time of day sits at midnight: that is all day.
     const at = fmtTime(a.due_date as string);
     entries.push({
       id: `t-${a.id}`,
-      kind: "training",
+      kind: "activity",
       start: day,
       end: day,
       startTime: at && at !== "00:00" ? at : null,
       endTime: null,
-      // The activities page is office-only; a technician's course just shows.
+      // The activities page is office-only; a technician's own just shows.
       href: selfId ? null : "/activities",
-      label: `อบรม · ${a.subject}`,
-      statusLabel: a.done ? "อบรมแล้ว" : "อบรม",
+      label: `${what} · ${a.subject}`,
+      statusLabel: a.done ? `${what}แล้ว` : what,
+      chip: `${what}:`,
       tone: "primary",
       closed: !!a.done,
       board: null,

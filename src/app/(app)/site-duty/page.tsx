@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
 import { fetchAll, rows } from "@/lib/data";
+import { ASSIGNABLE_TYPES, assignableLabel } from "@/lib/activity-types";
 import { bangkokDay } from "@/lib/format";
 import { requireFullAccess } from "@/lib/page-access";
 import { canAssignSiteDuty } from "@/lib/roles";
@@ -27,7 +28,7 @@ export default async function SiteDutyPage() {
   if (!canAssignSiteDuty(isAdmin, appRoles)) redirect("/dashboard");
 
   const today = bangkokDay(new Date());
-  const [duties, companies, sites, techRes, jobs, trainingRes, leaveRes] = await Promise.all([
+  const [duties, companies, sites, techRes, jobs, activityRes, leaveRes] = await Promise.all([
     fetchAll<DutyRow>(
       () =>
         supabase
@@ -72,9 +73,9 @@ export default async function SiteDutyPage() {
     ),
     supabase
       .from("activities")
-      .select("subject, due_date, activity_technicians(technician_id)")
+      .select("type, subject, due_date, activity_technicians(technician_id)")
       .eq("org_id", org.id)
-      .eq("type", "training")
+      .in("type", ASSIGNABLE_TYPES)
       .eq("done", false)
       .not("due_date", "is", null),
     supabase
@@ -94,10 +95,16 @@ export default async function SiteDutyPage() {
       if (technicianId) busy.push({ technicianId, start, end, blocks: true, label: `${woCode(j)} ${j.title}` });
     }
   }
-  for (const a of rows(trainingRes)) {
+  for (const a of rows(activityRes)) {
     const day = bangkokDay(a.due_date as string);
     for (const t of a.activity_technicians as { technician_id: string }[]) {
-      busy.push({ technicianId: t.technician_id, start: day, end: day, blocks: false, label: `อบรม ${a.subject}` });
+      busy.push({
+        technicianId: t.technician_id,
+        start: day,
+        end: day,
+        blocks: false,
+        label: `${assignableLabel(a.type)} ${a.subject}`,
+      });
     }
   }
   for (const l of rows(leaveRes)) {

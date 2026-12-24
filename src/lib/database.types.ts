@@ -11,8 +11,8 @@ export type LeadStatus =
   | "qualified"
   | "unqualified"
   | "converted";
-/** "training" is the field side of this table: a course, and who is on it. */
-export type ActivityType = "note" | "call" | "meeting" | "email" | "task" | "training";
+/** "meeting", "training" and "exam" can be given to technicians: lib/activity-types.ts. */
+export type ActivityType = "note" | "call" | "meeting" | "email" | "task" | "training" | "exam";
 
 type Timestamps = {
   created_at: string;

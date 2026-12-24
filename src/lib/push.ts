@@ -501,6 +501,37 @@ export async function notifySiteDuty(
   );
 }
 
+/** A meeting, course or exam as its notices tell it. */
+export type ActivityNotice = { id: string; what: string; subject: string; when: string };
+
+/**
+ * Tells technicians they were given a meeting, a course or an exam, that it
+ * changed, or that they are off it. Opens งานของฉัน: the activities page is
+ * not a technician's to open.
+ */
+export async function notifyActivity(
+  orgId: string,
+  kind: "assigned" | "changed" | "released",
+  technicianIds: string[],
+  activity: ActivityNotice,
+  actorUserId: string
+): Promise<void> {
+  if (!technicianIds.length) return;
+  const users = [...(await usersOfTechnicians(orgId, technicianIds)).values()].filter((u) => u !== actorUserId);
+  if (!users.length) return;
+  const title = { assigned: "มอบหมาย", changed: "เปลี่ยนแปลง", released: "ยกเลิก" }[kind];
+  await pushToUsers(
+    users,
+    {
+      title: `${title}${activity.what}`,
+      body: `${activity.subject}\n${activity.when}${kind === "released" ? "\nคุณไม่ต้องเข้าร่วมรายการนี้แล้ว" : ""}`,
+      url: "/my-jobs",
+      tag: `activity-${activity.id}`,
+    },
+    { orgId }
+  );
+}
+
 /** How long before a job's เวลาไป its technicians are reminded, largest first. */
 export const REMINDER_MINUTES = [15, 10, 5] as const;
 

@@ -1,19 +1,20 @@
 /**
  * Where a technician is expected to be on a given day.
  *
- * A job and a training course are different records and different pages, but a
+ * A job and a course (or a meeting, or an exam) are different records and different pages, but a
  * person cannot be at both, so for this purpose they are the same thing: a name,
  * a day, and something they are down for.
  */
 
 import { bangkokDay } from "@/lib/format";
 import { siteDutyLabel } from "@/lib/site-duty";
+import { ASSIGNABLE_TYPES, assignableLabel } from "@/lib/activity-types";
 
 export type Booking = {
   technicianId: string;
   /** YYYY-MM-DD. */
   date: string;
-  kind: "job" | "training" | "duty";
+  kind: "job" | "activity" | "duty";
   /** The record it came from, so a warning can point at it. */
   id: string;
   label: string;
@@ -70,7 +71,7 @@ type Db = Awaited<ReturnType<typeof import("@/lib/data").getSessionContext>>["su
  * Reads every future-facing assignment in the org and returns what clashes.
  *
  * A job counts the technician it is assigned to and everyone on its crew; a
- * training course counts everyone booked on it, and a site-duty everyone on it
+ * meeting, course or exam counts everyone booked on it, and a site-duty everyone on it
  * for each of its days that has a course: a job cannot clash with one, the
  * database refuses that. Finished and cancelled jobs
  * are left out — a person cannot be double-booked by something that already
@@ -88,9 +89,9 @@ export async function loadConflicts(supabase: Db, orgId: string): Promise<Confli
     supabase.from("work_order_technicians").select("work_order_id, technician_id").eq("org_id", orgId),
     supabase
       .from("activities")
-      .select("id, subject, due_date, done")
+      .select("id, type, subject, due_date, done")
       .eq("org_id", orgId)
-      .eq("type", "training")
+      .in("type", ASSIGNABLE_TYPES)
       .eq("done", false)
       .not("due_date", "is", null)
       .limit(2000),
@@ -112,7 +113,12 @@ export async function loadConflicts(supabase: Db, orgId: string): Promise<Confli
     technician_id: string | null;
     scheduled_start: string | null;
   }[];
-  const acts = (actsRes.data ?? []) as { id: string; subject: string; due_date: string | null }[];
+  const acts = (actsRes.data ?? []) as {
+    id: string;
+    type: string;
+    subject: string;
+    due_date: string | null;
+  }[];
 
   const jobById = new Map(jobs.map((j) => [j.id, j]));
   const actById = new Map(acts.map((a) => [a.id, a]));
@@ -151,9 +157,9 @@ export async function loadConflicts(supabase: Db, orgId: string): Promise<Confli
     bookings.push({
       technicianId: a.technician_id,
       date: day(act.due_date),
-      kind: "training",
+      kind: "activity",
       id: act.id,
-      label: `อบรม · ${act.subject}`,
+      label: `${assignableLabel(act.type)} · ${act.subject}`,
       href: "/activities",
     });
   }

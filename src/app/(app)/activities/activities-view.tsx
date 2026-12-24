@@ -8,6 +8,7 @@ import {
   CalendarDays,
   CheckCircle2,
   Circle,
+  ClipboardCheck,
   GraduationCap,
   List,
   ListChecks,
@@ -33,6 +34,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Modal, ModalFooter } from "@/components/ui/modal";
 import { EmptyState } from "@/components/ui/empty-state";
 import { cn } from "@/lib/utils";
+import { ASSIGNABLE_LABELS, isAssignable, isStaffOnly } from "@/lib/activity-types";
 import { bangkokDay, fmtDateTime, isoToBangkokInput } from "@/lib/format";
 import { saveActivity, toggleActivity, deleteActivity } from "./actions";
 import { MonthCalendar, type CalendarItem } from "@/components/app/month-calendar";
@@ -43,10 +45,11 @@ type Option = { id: string; name: string };
 const TYPES: { value: ActivityType; label: string; icon: typeof Phone }[] = [
   { value: "task", label: "งาน", icon: ListChecks },
   { value: "call", label: "โทร", icon: Phone },
-  { value: "meeting", label: "ประชุม", icon: Calendar },
+  { value: "meeting", label: ASSIGNABLE_LABELS.meeting, icon: Calendar },
   { value: "email", label: "อีเมล", icon: Mail },
   { value: "note", label: "โน้ต", icon: StickyNote },
-  { value: "training", label: "อบรม", icon: GraduationCap },
+  { value: "training", label: ASSIGNABLE_LABELS.training, icon: GraduationCap },
+  { value: "exam", label: ASSIGNABLE_LABELS.exam, icon: ClipboardCheck },
 ];
 const typeMeta = (t: ActivityType) => TYPES.find((x) => x.value === t)!;
 
@@ -69,7 +72,7 @@ export function ActivitiesView({
   technicians: Option[];
   /** Activity id → the technicians booked on it. */
   crew: Record<string, string[]>;
-  /** Who is down for two things on one day, across jobs and courses. */
+  /** Who is down for two things on one day, across jobs and activities. */
   conflicts: Conflicts;
   companies: Option[];
   contacts: Option[];
@@ -96,10 +99,12 @@ export function ActivitiesView({
   };
   const [form, setForm] = useState(EMPTY);
   /**
-   * A course is about the people on it, not about a customer — so the training
-   * form swaps the contact, company and deal pickers for a roll call.
+   * A meeting, a course or an exam is given to technicians, so the form gains a
+   * roll call. A course or an exam is about them alone and loses the contact,
+   * company and deal pickers; a meeting may be with a customer and keeps them.
    */
-  const isTraining = form.type === "training";
+  const hasCrew = isAssignable(form.type);
+  const hasCustomer = !isStaffOnly(form.type);
   const techName = useMemo(() => {
     const m = new Map(technicians.map((t) => [t.id, t.name]));
     return (id: string) => m.get(id) ?? "—";
@@ -147,13 +152,10 @@ export function ActivitiesView({
         id: editing?.id,
         ...form,
         due_date: form.due_date || null,
-        // A course has no customer behind it; a call has no roll call. Sending
-        // the other kind's fields as empty is what lets a type be changed on an
-        // activity that already exists.
-        contact_id: isTraining ? null : form.contact_id || null,
-        company_id: isTraining ? null : form.company_id || null,
-        deal_id: isTraining ? null : form.deal_id || null,
-        technician_ids: isTraining ? form.technician_ids : [],
+        // Fields the type does not have are dropped by the action.
+        contact_id: form.contact_id || null,
+        company_id: form.company_id || null,
+        deal_id: form.deal_id || null,
       });
       if (!res.ok) return setError(res.error);
       setOpen(false);
@@ -177,12 +179,9 @@ export function ActivitiesView({
   }
 
   function related(a: Activity) {
-    // A training session's "related to" is the people on it.
-    if (a.type === "training") {
-      const on = crew[a.id] ?? [];
-      return on.length ? [`ช่าง ${on.length} คน · ${on.map(techName).join(", ")}`] : [];
-    }
+    const on = isAssignable(a.type) ? crew[a.id] ?? [] : [];
     const parts = [
+      on.length > 0 && `ช่าง ${on.length} คน · ${on.map(techName).join(", ")}`,
       a.contact_id && nameOf.c.get(a.contact_id),
       a.company_id && nameOf.co.get(a.company_id),
       a.deal_id && nameOf.d.get(a.deal_id),
@@ -217,7 +216,7 @@ export function ActivitiesView({
     <div>
       <PageHeader
         title="กิจกรรม"
-        subtitle="งาน, การโทร, การประชุม, โน้ต และคิวอบรมของช่าง"
+        subtitle="งาน, การโทร, โน้ต และมอบหมายประชุม อบรม สอบ ให้ช่าง"
       >
         <Button onClick={openCreate}>
           <Plus className="h-4 w-4" /> เพิ่มกิจกรรม
@@ -275,7 +274,7 @@ export function ActivitiesView({
               มีช่างถูกจองซ้อนกัน {Object.keys(conflicts.byPerson).length} รายการ
             </div>
             <div className="text-xs opacity-90">
-              ช่างคนเดียวถูกลงทั้งใบงานและ/หรืออบรมในวันเดียวกัน — รายการที่ชนกันมีเครื่องหมายเตือนกำกับไว้
+              ช่างคนเดียวถูกลงใบงาน ประชุม อบรม หรือสอบ มากกว่าหนึ่งรายการในวันเดียวกัน — รายการที่ชนกันมีเครื่องหมายเตือนกำกับไว้
             </div>
           </div>
         </div>
@@ -287,7 +286,7 @@ export function ActivitiesView({
         <EmptyState
           icon={ListChecks}
           title={filter === "done" ? "ยังไม่มีงานที่เสร็จ" : "ยังไม่มีกิจกรรม"}
-          description="บันทึกการโทร นัดประชุม หรือเพิ่มงานติดตามผล"
+          description="บันทึกการโทร เพิ่มงานติดตามผล หรือมอบหมายประชุม อบรม สอบ ให้ช่าง"
           action={
             <Button onClick={openCreate}>
               <Plus className="h-4 w-4" /> เพิ่มกิจกรรม
@@ -433,7 +432,7 @@ export function ActivitiesView({
               </Select>
             </div>
             <div>
-              <Label htmlFor="due_date">กำหนดส่ง</Label>
+              <Label htmlFor="due_date">{hasCrew ? "วันและเวลา" : "กำหนดส่ง"}</Label>
               <Input
                 id="due_date"
                 type="datetime-local"
@@ -460,9 +459,9 @@ export function ActivitiesView({
               onChange={(e) => setForm({ ...form, body: e.target.value })}
             />
           </div>
-          {isTraining ? (
+          {hasCrew ? (
             <div>
-              <Label htmlFor="crew">ช่างที่เข้าอบรม</Label>
+              <Label htmlFor="crew">มอบหมายช่างเข้า{typeMeta(form.type).label}</Label>
               {form.technician_ids.length ? (
                 <div className="mb-2 flex flex-wrap gap-1.5 pointer-coarse:gap-2">
                   {form.technician_ids.map((id, i) => (
@@ -507,13 +506,14 @@ export function ActivitiesView({
                       : [...f.technician_ids, id],
                   }))
                 }
-                placeholder="+ เพิ่มช่างเข้าคิวอบรม"
+                placeholder="+ เพิ่มช่าง"
                 options={technicians
                   .filter((t) => !form.technician_ids.includes(t.id))
                   .map((t) => ({ value: t.id, label: t.name }))}
               />
             </div>
-          ) : (
+          ) : null}
+          {hasCustomer ? (
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
             <div>
               <Label htmlFor="contact_id">ผู้ติดต่อ</Label>
@@ -551,7 +551,7 @@ export function ActivitiesView({
               </Select>
             </div>
           </div>
-          )}
+          ) : null}
           <ModalFooter>
             {error ? (
               <p role="alert" className="text-destructive">

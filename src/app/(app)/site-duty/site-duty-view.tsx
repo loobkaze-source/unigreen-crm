@@ -686,7 +686,7 @@ export function SiteDutyView({
                                 tone={blocked ? "danger" : clashes.length ? "warning" : "success"}
                                 className="shrink-0"
                               >
-                                {blocked ? "ไม่ว่าง" : clashes.length ? "ลา/อบรม" : "ว่าง"}
+                                {blocked ? "ไม่ว่าง" : clashes.length ? "ลา/กิจกรรม" : "ว่าง"}
                               </Badge>
                             </label>
                           </li>

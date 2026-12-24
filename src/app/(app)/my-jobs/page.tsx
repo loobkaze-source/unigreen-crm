@@ -1,7 +1,9 @@
 import { getSessionContext, rows, fetchAll } from "@/lib/data";
 import { SUPABASE_URL } from "@/lib/supabase/env";
 import type { WorkOrder } from "@/lib/database.types";
-import { bangkokDay } from "@/lib/format";
+import { bangkokDay, bangkokInputToIso } from "@/lib/format";
+import { ASSIGNABLE_TYPES } from "@/lib/activity-types";
+import { ActivityCards, type MyActivity } from "./activity-cards";
 import { MyJobsView } from "./my-jobs-view";
 import { SiteDutyCards, type MyDuty } from "./site-duty-cards";
 
@@ -101,7 +103,7 @@ export default async function MyJobsPage() {
     return out;
   };
 
-  const [openRows, doneRes, helpRows, dutyRes] = await Promise.all([
+  const [openRows, doneRes, helpRows, dutyRes, activityRes] = await Promise.all([
     fetchAll<JobRow>(
       () =>
         mine()
@@ -129,9 +131,21 @@ export default async function MyJobsPage() {
       .eq("site_duty_technicians.technician_id", tech.id)
       .gte("end_date", bangkokDay(new Date()))
       .order("start_date"),
+    // Meetings, courses and exams they are to attend: today's, those ahead,
+    // and any still without a date.
+    supabase
+      .from("activities")
+      .select("id, type, subject, body, due_date, activity_technicians!inner(technician_id)")
+      .eq("org_id", org.id)
+      .eq("activity_technicians.technician_id", tech.id)
+      .in("type", ASSIGNABLE_TYPES)
+      .eq("done", false)
+      .or(`due_date.gte.${bangkokInputToIso(bangkokDay(new Date()))},due_date.is.null`)
+      .order("due_date", { nullsFirst: false }),
   ]);
   // Extra to the jobs: a failure here must not keep them off the screen.
   if (dutyRes.error) console.error("[my-jobs] site-duty:", dutyRes.error.message);
+  if (activityRes.error) console.error("[my-jobs] activities:", activityRes.error.message);
   // By time again, now that two lists are one; no time goes last, as before.
   const openAll = [...openRows, ...helpRows].sort((a, b) =>
     (a.scheduled_start ?? "9999").localeCompare(b.scheduled_start ?? "9999")
@@ -183,7 +197,12 @@ export default async function MyJobsPage() {
       jobs={jobs}
       doneTotal={doneTotal}
       orgId={org.id}
-      notice={<SiteDutyCards duties={(dutyRes.data ?? []) as unknown as MyDuty[]} />}
+      notice={
+        <>
+          <SiteDutyCards duties={(dutyRes.data ?? []) as unknown as MyDuty[]} />
+          <ActivityCards activities={(activityRes.data ?? []) as unknown as MyActivity[]} />
+        </>
+      }
     />
   );
 }
