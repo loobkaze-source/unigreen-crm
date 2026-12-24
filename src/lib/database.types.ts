@@ -121,7 +121,10 @@ export interface Activity extends Mutable {
   type: ActivityType;
   subject: string;
   body: string | null;
+  /** When a meeting, course or exam starts; the deadline of the rest. */
   due_date: string | null;
+  /** When a meeting, course or exam ends (0083); null when not given. */
+  end_date: string | null;
   done: boolean;
   done_at: string | null;
   owner_id: string | null;

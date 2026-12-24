@@ -118,7 +118,7 @@ export async function loadCalendarData(
           .eq("org_id", orgId),
     supabase
       .from("activities")
-      .select("id, type, subject, due_date, done")
+      .select("id, type, subject, due_date, end_date, done")
       .eq("org_id", orgId)
       .in("type", ASSIGNABLE_TYPES)
       .not("due_date", "is", null),
@@ -181,15 +181,15 @@ export async function loadCalendarData(
     if (!people.length) continue;
     const what = assignableLabel(a.type);
     const day = bangkokDay(a.due_date as string);
-    // One saved with no time of day sits at midnight: that is all day.
+    // One saved with no end and no time of day sits at midnight: that is all day.
     const at = fmtTime(a.due_date as string);
     entries.push({
       id: `t-${a.id}`,
       kind: "activity",
       start: day,
-      end: day,
-      startTime: at && at !== "00:00" ? at : null,
-      endTime: null,
+      end: a.end_date ? bangkokDay(a.end_date as string) : day,
+      startTime: at && (at !== "00:00" || a.end_date) ? at : null,
+      endTime: a.end_date ? fmtTime(a.end_date as string) : null,
       // The activities page is office-only; a technician's own just shows.
       href: selfId ? null : "/activities",
       label: `${what} · ${a.subject}`,

@@ -35,8 +35,8 @@ import { Textarea } from "@/components/ui/textarea";
 import { Modal, ModalFooter } from "@/components/ui/modal";
 import { EmptyState } from "@/components/ui/empty-state";
 import { cn } from "@/lib/utils";
-import { ASSIGNABLE_LABELS, isAssignable, isStaffOnly } from "@/lib/activity-types";
-import { bangkokDay, fmtDateTime, isoToBangkokInput } from "@/lib/format";
+import { ASSIGNABLE_LABELS, activityDays, activityWhen, isAssignable, isStaffOnly } from "@/lib/activity-types";
+import { isoToBangkokInput } from "@/lib/format";
 import { saveActivity, toggleActivity, deleteActivity } from "./actions";
 import { MonthCalendar, type CalendarItem } from "@/components/app/month-calendar";
 import type { Conflicts } from "@/lib/schedule-conflicts";
@@ -93,6 +93,7 @@ export function ActivitiesView({
     subject: "",
     body: "",
     due_date: "",
+    end_date: "",
     contact_id: "",
     company_id: "",
     deal_id: "",
@@ -137,6 +138,7 @@ export function ActivitiesView({
       subject: a.subject,
       body: a.body || "",
       due_date: isoToBangkokInput(a.due_date),
+      end_date: isoToBangkokInput(a.end_date),
       contact_id: a.contact_id || "",
       company_id: a.company_id || "",
       deal_id: a.deal_id || "",
@@ -153,6 +155,7 @@ export function ActivitiesView({
         id: editing?.id,
         ...form,
         due_date: form.due_date || null,
+        end_date: form.end_date || null,
         // Fields the type does not have are dropped by the action.
         contact_id: form.contact_id || null,
         company_id: form.company_id || null,
@@ -202,12 +205,16 @@ export function ActivitiesView({
   const calendarItems = useMemo<CalendarItem[]>(
     () =>
       filtered
-        .filter((a) => a.due_date)
-        .map((a) => ({
-          id: a.id,
-          date: bangkokDay(a.due_date),
+        .flatMap((a) => {
+          const days = a.due_date ? activityDays(a.due_date, a.end_date) : [];
+          const nth = (i: number) => (days.length > 1 ? ` (วันที่ ${i + 1}/${days.length})` : "");
+          return days.map((date, i) => ({ a, date, nth: nth(i) }));
+        })
+        .map(({ a, date, nth }) => ({
+          id: `${a.id}-${date}`,
+          date,
           href: "/activities",
-          label: `${typeMeta(a.type).label} · ${a.subject}`,
+          label: `${typeMeta(a.type).label} · ${a.subject}${nth}`,
           sub: related(a).join(" · ") || undefined,
           tone: (conflicts.byRecord[a.id]
             ? "danger"
@@ -305,8 +312,8 @@ export function ActivitiesView({
           {filtered.map((a) => {
             const meta = typeMeta(a.type);
             const Icon = meta.icon;
-            const overdue =
-              !a.done && a.due_date && isPast(new Date(a.due_date));
+            const last = a.end_date ?? a.due_date;
+            const overdue = !a.done && last && isPast(new Date(last));
             return (
               // On a phone the row is two lines: the text, then the date with
               // the edit and delete buttons. Side by side, the date and two
@@ -384,7 +391,15 @@ export function ActivitiesView({
                     >
                       {/* Said in words too: red alone is not a message. */}
                       {overdue ? <span className="whitespace-nowrap">เลยกำหนด </span> : null}
-                      <span className="whitespace-nowrap">{fmtDateTime(a.due_date)}</span>
+                      {/* A range over several days may break between its two ends. */}
+                      {activityWhen(a.due_date, a.end_date)
+                        .split(" – ")
+                        .map((part, i) => (
+                          <span key={i}>
+                            {i ? " – " : null}
+                            <span className="whitespace-nowrap">{part}</span>
+                          </span>
+                        ))}
                     </span>
                   ) : null}
                   <div className="row-actions ml-auto flex gap-1 sm:ml-0">
@@ -422,7 +437,7 @@ export function ActivitiesView({
       >
         <form ref={formRef} onSubmit={submit} className="space-y-4">
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <div>
+            <div className={hasCrew ? "sm:col-span-2" : undefined}>
               <Label htmlFor="type">ประเภท</Label>
               <Select
                 id="type"
@@ -439,15 +454,36 @@ export function ActivitiesView({
               </Select>
             </div>
             <div>
-              <Label htmlFor="due_date">{hasCrew ? "วันและเวลา" : "กำหนดส่ง"}</Label>
+              <Label htmlFor="due_date">{hasCrew ? "เริ่ม" : "กำหนดส่ง"}</Label>
               <DatePicker
                 id="due_date"
-                align="right"
+                align={hasCrew ? "left" : "right"}
                 placeholder="เลือกวันและเวลา"
                 value={form.due_date}
-                onChange={(due_date) => setForm((f) => ({ ...f, due_date }))}
+                onChange={(due_date) =>
+                  setForm((f) => ({
+                    ...f,
+                    due_date,
+                    // An end the new start has gone past is no end any more.
+                    end_date: due_date && f.end_date > due_date ? f.end_date : "",
+                  }))
+                }
               />
             </div>
+            {hasCrew ? (
+              <div>
+                <Label htmlFor="end_date">สิ้นสุด</Label>
+                <DatePicker
+                  id="end_date"
+                  align="right"
+                  placeholder="เลือกวันและเวลา"
+                  defaultTime="17:00"
+                  disabled={!form.due_date}
+                  value={form.end_date}
+                  onChange={(end_date) => setForm((f) => ({ ...f, end_date }))}
+                />
+              </div>
+            ) : null}
           </div>
           <div>
             <Label htmlFor="subject">หัวข้อ *</Label>

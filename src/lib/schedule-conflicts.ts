@@ -8,7 +8,7 @@
 
 import { bangkokDay } from "@/lib/format";
 import { siteDutyLabel } from "@/lib/site-duty";
-import { ASSIGNABLE_TYPES, assignableLabel } from "@/lib/activity-types";
+import { ASSIGNABLE_TYPES, activityDays, assignableLabel } from "@/lib/activity-types";
 
 export type Booking = {
   technicianId: string;
@@ -54,7 +54,9 @@ export function findConflicts(bookings: Booking[]): Conflicts {
     if (list.length < 2) continue;
     byPerson[key] = list;
     for (const b of list) {
-      (byRecord[b.id] ??= []).push(...list.filter((x) => x.id !== b.id));
+      // Once each: two records can meet on several days, or over several people.
+      const met = (byRecord[b.id] ??= []);
+      for (const x of list) if (x.id !== b.id && !met.some((y) => y.id === x.id)) met.push(x);
     }
   }
   return { byPerson, byRecord };
@@ -89,7 +91,7 @@ export async function loadConflicts(supabase: Db, orgId: string): Promise<Confli
     supabase.from("work_order_technicians").select("work_order_id, technician_id").eq("org_id", orgId),
     supabase
       .from("activities")
-      .select("id, type, subject, due_date, done")
+      .select("id, type, subject, due_date, end_date, done")
       .eq("org_id", orgId)
       .in("type", ASSIGNABLE_TYPES)
       .eq("done", false)
@@ -117,7 +119,8 @@ export async function loadConflicts(supabase: Db, orgId: string): Promise<Confli
     id: string;
     type: string;
     subject: string;
-    due_date: string | null;
+    due_date: string;
+    end_date: string | null;
   }[];
 
   const jobById = new Map(jobs.map((j) => [j.id, j]));
@@ -154,14 +157,16 @@ export async function loadConflicts(supabase: Db, orgId: string): Promise<Confli
   for (const a of (attendeesRes.data ?? []) as { activity_id: string; technician_id: string }[]) {
     const act = actById.get(a.activity_id);
     if (!act) continue;
-    bookings.push({
-      technicianId: a.technician_id,
-      date: day(act.due_date),
-      kind: "activity",
-      id: act.id,
-      label: `${assignableLabel(act.type)} · ${act.subject}`,
-      href: "/activities",
-    });
+    for (const date of activityDays(act.due_date, act.end_date)) {
+      bookings.push({
+        technicianId: a.technician_id,
+        date,
+        kind: "activity",
+        id: act.id,
+        label: `${assignableLabel(act.type)} · ${act.subject}`,
+        href: "/activities",
+      });
+    }
   }
 
   // Only on days the person is down for something else as well: a duty runs for

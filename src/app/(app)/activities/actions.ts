@@ -3,8 +3,15 @@
 import { revalidatePath } from "next/cache";
 import { getSessionContext } from "@/lib/data";
 import { type ActionResult, ok, fail } from "@/lib/action-result";
-import { bangkokDay, bangkokInputToIso, fmtDate, fmtDateTime, fmtTime } from "@/lib/format";
-import { assignableLabel, isAssignable, isStaffOnly } from "@/lib/activity-types";
+import { bangkokDay, bangkokInputToIso } from "@/lib/format";
+import {
+  MAX_ACTIVITY_DAYS,
+  activityDays,
+  activityWhen,
+  assignableLabel,
+  isAssignable,
+  isStaffOnly,
+} from "@/lib/activity-types";
 import { notifyActivity } from "@/lib/push";
 import type { ActivityType } from "@/lib/database.types";
 
@@ -14,6 +21,8 @@ export type ActivityInput = {
   subject: string;
   body?: string;
   due_date?: string | null;
+  /** When it ends. Only a meeting, a course or an exam has one. */
+  end_date?: string | null;
   contact_id?: string | null;
   company_id?: string | null;
   deal_id?: string | null;
@@ -29,6 +38,7 @@ type Stored = {
   subject: string;
   body: string | null;
   due_date: string | null;
+  end_date: string | null;
   done: boolean;
   activity_technicians: { technician_id: string }[];
 };
@@ -36,7 +46,7 @@ type Stored = {
 async function readActivity(ctx: Ctx, id: string): Promise<Stored | null> {
   const { data } = await ctx.supabase
     .from("activities")
-    .select("id, type, subject, body, due_date, done, activity_technicians(technician_id)")
+    .select("id, type, subject, body, due_date, end_date, done, activity_technicians(technician_id)")
     .eq("id", id)
     .eq("org_id", ctx.org.id)
     .maybeSingle();
@@ -48,15 +58,13 @@ const noticeOf = (a: Stored) => ({
   id: a.id,
   what: assignableLabel(a.type),
   subject: a.subject,
-  // Midnight is a day given without a time.
-  when: !a.due_date
-    ? "ยังไม่กำหนดเวลา"
-    : fmtTime(a.due_date) === "00:00"
-      ? fmtDate(a.due_date)
-      : fmtDateTime(a.due_date),
+  when: activityWhen(a.due_date, a.end_date),
 });
-/** Held already, or its day gone by: nobody needs telling about it any more. */
-const over = (a: Stored) => a.done || (!!a.due_date && bangkokDay(a.due_date) < bangkokDay(new Date()));
+/** Held already, or its last day gone by: nobody needs telling about it any more. */
+const over = (a: Stored) => {
+  const last = a.end_date ?? a.due_date;
+  return a.done || (!!last && bangkokDay(last) < bangkokDay(new Date()));
+};
 
 function refresh() {
   revalidatePath("/activities");
@@ -78,6 +86,15 @@ export async function saveActivity(input: ActivityInput): Promise<ActionResult> 
   // send. Dropping the other kind's fields is what lets a type be changed.
   const staffOnly = isStaffOnly(type);
   const technicianIds = isAssignable(type) ? input.technician_ids : [];
+  const start = bangkokInputToIso(input.due_date);
+  const end = isAssignable(type) ? bangkokInputToIso(input.end_date) : null;
+  if (end) {
+    if (!start) return fail("กรุณาเลือกวันเวลาเริ่ม");
+    if (end <= start) return fail("เวลาสิ้นสุดต้องอยู่หลังเวลาเริ่ม");
+    if (activityDays(start, end).length > MAX_ACTIVITY_DAYS) {
+      return fail(`ระยะเวลายาวเกิน ${MAX_ACTIVITY_DAYS} วัน — ตรวจวันที่อีกครั้ง`);
+    }
+  }
   const before = input.id ? await readActivity(ctx, input.id) : null;
 
   const payload = {
@@ -85,7 +102,8 @@ export async function saveActivity(input: ActivityInput): Promise<ActionResult> 
     type,
     subject,
     body: input.body?.trim() || null,
-    due_date: bangkokInputToIso(input.due_date),
+    due_date: start,
+    end_date: end,
     contact_id: staffOnly ? null : input.contact_id || null,
     company_id: staffOnly ? null : input.company_id || null,
     deal_id: staffOnly ? null : input.deal_id || null,
@@ -143,7 +161,8 @@ export async function saveActivity(input: ActivityInput): Promise<ActionResult> 
       (before.type !== after.type ||
         before.subject !== after.subject ||
         before.body !== after.body ||
-        before.due_date !== after.due_date);
+        before.due_date !== after.due_date ||
+        before.end_date !== after.end_date);
     const tell = (kind: "assigned" | "changed" | "released", who: string[], a: Stored) =>
       notifyActivity(org.id, kind, who, noticeOf(a), ctx.userId);
     await Promise.all([

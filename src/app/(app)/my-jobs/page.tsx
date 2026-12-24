@@ -103,6 +103,7 @@ export default async function MyJobsPage() {
     return out;
   };
 
+  const todayIso = bangkokInputToIso(bangkokDay(new Date()));
   const [openRows, doneRes, helpRows, dutyRes, activityRes] = await Promise.all([
     fetchAll<JobRow>(
       () =>
@@ -131,16 +132,16 @@ export default async function MyJobsPage() {
       .eq("site_duty_technicians.technician_id", tech.id)
       .gte("end_date", bangkokDay(new Date()))
       .order("start_date"),
-    // Meetings, courses and exams they are to attend: today's, those ahead,
-    // and any still without a date.
+    // Meetings, courses and exams they are to attend: on now, today's, those
+    // ahead, and any still without a date.
     supabase
       .from("activities")
-      .select("id, type, subject, body, due_date, activity_technicians!inner(technician_id)")
+      .select("id, type, subject, body, due_date, end_date, activity_technicians!inner(technician_id)")
       .eq("org_id", org.id)
       .eq("activity_technicians.technician_id", tech.id)
       .in("type", ASSIGNABLE_TYPES)
       .eq("done", false)
-      .or(`due_date.gte.${bangkokInputToIso(bangkokDay(new Date()))},due_date.is.null`)
+      .or(`due_date.gte.${todayIso},end_date.gte.${todayIso},due_date.is.null`)
       .order("due_date", { nullsFirst: false }),
   ]);
   // Extra to the jobs: a failure here must not keep them off the screen.

@@ -73,7 +73,7 @@ export default async function SiteDutyPage() {
     ),
     supabase
       .from("activities")
-      .select("type, subject, due_date, activity_technicians(technician_id)")
+      .select("type, subject, due_date, end_date, activity_technicians(technician_id)")
       .eq("org_id", org.id)
       .in("type", ASSIGNABLE_TYPES)
       .eq("done", false)
@@ -96,12 +96,13 @@ export default async function SiteDutyPage() {
     }
   }
   for (const a of rows(activityRes)) {
-    const day = bangkokDay(a.due_date as string);
+    const start = bangkokDay(a.due_date as string);
+    const end = a.end_date ? bangkokDay(a.end_date as string) : start;
     for (const t of a.activity_technicians as { technician_id: string }[]) {
       busy.push({
         technicianId: t.technician_id,
-        start: day,
-        end: day,
+        start,
+        end,
         blocks: false,
         label: `${assignableLabel(a.type)} ${a.subject}`,
       });

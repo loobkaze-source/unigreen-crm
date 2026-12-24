@@ -209,6 +209,9 @@ Open Supabase → **SQL Editor** and run in order:
     given a ประชุม, อบรม or สอบ (`activity_technicians`, `lib/activity-types.ts`): it shows on
     their calendar and งานของฉัน, and they are notified. It warns of a clash but does not lock
     the queue. Applied to the live project 24 Dec 2026.
+83. `0083_activity_end.sql` — `activities.end_date`: a ประชุม, อบรม or สอบ runs from `due_date`
+    to it, over several days if need be (31 at most, `lib/activity-types.ts`). Applied to the
+    live project 24 Dec 2026.
 
 **Dates:** all displayed dates use `src/lib/format.ts` `fmtDate` (DD-MM-YYYY) / `fmtDateTime`
 (DD-MM-YYYY HH:mm), Gregorian year. Prefer these over date-fns/พ.ศ. for new date output.

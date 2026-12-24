@@ -55,7 +55,7 @@ export default async function DashboardPage() {
       .eq("org_id", org.id),
     supabase
       .from("activities")
-      .select("id, subject, due_date, type")
+      .select("id, subject, due_date, end_date, type")
       .eq("org_id", org.id)
       .eq("done", false)
       .not("due_date", "is", null)
@@ -244,7 +244,9 @@ export default async function DashboardPage() {
             ) : (
               <ul className="space-y-3">
                 {(upcoming ?? []).map((a) => {
-                  const overdue = a.due_date && isPast(new Date(a.due_date));
+                  // One that runs for a while is late only once it has ended.
+                  const due = a.end_date ?? a.due_date;
+                  const overdue = due && isPast(new Date(due));
                   return (
                     <li key={a.id} className="flex items-start justify-between gap-3">
                       <span className="min-w-0 break-words text-sm">{a.subject}</span>
@@ -252,7 +254,7 @@ export default async function DashboardPage() {
                       {a.due_date ? (
                         overdue ? (
                           <Badge tone="danger" className="shrink-0">
-                            เลยกำหนด {fmtDate(a.due_date)}
+                            เลยกำหนด {fmtDate(due)}
                           </Badge>
                         ) : (
                           <span className="shrink-0 whitespace-nowrap pt-0.5 text-xs text-muted-foreground">
