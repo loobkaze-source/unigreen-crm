@@ -203,6 +203,8 @@ Open Supabase → **SQL Editor** and run in order:
 80. `0080_technician_zones.sql` — `technicians.zones`: the zone codes (BKK, CEN, NOR, ISN, SOU)
     a ช่างเขต covers, set on กองช่าง. Which province is in which zone is `REGIONS` in
     `lib/thai-region.ts`. Information only so far: dispatch does not look at it. Applied to the live project 24 Dec 2026.
+81. `0081_zone_east.sql` — a sixth zone, EAS (ภาคตะวันออก, 7 provinces), split out of CEN;
+    technicians covering CEN are given EAS too. Applied to the live project 24 Dec 2026.
 
 **Dates:** all displayed dates use `src/lib/format.ts` `fmtDate` (DD-MM-YYYY) / `fmtDateTime`
 (DD-MM-YYYY HH:mm), Gregorian year. Prefer these over date-fns/พ.ศ. for new date output.

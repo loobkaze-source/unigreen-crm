@@ -11,13 +11,14 @@
 
 /**
  * UWS's own dispatch zones, not the geographic regions: the province list is
- * section 5 of "รหัสจ่ายงานช่างตามภาค" (draft of 24-12-2026). So นครปฐม is CEN,
+ * section 5 of "รหัสจ่ายงานช่างตามภาค" (draft 2 of 24-12-2026). So นครปฐม is CEN,
  * as are พิษณุโลก, สุโขทัย and เพชรบูรณ์. The EV SLA's กทม./ปริมณฑล (lib/sla.ts)
  * is a different list, with นครปฐม in it.
  */
 export const REGIONS = [
   { value: "BKK", label: "BKK · กทม. และปริมณฑล" },
-  { value: "CEN", label: "CEN · กลาง ตะวันออก ตะวันตก" },
+  { value: "CEN", label: "CEN · กลาง ตะวันตก" },
+  { value: "EAS", label: "EAS · ตะวันออก" },
   { value: "NOR", label: "NOR · เหนือ" },
   { value: "ISN", label: "ISN · ตะวันออกเฉียงเหนือ" },
   { value: "SOU", label: "SOU · ใต้" },
@@ -51,6 +52,8 @@ const TABLE: Record<Region, [name: string, post: string, ...en: string[]][]> = {
     ["สมุทรสงคราม", "75", "samut songkhram"],
     ["ประจวบคีรีขันธ์", "77", "prachuap khiri khan"],
     ["นครนายก", "26", "nakhon nayok"],
+  ],
+  EAS: [
     ["ฉะเชิงเทรา", "24", "chachoengsao"],
     ["ปราจีนบุรี", "25", "prachin buri", "prachinburi"],
     ["สระแก้ว", "27", "sa kaeo"],
@@ -223,7 +226,7 @@ export const regionOf = (province: string | null | undefined): Region | null =>
 
 export const regionLabel = (r: Region) => REGIONS.find((x) => x.value === r)!.label;
 
-/** The codes are also in the check on technicians.zones (migration 0080). */
+/** The codes are also in the check on technicians.zones (migration 0081). */
 export const isRegion = (r: string): r is Region => REGIONS.some((x) => x.value === r);
 
 export const provincesOf = (r: Region): string[] => TABLE[r].map(([province]) => province);
