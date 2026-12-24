@@ -47,7 +47,7 @@ export default async function WorkOrdersPage({
       .from("work_orders")
       .select(
         // The case's own jobs say whether its SLA clock has stopped (slaStop).
-        `*, work_order_assets(equipment_id), companies(name), technicians(user_id), cases(customer_wo_ref, sla_priority, sla_due_at, status, work_orders(${SLA_JOB_COLUMNS}))`
+        `*, work_order_assets(equipment_id), companies(name), sites(name), technicians(user_id), cases(customer_wo_ref, sla_priority, sla_due_at, status, work_orders(${SLA_JOB_COLUMNS}))`
       )
       .eq("org_id", org.id);
     return searchOr ? q.or(searchOr) : q;
@@ -90,6 +90,7 @@ export default async function WorkOrdersPage({
   type Row = WorkOrder & {
     work_order_assets?: { equipment_id: string }[];
     companies?: { name: string } | null;
+    sites?: { name: string } | null;
     technicians?: { user_id: string | null } | null;
     cases?:
       | ({ customer_wo_ref: string | null } & NonNullable<Parameters<typeof runningSla>[0]>)
@@ -105,12 +106,13 @@ export default async function WorkOrdersPage({
 
   const assetIdsByWo: Record<string, string[]> = {};
   const companyNames: Record<string, string> = {};
+  const siteNames: Record<string, string> = {};
   // The customer's own number for the job: as the case gives it (WO266436),
   // else the JOB NO. typed on the service report.
   const customerNos: Record<string, string> = {};
   // For a job still หาช่าง, how long its case's SLA leaves to find someone.
   const slaByWo: Record<string, RunningSla> = {};
-  const workOrders = merged.map(({ work_order_assets, companies, technicians: tech, cases, ...w }) => {
+  const workOrders = merged.map(({ work_order_assets, companies, sites, technicians: tech, cases, ...w }) => {
     const no = cases?.customer_wo_ref?.trim() || w.customer_job_no?.trim();
     if (no) customerNos[w.id] = no;
     const sla = seekingTech(w) ? runningSla(cases) : null;
@@ -118,6 +120,7 @@ export default async function WorkOrdersPage({
     if (work_order_assets?.length)
       assetIdsByWo[w.id] = work_order_assets.map((l) => l.equipment_id);
     if (w.company_id && companies?.name) companyNames[w.company_id] = companies.name;
+    if (w.site_id && sites?.name) siteNames[w.site_id] = sites.name;
     return { ...w, accepted_for: acceptedForTech(w, tech?.user_id) };
   });
 
@@ -140,6 +143,7 @@ export default async function WorkOrdersPage({
       openAlwaysShown={!search}
       technicians={technicians ?? []}
       companyNames={companyNames}
+      siteNames={siteNames}
       customerNos={customerNos}
       slaByWo={slaByWo}
       assetIdsByWo={assetIdsByWo}

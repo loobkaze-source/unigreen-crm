@@ -97,6 +97,7 @@ export function WorkOrdersView({
   workOrders,
   technicians,
   companyNames,
+  siteNames,
   customerNos,
   slaByWo,
   assetIdsByWo,
@@ -110,6 +111,8 @@ export function WorkOrdersView({
   technicians: Option[];
   /** company id → name, for the companies on the listed jobs only. */
   companyNames: Record<string, string>;
+  /** site id → name, for the sites of the listed jobs only. */
+  siteNames: Record<string, string>;
   /** The customer's own number for each job that has one, by job id. */
   customerNos?: Record<string, string>;
   /** The running SLA of each หาช่าง job's case, by job id. */
@@ -195,6 +198,10 @@ export function WorkOrdersView({
     () => (id: string | null) => (id ? companyNames[id] : undefined),
     [companyNames]
   );
+  const siteName = useMemo(
+    () => (id: string | null) => (id ? siteNames[id] : undefined),
+    [siteNames]
+  );
 
   // Counted over the loaded jobs before any other filter, so each chip says
   // how much work that board holds. "ไม่ระบุ" shows only when such jobs exist.
@@ -256,6 +263,12 @@ export function WorkOrdersView({
         },
       },
       {
+        key: "site",
+        header: "ไซต์",
+        sortAccessor: (w) => siteName(w.site_id) ?? null,
+        filter: { kind: "select", accessor: (w) => siteName(w.site_id) ?? null },
+      },
+      {
         key: "type",
         header: "ประเภท",
         sortAccessor: (w) => typeLabel(w.type),
@@ -292,7 +305,7 @@ export function WorkOrdersView({
       },
       { key: "_actions", header: "" },
     ],
-    [techName, technicians, companyName, customerNos]
+    [techName, technicians, companyName, siteName, customerNos]
   );
   // Opens on what is coming up: today's jobs first (all of today, so a 09:00
   // job stays at the top after nine), then the days ahead, then the past.
@@ -514,7 +527,7 @@ export function WorkOrdersView({
           />
         ) : tab === "list" ? (
           <>
-            {/* Cards where the list is narrow or under a thumb: six columns do
+            {/* Cards where the list is narrow or under a thumb: seven columns do
                 not fit a phone and are cramped on a tablet. A card carries the
                 same edit and delete as a table row, and the footer brings the
                 pager with it, so every page can be reached from either shape. */}
@@ -525,6 +538,7 @@ export function WorkOrdersView({
                   w={w}
                   techName={techName(w.technician_id)}
                   companyName={companyName(w.company_id)}
+                  siteName={siteName(w.site_id)}
                   customerNo={customerNos?.[w.id]}
                   sla={slaByWo?.[w.id]}
                   showDate
@@ -543,7 +557,7 @@ export function WorkOrdersView({
             <DataTableFrame
               table={table}
               className={listTableClass}
-              tableClassName="min-w-[48rem]"
+              tableClassName="min-w-[58rem]"
             >
               <DataTableHead
                 table={table}
@@ -557,6 +571,7 @@ export function WorkOrdersView({
                     w={w}
                     techName={techName(w.technician_id)}
                     companyName={companyName(w.company_id)}
+                  siteName={siteName(w.site_id)}
                   customerNo={customerNos?.[w.id]}
                   sla={slaByWo?.[w.id]}
                     onEdit={(e) => openEdit(w, e)}
@@ -585,6 +600,7 @@ export function WorkOrdersView({
                       w={w}
                       techName={techName(w.technician_id)}
                       companyName={companyName(w.company_id)}
+                  siteName={siteName(w.site_id)}
                   customerNo={customerNos?.[w.id]}
                   sla={slaByWo?.[w.id]}
                     />
@@ -604,6 +620,7 @@ export function WorkOrdersView({
                       w={w}
                       techName={techName(w.technician_id)}
                       companyName={companyName(w.company_id)}
+                  siteName={siteName(w.site_id)}
                   customerNo={customerNos?.[w.id]}
                   sla={slaByWo?.[w.id]}
                     />
@@ -647,6 +664,7 @@ function WorkOrderRow({
   w,
   techName,
   companyName,
+  siteName,
   customerNo,
   sla,
   onEdit,
@@ -655,6 +673,7 @@ function WorkOrderRow({
   w: WorkOrder;
   techName?: string;
   companyName?: string;
+  siteName?: string;
   customerNo?: string;
   sla?: RunningSla;
   onEdit: (e: React.MouseEvent) => void;
@@ -684,6 +703,7 @@ function WorkOrderRow({
           ) : null}
         </Link>
       </td>
+      <td className="break-words px-4 py-3 text-muted-foreground">{siteName || "—"}</td>
       <td className="px-4 py-3 text-muted-foreground">
         <div>{typeLabel(w.type)}</div>
         {w.job_class || w.billing ? (
@@ -797,6 +817,7 @@ function JobCard({
   w,
   techName,
   companyName,
+  siteName,
   customerNo,
   sla,
   showDate = false,
@@ -805,6 +826,7 @@ function JobCard({
   w: WorkOrder;
   techName?: string;
   companyName?: string;
+  siteName?: string;
   customerNo?: string;
   sla?: RunningSla;
   showDate?: boolean;
@@ -850,6 +872,7 @@ function JobCard({
           {/* Whose job it is gets a line to itself: at the end of the line
               below it would be the first thing cut. */}
           {companyName ? <span className="truncate">{companyName}</span> : null}
+          {siteName ? <span className="truncate">{siteName}</span> : null}
           {/* What the table's ประเภท column holds: the system, CM / PM, and
               who pays — in words: status and priority are the card's badges. */}
           <span className="truncate">
