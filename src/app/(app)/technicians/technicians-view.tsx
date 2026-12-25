@@ -143,12 +143,15 @@ export function TechniciansView({
   technicians,
   teams,
   teamMembers,
+  projectEngineers,
   isAdmin = false,
 }: {
   technicians: Technician[];
   teams: TechnicianTeam[];
   /** Who is in which team; one technician can be in several. */
   teamMembers: TechnicianTeamMember[];
+  /** Those on the roster as Project Engineer: for project sites, in no team. */
+  projectEngineers: string[];
   /** Admins also get the work report (allowances, evaluation). */
   isAdmin?: boolean;
 }) {
@@ -195,8 +198,8 @@ export function TechniciansView({
     return m;
   }, [technicians, teams, teamsOf]);
   const teamless = useMemo(
-    () => technicians.filter((t) => !teamsOf(t.id).length),
-    [technicians, teamsOf]
+    () => technicians.filter((t) => !teamsOf(t.id).length && !projectEngineers.includes(t.id)),
+    [technicians, teamsOf, projectEngineers]
   );
 
   function submitTeam(e: React.FormEvent) {
@@ -485,7 +488,10 @@ export function TechniciansView({
               .filter((t) => t.zones?.includes(zone.value))
               .sort((a, b) => a.name.localeCompare(b.name, "th"));
             const candidates = technicians
-              .filter((t) => t.active && !t.zones?.includes(zone.value))
+              .filter(
+                (t) =>
+                  t.active && !t.zones?.includes(zone.value) && !projectEngineers.includes(t.id)
+              )
               .sort((a, b) => a.name.localeCompare(b.name, "th"))
               .map((t) => ({
                 value: t.id,
@@ -574,7 +580,7 @@ export function TechniciansView({
             {teams.map((team) => {
               const members = membersOf.get(team.id) ?? [];
               const candidates = technicians
-                .filter((t) => !members.includes(t))
+                .filter((t) => !members.includes(t) && !projectEngineers.includes(t.id))
                 .sort((a, b) => a.name.localeCompare(b.name, "th"))
                 .map((t) => ({
                   value: t.id,
@@ -739,7 +745,7 @@ export function TechniciansView({
           <EmptyState
             icon={HardHat}
             title="ยังไม่มีช่าง"
-            description="สร้างผู้ใช้ที่มีบทบาท Technician ที่หน้าผู้ใช้ (แอดมิน) — ช่างจะขึ้นที่หน้านี้เองเมื่อเปิดหน้าครั้งถัดไป"
+            description="สร้างผู้ใช้ที่มีบทบาท Technician หรือ Project Engineer ที่หน้าผู้ใช้ (แอดมิน) — ช่างจะขึ้นที่หน้านี้เองเมื่อเปิดหน้าครั้งถัดไป"
           />
         ) : (
           <>
@@ -761,6 +767,9 @@ export function TechniciansView({
                         ) : (
                           <Badge tone="muted">พักงาน</Badge>
                         )}
+                        {projectEngineers.includes(t.id) ? (
+                          <Badge tone="info">Project Engineer</Badge>
+                        ) : null}
                         {inTeams.map((x) => (
                           <Badge key={x.id} tone="info">
                             {x.name}
@@ -866,6 +875,10 @@ export function TechniciansView({
                             </Badge>
                           ))}
                         </div>
+                      ) : projectEngineers.includes(t.id) ? (
+                        <Badge tone="info" className="whitespace-nowrap">
+                          Project Engineer
+                        </Badge>
                       ) : (
                         <span className="text-muted-foreground">—</span>
                       )}
@@ -1168,7 +1181,11 @@ export function TechniciansView({
           </div>
           <div>
             <Label id="teams_label">ทีม (อยู่ได้หลายทีม)</Label>
-            {teams.length ? (
+            {editing && projectEngineers.includes(editing.id) ? (
+              <p className="text-sm text-muted-foreground">
+                Project Engineer ไม่อยู่ในทีมช่าง — มอบหมายงานโครงการได้ที่เมนู มอบหมาย Site-Duty
+              </p>
+            ) : teams.length ? (
               <div role="group" aria-labelledby="teams_label" className="flex flex-wrap gap-2">
                 {teams.map((team) => (
                   <Chip

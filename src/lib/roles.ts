@@ -14,7 +14,15 @@ export const USER_ROLES = [
   "Accounting",
   "Safety",
   "Project Manager",
+  "Project Engineer",
 ] as const;
+
+/** On a project site like a technician, but never sent on a service job. */
+export const PROJECT_ENGINEER = "Project Engineer";
+
+/** Roles that put a member on the technician roster (กองช่าง), so they can be
+ *  taken for Site-Duty and have their own jobs page. */
+export const ROSTER_ROLES = ["Technician", PROJECT_ENGINEER] as const;
 
 /** Roles allowed to open/manage cases (admin can always do everything). */
 export const CASE_ROLES = ["Customer Service", "Dispatcher"] as const;
@@ -96,20 +104,35 @@ export function canAssignSiteDuty(
   return isAdmin || hasRole(roles, ...SITE_DUTY_ROLES);
 }
 
-/** Who may raise a job: everyone but the field technicians and the Project
- *  Managers, who take technicians through Site-Duty instead. Someone who holds
+/** Who may raise a job: everyone but the field technicians, the Project
+ *  Engineers and the Project Managers, who take people through Site-Duty. Someone who holds
  *  another role as well raises jobs by that one. */
 export function canCreateJobs(
   isAdmin: boolean,
   roles: readonly string[] | null | undefined
 ) {
   const list = roles ?? [];
-  return isAdmin || !list.length || list.some((r) => r !== "Technician" && r !== "Project Manager");
+  return isAdmin || !list.length || list.some((r) => r !== "Project Manager" && !onRoster([r]));
+}
+
+/** Whether these roles put someone on the technician roster. */
+export function onRoster(roles: readonly string[] | null | undefined) {
+  return hasRole(roles, ...ROSTER_ROLES);
+}
+
+/** Who may look at everyone's queue from the field menu (คิวงานช่าง). A plain
+ *  technician sees only their own calendar; the office has ปฏิทินช่าง. */
+export function canSeeTeamQueue(
+  isAdmin: boolean,
+  roles: readonly string[] | null | undefined
+) {
+  return isAdmin || hasRole(roles, PROJECT_ENGINEER);
 }
 
 /** Field technicians get a reduced nav — but only when that is ALL they are.
- *  Someone who is Technician *and* Sales still needs the full app. */
+ *  Someone who is Technician *and* Sales still needs the full app. A Project
+ *  Engineer counts as field here: same pages, plus คิวงานช่าง. */
 export function isTechnicianOnly(roles: readonly string[] | null | undefined) {
   const list = roles ?? [];
-  return list.length > 0 && list.every((r) => r === "Technician");
+  return list.length > 0 && list.every((r) => onRoster([r]));
 }

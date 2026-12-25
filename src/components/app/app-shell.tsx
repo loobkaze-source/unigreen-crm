@@ -44,6 +44,7 @@ import { OpenRecordsInTabs } from "@/components/app/open-records-in-tabs";
 import { LoadingScreen } from "@/components/ui/spinner";
 import {
   TECH_ROUTES,
+  TEAM_CALENDAR,
   TECH_HOME,
   TECH_CALENDAR,
   TECH_CAMERA,
@@ -51,7 +52,16 @@ import {
   isTechnicianAllowed,
   routeMatches,
 } from "@/lib/nav-access";
-import { canAssignSiteDuty, canUseDeals, hasRole, isTechnicianOnly, SITE_DUTY_ROLES } from "@/lib/roles";
+import {
+  canAssignSiteDuty,
+  canSeeTeamQueue,
+  canUseDeals,
+  hasRole,
+  isTechnicianOnly,
+  onRoster,
+  PROJECT_ENGINEER,
+  SITE_DUTY_ROLES,
+} from "@/lib/roles";
 import { DESK_QUERY, saveSidebarCollapsed } from "@/lib/sidebar-state";
 
 type NavItem = {
@@ -72,6 +82,7 @@ const NAV_SECTIONS: { label: string | null; items: NavItem[] }[] = [
       { href: TECH_HOME, label: "งานของฉัน", tab: "งาน", icon: ClipboardCheck },
       { href: TECH_CAMERA, label: "กล้องถ่ายรูป", tab: "กล้อง", icon: Camera },
       { href: TECH_CALENDAR, label: "ปฏิทินของฉัน", tab: "ปฏิทิน", icon: CalendarDays },
+      { href: TEAM_CALENDAR, label: "คิวงานช่าง", tab: "คิวช่าง", icon: Users },
       // The technician's own week or month, for เบี้ยเลี้ยง — work-report.ts.
       { href: TECH_REPORT, label: "รายงานการทำงานของฉัน", tab: "รายงาน", icon: FileBarChart },
     ],
@@ -117,6 +128,7 @@ const NAV = NAV_SECTIONS.flatMap((s) => s.items);
 // opens most, in this order. Whatever the role rules hide is dropped from it,
 // so the bar never offers a page the sidebar would not.
 const TABS_TECHNICIAN = [TECH_HOME, TECH_CAMERA, TECH_CALENDAR, TECH_REPORT];
+const TABS_ENGINEER = [TECH_HOME, TECH_CAMERA, TEAM_CALENDAR, TECH_CALENDAR];
 const TABS_TECHNICIAN_PLUS = [TECH_HOME, TECH_CAMERA, TECH_CALENDAR, "/work-orders", "/cases"];
 const TABS_PROJECT = ["/site-duty", "/work-orders", "/companies", "/sites"];
 const TABS_OFFICE = ["/service-board", "/cases", "/work-orders", "/companies"];
@@ -236,13 +248,16 @@ export function AppShell({
   // Sales or Safety still needs the rest of the app.
   const isTechnician = !isAdmin && isTechnicianOnly(appRoles);
 
-  const isFieldTech = appRoles.includes("Technician");
+  const isFieldTech = onRoster(appRoles);
   const dealsAllowed = canUseDeals(isAdmin, appRoles);
   const siteDutyAllowed = canAssignSiteDuty(isAdmin, appRoles);
 
   const isVisible = (item: NavItem) => {
     // "งานของฉัน" only means something for someone on the technician roster.
     if (routeMatches(item.href, TECH_HOME) && !isFieldTech) return false;
+    // For Project Engineers; whoever has the full menu opens ปฏิทินช่าง instead.
+    if (item.href === TEAM_CALENDAR && !(isTechnician && canSeeTeamQueue(isAdmin, appRoles)))
+      return false;
     // Deals / the sales pipeline are for Sales only.
     if (item.href === "/deals" && !dealsAllowed) return false;
     if (item.href === "/site-duty" && !siteDutyAllowed) return false;
@@ -258,7 +273,9 @@ export function AppShell({
   // plus เมนู for everything else. Picked by role, then passed through the
   // same visibility rules as the sidebar.
   const tabHrefs = isTechnician
-    ? TABS_TECHNICIAN
+    ? hasRole(appRoles, PROJECT_ENGINEER)
+      ? TABS_ENGINEER
+      : TABS_TECHNICIAN
     : isFieldTech
       ? TABS_TECHNICIAN_PLUS
       : hasRole(appRoles, ...SITE_DUTY_ROLES)

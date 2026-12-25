@@ -1,6 +1,7 @@
 import { rows, fetchAllRes } from "@/lib/data";
 import { ContractsView } from "./contracts-view";
 import { requireFullAccess } from "@/lib/page-access";
+import { projectEngineerIds } from "@/lib/project-engineers";
 
 export default async function ServiceContractsPage({
   searchParams,
@@ -57,7 +58,8 @@ export default async function ServiceContractsPage({
   const contracts = rows(contractsRes);
   const companies = rows(companiesRes);
   const sites = rows(sitesRes);
-  const technicians = rows(techRes);
+  const engineers = await projectEngineerIds(supabase, org.id);
+  const technicians = rows(techRes).filter((t) => !engineers.has(t.id as string));
 
   const stats = new Map<
     string,

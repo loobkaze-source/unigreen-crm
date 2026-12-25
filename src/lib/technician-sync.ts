@@ -1,5 +1,6 @@
 import type { getSessionContext } from "@/lib/data";
 import { displayUsername, USERNAME_DOMAIN } from "@/lib/username";
+import { ROSTER_ROLES } from "@/lib/roles";
 import { randomTechColors } from "@/lib/technician-colors";
 
 type Supabase = Awaited<ReturnType<typeof getSessionContext>>["supabase"];
@@ -9,7 +10,7 @@ const realEmail = (email: string | null | undefined) =>
   email && !email.toLowerCase().endsWith(`@${USERNAME_DOMAIN}`) ? email : null;
 
 /**
- * Gives every user holding the Technician role a place on the roster
+ * Gives every user holding a roster role (Technician, Project Engineer) a place on the roster
  * (กองช่าง), if they do not have one yet. Idempotent, and safe to run from two
  * page loads at once: the insert ignores a user who already has a row.
  *
@@ -19,7 +20,7 @@ const realEmail = (email: string | null | undefined) =>
  * the account on signup, and roles have been set by script — and this catches
  * all of them.
  *
- * Someone whose Technician role is taken away keeps their row, because the
+ * Someone whose roster role is taken away keeps their row, because the
  * row is what their past jobs point at, but is put on พักงาน. The users page
  * does that when it removes the role; this catches every other way a role
  * goes (a script, a removed member). Rows with no account (user_id null) are
@@ -36,7 +37,7 @@ export async function syncTechnicianUsers(
       .from("organization_members")
       .select("user_id")
       .eq("org_id", orgId)
-      .contains("app_roles", ["Technician"]),
+      .overlaps("app_roles", [...ROSTER_ROLES]),
     supabase
       .from("technicians")
       .select("id, user_id, active")

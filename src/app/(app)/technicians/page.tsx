@@ -1,6 +1,7 @@
 import { rows } from "@/lib/data";
 import { TechniciansView } from "./technicians-view";
 import { requireFullAccess } from "@/lib/page-access";
+import { projectEngineerIds } from "@/lib/project-engineers";
 import { syncTechnicianUsers, colorUncoloredTechnicians } from "@/lib/technician-sync";
 
 export default async function TechniciansPage() {
@@ -16,7 +17,7 @@ export default async function TechniciansPage() {
   const colored = await colorUncoloredTechnicians(supabase, org.id);
   if (colored.error) console.error("[technicians] giving colours failed:", colored.error);
 
-  const [techRes, teamsRes, membersRes] = await Promise.all([
+  const [techRes, teamsRes, membersRes, engineers] = await Promise.all([
     supabase
       .from("technicians")
       .select("*")
@@ -30,6 +31,7 @@ export default async function TechniciansPage() {
       .order("position", { ascending: true })
       .order("name", { ascending: true }),
     supabase.from("technician_team_members").select("team_id, technician_id").eq("org_id", org.id),
+    projectEngineerIds(supabase, org.id),
   ]);
 
   return (
@@ -37,6 +39,7 @@ export default async function TechniciansPage() {
       technicians={rows(techRes)}
       teams={rows(teamsRes)}
       teamMembers={rows(membersRes)}
+      projectEngineers={[...engineers]}
       isAdmin={isAdmin}
     />
   );

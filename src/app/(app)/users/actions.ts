@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { getSessionContext } from "@/lib/data";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { type ActionResult, ok, fail } from "@/lib/action-result";
-import { USER_ROLES, primaryRole } from "@/lib/roles";
+import { USER_ROLES, hasRole, onRoster, primaryRole } from "@/lib/roles";
 import { toAuthEmail, isValidLoginId, displayUsername, USERNAME_DOMAIN } from "@/lib/username";
 import { tempPasswordProblem } from "@/lib/temp-password";
 
@@ -23,7 +23,7 @@ async function requireAdmin() {
   return { ctx, error: null };
 }
 
-/** Create/link a technician record for a Technician-role user (idempotent).
+/** Create/link a technician record for a user whose role puts them on the roster (idempotent).
  *  Returns an error message, or null on success. */
 async function ensureTechnician(
   supabase: Awaited<ReturnType<typeof getSessionContext>>["supabase"],
@@ -63,7 +63,7 @@ export async function updateMember(
   if (roles.length === 0) return fail("กรุณาเลือกบทบาทอย่างน้อย 1 อย่าง");
   const primary = primaryRole(roles);
   const membershipRole = primary === "admin" ? "admin" : "member";
-  // The roles before this change, to tell a Technician role newly given from
+  // The roles before this change, to tell a roster role newly given from
   // one they already had (see the roster step below).
   const { data: before } = await ctx.supabase
     .from("organization_members")
@@ -71,7 +71,7 @@ export async function updateMember(
     .eq("id", memberId)
     .eq("org_id", ctx.org.id)
     .maybeSingle();
-  const wasTechnician = ((before?.app_roles as string[] | null) ?? []).includes("Technician");
+  const wasOnRoster = onRoster(before?.app_roles as string[] | null);
   // .select() returns the touched rows, so an update that matched nothing
   // (wrong id, or the owner shielded by .neq) is reported instead of being
   // silently claimed as success. It also hands back user_id for the
@@ -92,19 +92,37 @@ export async function updateMember(
     return fail("ไม่พบสมาชิก หรือเป็นเจ้าของระบบ (แก้ไขบทบาทเจ้าของไม่ได้)");
 
   const memberUserId = updated[0].user_id as string | null;
-  if (roles.includes("Technician") && memberUserId) {
+  if (onRoster(roles) && memberUserId) {
     const techErr = await ensureTechnician(ctx.supabase, ctx.org.id, memberUserId);
     if (techErr)
       return fail("บันทึกบทบาทแล้ว แต่เพิ่มเข้าทะเบียนช่างไม่สำเร็จ: " + techErr);
     // Given the role back: back to work. Someone who already held it keeps
     // whatever the roster says — พักงาน can also mean on leave.
-    if (!wasTechnician) {
+    if (!wasOnRoster) {
       const { error: aErr } = await ctx.supabase
         .from("technicians")
         .update({ active: true })
         .eq("org_id", ctx.org.id)
         .eq("user_id", memberUserId);
       if (aErr) return fail("บันทึกบทบาทแล้ว แต่เปิดใช้งานในทะเบียนช่างไม่สำเร็จ: " + aErr.message);
+    }
+    // A Project Engineer is not sent on service jobs, and a team is how those
+    // are given out: turned from technician into one, they leave their teams.
+    if (!hasRole(roles, "Technician")) {
+      const { data: tech, error: rErr } = await ctx.supabase
+        .from("technicians")
+        .select("id")
+        .eq("org_id", ctx.org.id)
+        .eq("user_id", memberUserId)
+        .maybeSingle();
+      const { error: lErr } = tech
+        ? await ctx.supabase
+            .from("technician_team_members")
+            .delete()
+            .eq("org_id", ctx.org.id)
+            .eq("technician_id", tech.id)
+        : { error: rErr };
+      if (lErr) return fail("บันทึกบทบาทแล้ว แต่นำออกจากทีมช่างไม่สำเร็จ: " + lErr.message);
     }
   } else if (memberUserId) {
     // Not a technician any more: their row stays (past jobs point at it) but
@@ -198,9 +216,9 @@ export async function createUser(input: {
         "สร้างผู้ใช้สำเร็จ แต่ตั้งค่าบังคับเปลี่ยนรหัสผ่านไม่สำเร็จ: " + flagErr.message
       );
     }
-    // A Technician user also joins the technician roster — whichever of their
+    // A Technician or Project Engineer also joins the technician roster — whichever of their
     // roles it is, as updateMember already does.
-    if (roles.includes("Technician")) {
+    if (onRoster(roles)) {
       const techErr = await ensureTechnician(ctx.supabase, ctx.org.id, data.user.id);
       if (techErr) {
         revalidatePath("/users");

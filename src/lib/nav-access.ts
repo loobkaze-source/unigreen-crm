@@ -20,6 +20,9 @@ export const TECH_REPORT = "/my-jobs/report";
 /** กล้องถ่ายรูป — stamped site photos; also inside TECH_HOME. */
 export const TECH_CAMERA = "/my-jobs/camera";
 
+/** คิวงานช่าง — everyone's calendar, read only, for a Project Engineer. */
+export const TEAM_CALENDAR = "/my-jobs/team-calendar";
+
 export const routeMatches = (path: string, href: string) =>
   path === href || path.startsWith(href + "/");
 

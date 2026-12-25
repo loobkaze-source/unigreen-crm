@@ -1,5 +1,7 @@
 "use server";
 
+import { onRoster } from "@/lib/roles";
+import { projectEngineerIds } from "@/lib/project-engineers";
 import { revalidatePath } from "next/cache";
 import { getSessionContext } from "@/lib/data";
 import { type ActionResult, ok, fail } from "@/lib/action-result";
@@ -40,6 +42,9 @@ async function teamInOrg(supabase: Supabase, orgId: string, teamId: string) {
   return !!data;
 }
 
+/** A team is how service jobs are given out, and these are not sent on them. */
+const NO_TEAM_FOR_PE = "Project Engineer อยู่ในทีมช่างไม่ได้ — มอบหมายงานโครงการได้ที่เมนู มอบหมาย Site-Duty";
+
 export async function saveTechnician(
   input: TechnicianInput
 ): Promise<ActionResult> {
@@ -72,9 +77,9 @@ export async function saveTechnician(
         .eq("org_id", org.id)
         .eq("user_id", row.user_id)
         .maybeSingle();
-      if (!((member?.app_roles as string[] | null) ?? []).includes("Technician")) {
+      if (!onRoster(member?.app_roles as string[] | null)) {
         return fail(
-          "ผู้ใช้นี้ไม่มีบทบาท Technician แล้ว จึงตั้งเป็น \"ใช้งาน\" ไม่ได้ — ให้บทบาท Technician ที่หน้าผู้ใช้ก่อน (ระบบจะเปิดใช้งานให้เอง)"
+          "ผู้ใช้นี้ไม่มีบทบาท Technician หรือ Project Engineer แล้ว จึงตั้งเป็น \"ใช้งาน\" ไม่ได้ — ให้บทบาทที่หน้าผู้ใช้ก่อน (ระบบจะเปิดใช้งานให้เอง)"
         );
       }
     }
@@ -82,6 +87,7 @@ export async function saveTechnician(
   const teamIds = input.team_ids && [...new Set(input.team_ids.filter(Boolean))];
   if (teamIds) {
     const found = await Promise.all(teamIds.map((id) => teamInOrg(supabase, org.id, id)));
+    if (teamIds.length && (await projectEngineerIds(supabase, org.id)).has(input.id)) return fail(NO_TEAM_FOR_PE);
     if (found.includes(false)) return fail("ไม่พบทีมที่เลือก — อาจถูกลบไปแล้ว ลองโหลดหน้าใหม่");
   }
 
@@ -274,7 +280,8 @@ export async function setTeamMember(
 ): Promise<ActionResult> {
   const { supabase, org } = await getSessionContext();
   if (member) {
-    const [team, { data: tech }] = await Promise.all([
+    const [engineers, team, { data: tech }] = await Promise.all([
+      projectEngineerIds(supabase, org.id),
       teamInOrg(supabase, org.id, teamId),
       supabase
         .from("technicians")
@@ -285,6 +292,7 @@ export async function setTeamMember(
     ]);
     if (!team) return fail("ไม่พบทีมนี้ — อาจถูกลบไปแล้ว ลองโหลดหน้าใหม่");
     if (!tech) return fail("ไม่พบช่างคนนี้ในองค์กรของคุณ");
+    if (engineers.has(technicianId)) return fail(NO_TEAM_FOR_PE);
   }
   const { error } = member
     ? await supabase

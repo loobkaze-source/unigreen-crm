@@ -7,6 +7,7 @@ import { SUPABASE_URL } from "@/lib/supabase/env";
 import { ASSET_LABEL_COLUMNS, assetLabel } from "@/lib/asset";
 import { WorkOrderDetail } from "./work-order-detail";
 import { canAcceptForTechnician, canApproveJobs } from "@/lib/roles";
+import { projectEngineerIds } from "@/lib/project-engineers";
 import { loadVisibleWorkOrder } from "./load-work-order";
 import { SLA_JOB_COLUMNS, runningSla } from "@/lib/sla";
 import { acceptedForTech, seekingTech } from "../constants";
@@ -225,6 +226,12 @@ export default async function WorkOrderDetailPage({
     .map((a) => ({ id: a.id, site_id: a.site_id, name: assetLabel(a) }));
 
   const crewIds = rows(woTechsRes).map((r) => r.technician_id as string);
+  // Project Engineers are not offered for a service job; one already on this
+  // job (from before they became one) still has a name to show.
+  const engineers = await projectEngineerIds(supabase, org.id);
+  const offered = techList.filter(
+    (t) => !engineers.has(t.id as string) || t.id === workOrder.technician_id || crewIds.includes(t.id as string)
+  );
   // Flattened and de-duplicated here so the field is handed a vocabulary rather
   // than a thousand jobs to pick through. The catalogue leads, in the order the
   // old system used them; anything typed since follows.
@@ -278,7 +285,7 @@ export default async function WorkOrderDetailPage({
       }
       parts={parts}
       catalog={rows(catalogRes)}
-      technicians={techList}
+      technicians={offered}
       assets={linkedAssets}
       contractName={contractName}
       caseName={caseName}

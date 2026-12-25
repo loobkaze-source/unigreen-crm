@@ -4,6 +4,7 @@ import { loadAudit } from "@/lib/audit";
 import type { ServiceContract, ServiceVisit } from "@/lib/database.types";
 import { ContractDetail, type ScheduleSnapshot } from "./contract-detail";
 import { requireFullAccess } from "@/lib/page-access";
+import { projectEngineerIds } from "@/lib/project-engineers";
 import { canCreateJobs } from "@/lib/roles";
 
 type Named = { name: string } | null;
@@ -99,6 +100,8 @@ export default async function ContractDetailPage({
 
   const history = await loadAudit(supabase, org.id, { table: "service_contracts", rowId: id, limit: 100 });
 
+  const engineers = await projectEngineerIds(supabase, org.id);
+
   return (
     <ContractDetail
       canCreateJob={canCreateJobs(isAdmin, appRoles)}
@@ -111,7 +114,7 @@ export default async function ContractDetailPage({
       workOrders={workOrders}
       companies={rows(companiesRes) ?? []}
       sites={rows(sitesRes) ?? []}
-      technicians={rows(techRes) ?? []}
+      technicians={(rows(techRes) ?? []).filter((t) => !engineers.has(t.id as string))}
       log={(log ?? []).map((l) => ({
         id: l.id as string,
         changed_at: l.changed_at as string,
