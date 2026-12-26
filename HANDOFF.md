@@ -218,7 +218,7 @@ Open Supabase → **SQL Editor** and run in order:
     everyone on for the whole duty. Applied to the live project 26 Dec 2026.
 85. `0085_days_off_admin_only.sql` — only an admin may add, change or remove a row of
     `technician_days_off`; every member still reads it. The app holds the same rule already, so it
-    can be run before or after the deploy. **NOT yet applied to the live project.**
+    can be run before or after the deploy. Applied to the live project 26 Dec 2026.
 
 **Dates:** all displayed dates use `src/lib/format.ts` `fmtDate` (DD-MM-YYYY) / `fmtDateTime`
 (DD-MM-YYYY HH:mm), Gregorian year. Prefer these over date-fns/พ.ศ. for new date output.
