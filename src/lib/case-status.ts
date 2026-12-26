@@ -2,10 +2,10 @@ import type { CaseStatus } from "@/lib/database.types";
 
 /**
  * The work on the case is over: closed outright, or closed and now being
- * billed (วางบิล) or paid for (ชำระแล้ว). Only the money is left to follow.
+ * quoted (ทำใบเสนอราคา), billed (วางบิล) or paid for (ชำระแล้ว). Only the money is left to follow.
  */
 export const isCaseClosed = (s: string) =>
-  s === "closed" || s === "billing" || s === "settled";
+  s === "closed" || s === "quoting" || s === "billing" || s === "settled";
 
 /** What a member may do to a case's status. */
 export type CaseStatusRights = {

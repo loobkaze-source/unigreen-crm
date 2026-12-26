@@ -23,7 +23,7 @@ export function QuotationsCard({
     "id" | "quote_no" | "issue_date" | "lines" | "discount_pct" | "vat_pct"
   >[];
   canEdit: boolean;
-  /** The case is at วางบิล: say so when there is none yet. */
+  /** The case is at ทำใบเสนอราคา or วางบิล: say so when there is none yet. */
   due: boolean;
 }) {
   const base = `/cases/${caseId}/quotations`;
@@ -48,7 +48,7 @@ export function QuotationsCard({
       <CardContent>
         {quotations.length === 0 ? (
           <p className="py-4 text-center text-sm text-muted-foreground">
-            {due ? "เคสนี้รอวางบิล แต่ยังไม่มีใบเสนอราคา" : "ยังไม่มีใบเสนอราคา"}
+            {due ? "ยังไม่มีใบเสนอราคา — ต้องทำก่อนจึงจะวางบิลได้" : "ยังไม่มีใบเสนอราคา"}
           </p>
         ) : (
           <div className="divide-y divide-border">

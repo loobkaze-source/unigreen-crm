@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { needsQuotation } from "@/lib/case-billing";
 import { getSessionContext } from "@/lib/data";
 import { type ActionResult, ok, fail } from "@/lib/action-result";
 import { canAcceptForTechnician, canApproveJobs, canCreateJobs, isTechnicianOnly } from "@/lib/roles";
@@ -599,7 +600,8 @@ async function reviewCase(
 
 /**
  * A case already ปิดแล้ว when a job on it is signed off with มีค่าซ่อม moves to
- * วางบิล, and Accounting is told. Closing a case checks its jobs for a charge
+ * วางบิล, and Accounting is told — or to ทำใบเสนอราคา first, when it needs a
+ * quotation and has none. Closing a case checks its jobs for a charge
  * (nextStatus in cases/actions); this covers the other order, a case opened as
  * closed and its job raised, finished or marked with the charge afterwards.
  * Callers run it only when the job has just changed, so cases closed before
@@ -620,16 +622,18 @@ async function billClosedCase(
     .maybeSingle();
   if (wErr) return wErr.message;
   if (!wo?.case_id || wo.status !== "completed" || wo.billing !== "paid") return null;
+  const quote = await needsQuotation(supabase, orgId, wo.case_id as string);
+  if ("error" in quote) return quote.error;
   const { data, error } = await supabase
     .from("cases")
-    .update({ status: "billing" })
+    .update({ status: quote.needed ? "quoting" : "billing" })
     .eq("id", wo.case_id)
     .eq("org_id", orgId)
     .eq("status", "closed")
     .select("id");
   if (error) return error.message;
   if (data?.length) {
-    await notifyBilling(orgId, wo.case_id as string, userId);
+    if (!quote.needed) await notifyBilling(orgId, wo.case_id as string, userId);
     revalidatePath("/cases", "layout");
   }
   return null;

@@ -6,6 +6,7 @@ import { getSessionContext, fetchAll, type SessionContext } from "@/lib/data";
 import { type ActionResult, ok, fail } from "@/lib/action-result";
 import { CASE_ROLES, canSettleCases, hasRole } from "@/lib/roles";
 import { canMoveCase, isCaseClosed } from "@/lib/case-status";
+import { needsQuotation } from "@/lib/case-billing";
 import { notifyBilling } from "@/lib/push";
 import { isOwnStoragePath } from "@/lib/storage-path";
 import { bangkokInputToIso } from "@/lib/format";
@@ -71,18 +72,26 @@ async function openWorkOrders(
 const CLOSE_BLOCKED = (n: number) =>
   `ปิดเคสไม่ได้ — ยังมีใบสั่งงานที่ทำไม่เสร็จ ${n} รายการ (ต้องปิดงานให้เสร็จก่อน)`;
 
+const QUOTE_FIRST =
+  "ยังวางบิลไม่ได้ — ต้องทำใบเสนอราคาของเคสนี้ก่อน (สร้างได้ที่การ์ดใบเสนอราคาในหน้าเคส)";
+const QUOTE_CHECK_FAILED = "ตรวจสอบใบเสนอราคาของเคสไม่สำเร็จ: ";
+
 /**
  * The status a case actually gets when `asked` is picked, or why it can't.
  *
  * Closing a case with a job marked มีค่าซ่อม sends it to วางบิล instead, for
- * Accounting to collect. Only the act of closing does: a case that was already
- * ปิดแล้ว stays there when its note is edited. Cancelled jobs charge nothing.
- * `caseId` is null for a case not created yet.
+ * Accounting to collect, or to ทำใบเสนอราคา when it needs a quotation and has
+ * none. Nothing gets to วางบิล from work without that quotation. Only the act
+ * of closing does this: a case that was already ปิดแล้ว stays there when its note
+ * is edited. Cancelled jobs charge nothing.
+ * `caseId` is null for a case not created yet; `companyId` is the customer the
+ * case is being saved with, left out when only its status changes.
  */
 async function nextStatus(
   ctx: SessionContext,
   caseId: string | null,
-  asked: CaseStatus
+  asked: CaseStatus,
+  companyId?: string | null
 ): Promise<{ status: CaseStatus; was: CaseStatus } | { error: string }> {
   const { supabase, org } = ctx;
   let was: CaseStatus = "open";
@@ -110,6 +119,11 @@ async function nextStatus(
       return { error: "เฉพาะฝ่ายบัญชี (หรือแอดมิน) เท่านั้นที่เปลี่ยนสถานะชำระแล้วได้" };
     return { error: NO_PERMISSION };
   }
+  if (entersBilling({ status: asked, was })) {
+    const quote = await needsQuotation(supabase, org.id, caseId, companyId);
+    if ("error" in quote) return { error: QUOTE_CHECK_FAILED + quote.error };
+    if (quote.needed) return { error: QUOTE_FIRST };
+  }
   if (!caseId || !isCaseClosed(asked)) return { status: asked, was };
   // Already closed: the rest is about the money, which a follow-up job raised
   // since must not hold up.
@@ -129,12 +143,19 @@ async function nextStatus(
       .neq("status", "cancelled");
     if (error) return { error: "ตรวจสอบค่าซ่อมของเคสไม่สำเร็จ: " + error.message };
     if (count) {
+      if (was === "quoting")
+        return {
+          error:
+            "เคสนี้มีใบงานที่ระบุว่ามีค่าซ่อม จึงต้องทำใบเสนอราคาแล้วเปลี่ยนเป็นวางบิล — ถ้าไม่มีค่าซ่อม ให้แก้ที่ใบงานก่อน",
+        };
       if (was === "billing")
         return {
           error:
             "เคสนี้มีใบงานที่ระบุว่ามีค่าซ่อม จึงต้องรอฝ่ายบัญชีเปลี่ยนเป็นชำระแล้ว — ถ้าไม่มีค่าซ่อม ให้แก้ที่ใบงานก่อน",
         };
-      return { status: "billing", was };
+      const quote = await needsQuotation(supabase, org.id, caseId, companyId);
+      if ("error" in quote) return { error: QUOTE_CHECK_FAILED + quote.error };
+      return { status: quote.needed ? "quoting" : "billing", was };
     }
   }
   return { status: asked, was };
@@ -154,7 +175,12 @@ export async function saveCase(input: CaseInput): Promise<ActionResult> {
   const subject = input.subject?.trim();
   if (!subject) return fail("กรุณากรอกหัวข้อเคส");
 
-  const next = await nextStatus(ctx, input.id ?? null, input.status || "open");
+  const next = await nextStatus(
+    ctx,
+    input.id ?? null,
+    input.status || "open",
+    input.company_id || null
+  );
   if ("error" in next) return fail(next.error);
 
   // De-duplicate the affected-assets list; keep the last condition given.

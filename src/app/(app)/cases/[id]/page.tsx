@@ -223,8 +223,7 @@ export default async function CaseDetailPage({
             caseId={id}
             quotations={rows(quotesRes)}
             canEdit={canQuote(isAdmin, appRoles)}
-            // วางบิล is when it has to go out.
-            due={caseRow.status === "billing"}
+            due={caseRow.status === "quoting" || caseRow.status === "billing"}
           />
         ) : null
       }

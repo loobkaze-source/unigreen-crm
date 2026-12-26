@@ -53,7 +53,7 @@ export default async function CasesPage({
   }
 
   // The newest of each board, plus every case still open or waiting to be
-  // paid (วางบิล), however old. One
+  // quoted or paid (ทำใบเสนอราคา, วางบิล), however old. One
   // newest-200 across all boards let a busy board push a quiet one's open
   // cases off the page. A search already narrows the list, so it is one query.
   const casesQuery = async () => {

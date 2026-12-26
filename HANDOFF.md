@@ -233,6 +233,11 @@ Open Supabase → **SQL Editor** and run in order:
     There is no upload screen: put a transparent PNG at `<profile_id>/…` and set the column. Never commit
     one, this repo is public. Applied to the live project 26 Dec 2026.
 
+88. `0088_case_quoting.sql` — case status `quoting` (ทำใบเสนอราคา) before `billing`. A Shell case with a
+    repair charge waits there until it has a quotation, and cannot be moved to วางบิล without one
+    (`lib/case-billing.ts`). Other customers have no quotation in the CRM and go straight to วางบิล.
+    Applied to the live project 26 Dec 2026.
+
 **Dates:** all displayed dates use `src/lib/format.ts` `fmtDate` (DD-MM-YYYY) / `fmtDateTime`
 (DD-MM-YYYY HH:mm), Gregorian year. Prefer these over date-fns/พ.ศ. for new date output.
 Date-picker values are zoneless **Bangkok** wall-clock strings: convert with

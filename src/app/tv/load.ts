@@ -13,7 +13,7 @@ const RECENT_MS = 3 * 3600_000;
 const SEEKING_DAYS = 7;
 
 /**
- * Cases with work still to be done. ตรวจสอบ and วางบิล are left off the wall on
+ * Cases with work still to be done. ตรวจสอบ, ทำใบเสนอราคา and วางบิล are left off the wall on
  * purpose: they wait on the office, not on a technician.
  */
 const OPEN_CASES = ["open", "in_progress", "on_hold"];

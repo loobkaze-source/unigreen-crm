@@ -15,8 +15,11 @@ export const CASE_STATUS: {
   // Every job on it is signed off (เสร็จสิ้น); waiting for someone to close it.
   { value: "review", label: "ตรวจสอบ", tone: "primary" },
   { value: "closed", label: "ปิดแล้ว", tone: "success" },
+  // A Shell case closed with a job marked มีค่าซ่อม and no quotation yet. It
+  // cannot go on to วางบิล without one.
+  { value: "quoting", label: "ทำใบเสนอราคา", tone: "warning" },
   // Closed with a job marked มีค่าซ่อม: the customer has yet to pay. Closing
-  // such a case lands here by itself.
+  // such a case lands here by itself, once it has any quotation it needs.
   { value: "billing", label: "วางบิล", tone: "warning" },
   // Accounting has recorded the payment.
   { value: "settled", label: "ชำระแล้ว", tone: "success" },
