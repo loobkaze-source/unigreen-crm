@@ -62,6 +62,8 @@ export function PrintStyles() {
          * inch of paper the sheet does not cover. The page is white here.
          */
         html, body { background: #fff !important; }
+        /* The margins are the browser's own paper: black in a dark theme. */
+        :root { color-scheme: light !important; }
       }
     `}</style>
   );

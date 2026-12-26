@@ -8,7 +8,13 @@ import { LinkPending } from "@/components/ui/link-pending";
 import { whenUpright } from "@/components/ui/upright-img";
 
 /** The only two controls on the page, and neither of them prints. */
-export function PrintBar({ backHref }: { backHref: string }) {
+export function PrintBar({
+  backHref,
+  backLabel = "กลับไปที่ใบงาน",
+}: {
+  backHref: string;
+  backLabel?: string;
+}) {
   const [preparing, setPreparing] = useState(false);
   const router = useRouter();
   const pathname = usePathname();
@@ -93,7 +99,7 @@ export function PrintBar({ backHref }: { backHref: string }) {
         <LinkPending>
           <ArrowLeft className="h-4 w-4" />
         </LinkPending>
-        กลับไปที่ใบงาน
+        {backLabel}
       </Link>
       <button
         type="button"

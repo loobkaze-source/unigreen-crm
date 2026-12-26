@@ -220,6 +220,13 @@ Open Supabase → **SQL Editor** and run in order:
     `technician_days_off`; every member still reads it. The app holds the same rule already, so it
     can be run before or after the deploy. Applied to the live project 26 Dec 2026.
 
+86. `0086_quotations.sql` — ใบเสนอราคา of a Shell case (`quotations`, `products.list_code`), written on
+    `/cases/[id]/quotations/…` and printed in the form Shell is always sent. Shell's contract prices are
+    products of that one customer, loaded by `scripts/import-shell-pricelist.mjs` from `import-data/`
+    (this repo is public: no prices, discounts or people's numbers in code). A new quotation takes the
+    addressee, discount, terms and signatures from the last one. Numbers run
+    `UNCL-YYYYMM-XXXX`, from 0001 each month. Travel is `lib/travel-km.ts`.
+    Applied to the live project 26 Dec 2026.
 
 **Dates:** all displayed dates use `src/lib/format.ts` `fmtDate` (DD-MM-YYYY) / `fmtDateTime`
 (DD-MM-YYYY HH:mm), Gregorian year. Prefer these over date-fns/พ.ศ. for new date output.

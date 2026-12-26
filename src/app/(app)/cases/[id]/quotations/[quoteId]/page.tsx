@@ -1,0 +1,206 @@
+import { notFound, redirect } from "next/navigation";
+import type { Metadata } from "next";
+import { row, rows } from "@/lib/data";
+import type { Quotation } from "@/lib/database.types";
+import { bangkokDay } from "@/lib/format";
+import { requireFullAccess } from "@/lib/page-access";
+import {
+  CARRIED,
+  SHELL_TAX_ID,
+  faultOf,
+  nextQuoteNo,
+  quoteNoPrefix,
+  stationOf,
+  type QuoteFields,
+  type QuoteLine,
+} from "@/lib/quotation";
+import { canQuote } from "@/lib/roles";
+import { siteProvince } from "@/lib/thai-region";
+import { QuotationForm, type PriceItem } from "./quotation-form";
+
+export const metadata: Metadata = { title: "ใบเสนอราคา" };
+
+type CaseRow = {
+  id: string;
+  code: string | null;
+  subject: string;
+  note: string | null;
+  customer_wo_ref: string | null;
+  company_id: string;
+  companies: { tax_id: string | null } | null;
+  sites: { name: string; address: string | null; notes: string | null } | null;
+};
+type PartRow = {
+  name: string;
+  qty: number;
+  unit: string | null;
+  unit_price: number | null;
+  product_id: string | null;
+  work_orders: { status: string };
+};
+
+/** Before there is any quotation to take them from. */
+const BLANK: QuoteFields = {
+  quote_no: "",
+  issue_date: "",
+  customer_name: "THE SHELL COMPANY OF THAILAND LIMITED",
+  attention: "",
+  tel: "",
+  mobile: "",
+  address: "",
+  subject: "",
+  station_name: "",
+  location_code: "",
+  wo_ref: "N/A",
+  wo_no: "",
+  description: "",
+  lines: [],
+  discount_pct: 0,
+  vat_pct: 7,
+  delivery: "N/A",
+  payment: "30 days",
+  valid_until: "1 Month",
+  sale_contact: "",
+  sale_phone: "",
+  sale_email: "",
+  prepared_by: "",
+  prepared_title: "",
+  approved_by: "",
+  approved_title: "",
+};
+
+/** A saved row as the form holds it: no nulls. */
+function asFields(q: Quotation): QuoteFields {
+  const out: Record<string, unknown> = {};
+  for (const k of Object.keys(BLANK)) out[k] = q[k as keyof Quotation] ?? "";
+  return out as QuoteFields;
+}
+
+/** /cases/<id>/quotations/new, or the id of one already made. */
+export default async function QuotationPage({
+  params,
+}: {
+  params: Promise<{ id: string; quoteId: string }>;
+}) {
+  const { id, quoteId } = await params;
+  const { supabase, org, isAdmin, appRoles } = await requireFullAccess();
+  const isNew = quoteId === "new";
+  if (!canQuote(isAdmin, appRoles))
+    redirect(isNew ? `/cases/${id}` : `/cases/${id}/quotations/${quoteId}/print`);
+
+  const c = row<CaseRow>(
+    (await supabase
+      .from("cases")
+      .select(
+        "id, code, subject, note, customer_wo_ref, company_id, companies(tax_id), sites(name, address, notes)"
+      )
+      .eq("id", id)
+      .eq("org_id", org.id)
+      .maybeSingle()) as never
+  );
+  if (!c || c.companies?.tax_id !== SHELL_TAX_ID) notFound();
+
+  const today = bangkokDay(new Date());
+  const [itemsRes, savedRes, lastRes, usedRes, partsRes] = await Promise.all([
+    // This customer's own list only, so no other price can get onto the paper.
+    supabase
+      .from("products")
+      .select("id, list_code, sku, name, unit, price, category")
+      .eq("org_id", org.id)
+      .eq("company_id", c.company_id)
+      .eq("active", true)
+      .limit(1000),
+    isNew
+      ? Promise.resolve({ data: null, error: null })
+      : supabase
+          .from("quotations")
+          .select("*")
+          .eq("id", quoteId)
+          .eq("case_id", id)
+          .eq("org_id", org.id)
+          .maybeSingle(),
+    isNew
+      ? supabase
+          .from("quotations")
+          .select("*")
+          .eq("org_id", org.id)
+          .order("created_at", { ascending: false })
+          .limit(1)
+          .maybeSingle()
+      : Promise.resolve({ data: null, error: null }),
+    isNew
+      ? supabase
+          .from("quotations")
+          .select("quote_no")
+          .eq("org_id", org.id)
+          .like("quote_no", `${quoteNoPrefix(today)}%`)
+          .limit(1000)
+      : Promise.resolve({ data: [], error: null }),
+    isNew
+      ? supabase
+          .from("work_order_parts")
+          .select("name, qty, unit, unit_price, product_id, work_orders!inner(status)")
+          .eq("work_orders.case_id", id)
+          .neq("work_orders.status", "cancelled")
+          .order("created_at")
+      : Promise.resolve({ data: [], error: null }),
+  ]);
+
+  const items = (rows(itemsRes) as PriceItem[]).sort(
+    (a, b) =>
+      (a.category ?? "").localeCompare(b.category ?? "", "th") ||
+      (a.list_code ?? "").localeCompare(b.list_code ?? "", "en", { numeric: true })
+  );
+
+  let initial: QuoteFields;
+  if (isNew) {
+    const last = row<Quotation>(lastRes as never);
+    const byId = new Map(items.map((p) => [p.id, p]));
+    const station = stationOf(c.subject, c.sites?.name ?? "");
+    const fault = faultOf(c.note ?? "");
+    // What the technician already recorded as used on the case's jobs.
+    const lines: QuoteLine[] = rows<PartRow>(partsRes as never).map((p) => {
+      const item = p.product_id ? byId.get(p.product_id) : undefined;
+      return {
+        product_id: item?.id ?? null,
+        code: item?.list_code ?? "",
+        name: item?.name ?? p.name,
+        note: "",
+        qty: Number(p.qty),
+        unit: p.unit ?? "",
+        unit_price: Number(p.unit_price ?? item?.price ?? 0),
+      };
+    });
+    initial = {
+      ...BLANK,
+      ...(last
+        ? Object.fromEntries(CARRIED.map((k) => [k, last[k] ?? ""]))
+        : null),
+      quote_no: nextQuoteNo(today, rows(usedRes).map((q) => q.quote_no as string)),
+      issue_date: today,
+      subject: fault,
+      description: fault,
+      station_name: station.name,
+      location_code: station.code,
+      wo_no: (c.customer_wo_ref ?? "").replace(/^\s*WO[\s.:-]*/i, ""),
+      lines,
+    };
+  } else {
+    const saved = row<Quotation>(savedRes as never);
+    if (!saved) notFound();
+    initial = asFields(saved);
+  }
+
+  return (
+    <QuotationForm
+      // A different quotation is a different form, not this one refilled.
+      key={quoteId}
+      caseId={id}
+      caseCode={c.code}
+      quoteId={isNew ? null : quoteId}
+      initial={initial}
+      items={items}
+      province={c.sites ? siteProvince(c.sites) : null}
+    />
+  );
+}

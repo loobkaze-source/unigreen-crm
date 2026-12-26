@@ -7,14 +7,15 @@ import { loadAudit } from "@/lib/audit";
 import { ChangeLog } from "@/components/app/change-log";
 import { SUPABASE_URL } from "@/lib/supabase/env";
 import type { Case, CaseStatus } from "@/lib/database.types";
-import { CASE_ROLES, canSettleCases, hasRole } from "@/lib/roles";
+import { CASE_ROLES, canQuote, canSettleCases, hasRole } from "@/lib/roles";
+import { SHELL_TAX_ID } from "@/lib/quotation";
 import { CaseDetail } from "./case-detail";
+import { QuotationsCard } from "./quotations/quotations-card";
 import { requireFullAccess } from "@/lib/page-access";
 import { slaStop } from "@/lib/sla";
 
-type Named = { name: string } | null;
 type CaseRow = Case & {
-  companies: Named;
+  companies: { name: string; tax_id: string | null } | null;
   sites: { id: string; name: string } | null;
   contacts: { first_name: string; last_name: string | null; phone: string | null } | null;
   case_assets: {
@@ -55,7 +56,7 @@ const loadCase = cache(async (id: string) => {
     (await supabase
       .from("cases")
       .select(
-        "*, companies(name), sites(id, name), contacts(first_name, last_name, phone), " +
+        "*, companies(name, tax_id), sites(id, name), contacts(first_name, last_name, phone), " +
           "case_assets(condition, equipment(id, name, serial_number, status)), " +
           "case_attachments(id, path, name, mime, created_at)"
       )
@@ -89,7 +90,8 @@ export default async function CaseDetailPage({
   if (!caseRow) notFound();
 
   // The case's jobs and the org's member roster don't depend on each other.
-  const [wosRes, membersRes] = await Promise.all([
+  const isShell = caseRow.companies?.tax_id === SHELL_TAX_ID;
+  const [wosRes, membersRes, quotesRes] = await Promise.all([
     supabase
       .from("work_orders")
       .select(
@@ -103,6 +105,14 @@ export default async function CaseDetailPage({
       .from("organization_members")
       .select("user_id, app_roles")
       .eq("org_id", org.id),
+    isShell
+      ? supabase
+          .from("quotations")
+          .select("id, quote_no, issue_date, lines, discount_pct, vat_pct")
+          .eq("org_id", org.id)
+          .eq("case_id", id)
+          .order("created_at")
+      : Promise.resolve({ data: [], error: null }),
   ]);
   const workOrders = rows<WoRow>(wosRes as never);
   const members = rows(membersRes);
@@ -207,6 +217,17 @@ export default async function CaseDetailPage({
       canSettle={canSettleCases(isAdmin, appRoles)}
       orgId={org.id}
       status={caseRow.status as CaseStatus}
+      quotations={
+        isShell ? (
+          <QuotationsCard
+            caseId={id}
+            quotations={rows(quotesRes)}
+            canEdit={canQuote(isAdmin, appRoles)}
+            // วางบิล is when it has to go out.
+            due={caseRow.status === "billing"}
+          />
+        ) : null
+      }
       changeLog={<ChangeLog entries={history} />}
     />
   );

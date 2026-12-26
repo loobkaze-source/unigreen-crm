@@ -87,6 +87,7 @@ const CONDITION_TONE: Record<string, "success" | "warning" | "danger"> = {
 
 export function CaseDetail({
   changeLog,
+  quotations,
   caseRow,
   respondedAt,
   companyName,
@@ -107,6 +108,8 @@ export function CaseDetail({
 }: {
   /** The record's own history, rendered on the server and handed in. */
   changeLog?: React.ReactNode;
+  /** ใบเสนอราคา, for a customer that is sent one from here. */
+  quotations?: React.ReactNode;
   caseRow: Case;
   /** When a technician first started work on the case — the SLA clock stop. */
   respondedAt: string | null;
@@ -789,6 +792,8 @@ export function CaseDetail({
             )}
           </CardContent>
         </Card>
+
+        {quotations}
 
         {/* Attachments */}
         <Card className="min-w-0 lg:col-span-2">

@@ -34,6 +34,7 @@ export const TABLE_LABELS: Record<string, string> = {
   technicians: "ช่าง",
   technician_team_members: "สมาชิกทีมช่าง",
   site_duties: "Site-Duty",
+  quotations: "ใบเสนอราคา",
   site_duty_technicians: "ช่างใน Site-Duty",
 };
 
@@ -122,6 +123,11 @@ const FIELD_LABELS: Record<string, string> = {
   provider: "ผู้ให้ประกัน",
   terms: "เงื่อนไข",
   user_id: "บัญชีผู้ใช้",
+  quote_no: "เลขที่ใบเสนอราคา",
+  issue_date: "วันที่ออก",
+  lines: "รายการ",
+  discount_pct: "ส่วนลด (%)",
+  vat_pct: "VAT (%)",
 };
 
 /** Columns that hold a row from another table, and which table. */
@@ -262,6 +268,7 @@ export async function loadAudit(
     }));
     const rec = r.after ?? r.before ?? {};
     const summary =
+      (rec.quote_no as string) ||
       (rec.name as string) ||
       (rec.title as string) ||
       [rec.first_name, rec.last_name].filter(Boolean).join(" ") ||

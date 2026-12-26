@@ -4,6 +4,8 @@
  * (`supabase gen types typescript`) if you prefer fully generated types.
  */
 
+import type { QuoteLine } from "./quotation";
+
 export type MemberRole = "owner" | "admin" | "member";
 export type LeadStatus =
   | "new"
@@ -554,6 +556,42 @@ export interface Product extends Mutable {
   source: string | null;
   /** The customer whose price list this is; null = a general item. */
   company_id: string | null;
+  /** Its number on the contract price list ("2.1", "F4"), printed on quotations. */
+  list_code: string | null;
+}
+
+/** ใบเสนอราคา for a case. Its own copy of all it prints; totals are derived. */
+export interface Quotation extends Mutable {
+  id: string;
+  org_id: string;
+  case_id: string;
+  quote_no: string;
+  issue_date: string;
+  customer_name: string;
+  attention: string | null;
+  tel: string | null;
+  mobile: string | null;
+  address: string | null;
+  subject: string | null;
+  station_name: string | null;
+  location_code: string | null;
+  wo_ref: string | null;
+  wo_no: string | null;
+  description: string | null;
+  lines: QuoteLine[];
+  discount_pct: number;
+  vat_pct: number;
+  delivery: string | null;
+  payment: string | null;
+  valid_until: string | null;
+  sale_contact: string | null;
+  sale_phone: string | null;
+  sale_email: string | null;
+  prepared_by: string | null;
+  prepared_title: string | null;
+  approved_by: string | null;
+  approved_title: string | null;
+  created_by: string | null;
 }
 
 /** Helper to derive Insert/Update shapes: generated columns are optional. */

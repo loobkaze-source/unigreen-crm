@@ -28,11 +28,12 @@ import {
   listTableClass,
   type ColumnDef,
 } from "@/components/ui/data-table";
-import { formatCurrency } from "@/lib/utils";
+import { formatPrice } from "@/lib/utils";
 import { saveProduct, deleteProduct } from "./actions";
 
 const EMPTY = {
   sku: "",
+  list_code: "",
   name: "",
   category: "",
   barcode: "",
@@ -48,6 +49,10 @@ const EMPTY = {
 /** What is in stock, with its unit ("12 EA"); a dash when it is not counted. */
 const stock = (p: Product) =>
   p.quantity != null ? `${p.quantity} ${p.unit || ""}`.trim() : "—";
+
+/** Its number on the price list, then the part number: "(F4) 908698". */
+const codes = (p: Product) =>
+  [p.list_code ? `(${p.list_code})` : "", p.sku].filter(Boolean).join(" ");
 
 export function ProductsView({
   products,
@@ -81,6 +86,7 @@ export function ProductsView({
       (p) =>
         p.name.toLowerCase().includes(q) ||
         (p.sku || "").toLowerCase().includes(q) ||
+        (p.list_code || "").toLowerCase() === q ||
         (p.category || "").toLowerCase().includes(q) ||
         (customer(p) || "").toLowerCase().includes(q)
     );
@@ -142,6 +148,7 @@ export function ProductsView({
     setEditing(p);
     setForm({
       sku: p.sku || "",
+      list_code: p.list_code || "",
       name: p.name,
       category: p.category || "",
       barcode: p.barcode || "",
@@ -163,6 +170,7 @@ export function ProductsView({
       const res = await saveProduct({
         id: editing?.id,
         sku: form.sku,
+        list_code: form.list_code,
         name: form.name,
         category: form.category,
         barcode: form.barcode,
@@ -235,7 +243,7 @@ export function ProductsView({
                 <ListCard
                   key={p.id}
                   onClick={() => openEdit(p)}
-                  code={p.sku || undefined}
+                  code={codes(p) || undefined}
                   title={p.name}
                   badges={!p.active ? <Badge tone="muted">ปิดขาย</Badge> : undefined}
                   meta={
@@ -246,7 +254,7 @@ export function ProductsView({
                         {p.cost != null || p.quantity != null ? (
                           <span className="tabular-nums">
                             {[
-                              p.cost != null ? `ทุน ${formatCurrency(p.cost)}` : null,
+                              p.cost != null ? `ทุน ${formatPrice(p.cost)}` : null,
                               p.quantity != null ? `คงเหลือ ${stock(p)}` : null,
                             ]
                               .filter(Boolean)
@@ -261,7 +269,7 @@ export function ProductsView({
                       <>
                         ราคาขาย{" "}
                         <span className="whitespace-nowrap text-sm font-medium tabular-nums text-foreground">
-                          {formatCurrency(p.price)}
+                          {formatPrice(p.price)}
                         </span>
                       </>
                     ) : undefined
@@ -303,9 +311,9 @@ export function ProductsView({
                         <span className="min-w-0 break-words font-medium">{p.name}</span>
                         {!p.active ? <Badge tone="muted">ปิดขาย</Badge> : null}
                       </div>
-                      {p.sku ? (
+                      {codes(p) ? (
                         <div className="font-mono text-xs text-muted-foreground [overflow-wrap:anywhere]">
-                          {p.sku}
+                          {codes(p)}
                         </div>
                       ) : null}
                     </td>
@@ -316,10 +324,10 @@ export function ProductsView({
                       {customer(p) || "ทั่วไป"}
                     </td>
                     <td className="whitespace-nowrap px-4 py-3 text-right tabular-nums text-muted-foreground">
-                      {formatCurrency(p.cost)}
+                      {formatPrice(p.cost)}
                     </td>
                     <td className="whitespace-nowrap px-4 py-3 text-right font-medium tabular-nums">
-                      {formatCurrency(p.price)}
+                      {formatPrice(p.price)}
                     </td>
                     <td className="whitespace-nowrap px-4 py-3 text-right tabular-nums text-muted-foreground">
                       {stock(p)}
@@ -397,6 +405,19 @@ export function ProductsView({
               ใบสั่งงานของลูกค้ารายนี้จะเห็นราคานี้ในคลังอะไหล่ ลูกค้ารายอื่นจะไม่เห็น
             </p>
           </div>
+          {form.company_id ? (
+            <div>
+              <Label htmlFor="list_code">เลขที่รายการใน Price list</Label>
+              <Input
+                id="list_code"
+                value={form.list_code}
+                onChange={(e) => setForm({ ...form, list_code: e.target.value })}
+                placeholder="เช่น 2.1 หรือ F4 — พิมพ์หน้าชื่อรายการในใบเสนอราคา"
+                autoCorrect="off"
+                spellCheck={false}
+              />
+            </div>
+          ) : null}
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div>
               <Label htmlFor="category">หมวดหมู่</Label>

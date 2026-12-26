@@ -7,6 +7,8 @@ import { type ActionResult, ok, fail } from "@/lib/action-result";
 export type ProductInput = {
   id?: string;
   sku?: string;
+  /** Its number on the customer's price list. */
+  list_code?: string;
   name: string;
   description?: string;
   category?: string;
@@ -34,6 +36,7 @@ export async function saveProduct(input: ProductInput): Promise<ActionResult> {
   const payload = {
     org_id: org.id,
     sku: input.sku?.trim() || null,
+    list_code: input.list_code?.trim() || null,
     name,
     description: input.description?.trim() || null,
     category: input.category?.trim() || null,

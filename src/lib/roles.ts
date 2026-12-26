@@ -93,6 +93,14 @@ export function canSettleCases(
   return isAdmin || hasRole(roles, ...SETTLE_ROLES);
 }
 
+/** Roles that write a case's quotation (admin always can). The database holds
+ *  the same rule: can_quote, migration 0086. */
+export const QUOTE_ROLES = [...CASE_ROLES, ...SETTLE_ROLES] as const;
+
+export function canQuote(isAdmin: boolean, roles: readonly string[] | null | undefined) {
+  return isAdmin || hasRole(roles, ...QUOTE_ROLES);
+}
+
 /** Roles that take technicians for a project site — มอบหมาย Site-Duty (admin always
  *  can). The database holds the same rule: can_assign_site_duty, migration 0079. */
 export const SITE_DUTY_ROLES = ["Project Manager"] as const;
