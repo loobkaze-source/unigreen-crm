@@ -80,7 +80,6 @@ const FIELD_LABELS: Record<string, string> = {
   contract_no: "เลขที่สัญญา",
   report_no: "เลขที่รายงาน",
   number: "เลขที่",
-  case_code: "รหัสเคส",
   customer_wo_ref: "WO ref. ลูกค้า",
   sla_priority: "ระดับ SLA",
   sla_due_at: "กำหนดเวลา SLA",
@@ -225,7 +224,7 @@ export async function loadAudit(
       : Promise.resolve({ data: [] as { id: string; full_name: string | null }[] }),
     ...[...refs.entries()].map(([t, ids]) => {
       const nameCol =
-        t === "contacts" ? "first_name, last_name" : t === "service_contracts" ? "contract_no, title" : t === "cases" ? "case_code, title" : t === "site_duties" ? "project_code" : "name";
+        t === "contacts" ? "first_name, last_name" : t === "service_contracts" ? "contract_no, title" : t === "cases" ? "code, subject" : t === "site_duties" ? "project_code" : "name";
       // The select string is built at runtime, so the query parser cannot
       // type the rows; they are plain records and read as such below.
       return supabase
@@ -246,7 +245,7 @@ export async function loadAudit(
           : table === "service_contracts"
             ? [row.contract_no, row.title].filter(Boolean).join(" · ")
             : table === "cases"
-              ? [row.case_code, row.title].filter(Boolean).join(" · ")
+              ? [row.code, row.subject].filter(Boolean).join(" · ")
               : table === "site_duties"
                 ? (row.project_code as string)
                 : (row.name as string);
@@ -275,7 +274,7 @@ export async function loadAudit(
       (rec.title as string) ||
       [rec.first_name, rec.last_name].filter(Boolean).join(" ") ||
       (rec.contract_no as string) ||
-      (rec.case_code as string) ||
+      (r.table_name === "cases" ? [rec.code, rec.subject].filter(Boolean).join(" · ") : "") ||
       (rec.report_no as string) ||
       (rec.project_code as string) ||
       (r.table_name === "site_duty_technicians"
