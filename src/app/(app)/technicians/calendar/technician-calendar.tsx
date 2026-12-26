@@ -16,6 +16,7 @@ import {
   ChevronRight,
   Construction,
   Filter,
+  LayoutGrid,
   GraduationCap,
   Search,
   UsersRound,
@@ -33,7 +34,6 @@ import { MonthCalendar, type CalendarItem } from "@/components/app/month-calenda
 import { SERVICE_BOARDS } from "@/lib/departments";
 import { useStoredChoice, useStoredList } from "@/lib/use-stored-choice";
 import { cn } from "@/lib/utils";
-import { MAX_DUTY_DAYS } from "@/lib/site-duty";
 import { techColor, textOn } from "@/lib/technician-colors";
 import {
   deleteDayOff,
@@ -41,6 +41,8 @@ import {
   saveDaysOff,
   type DayOffPreviewRow,
 } from "./actions";
+import { entryDays, shortName, spanDays, teamNames } from "./cal-days";
+import { TechCards } from "./tech-cards";
 
 /** One job, activity (meeting, course, exam) or site-duty, with everyone on it. Built by the page. */
 export type CalEntry = {
@@ -91,35 +93,6 @@ type Team = { id: string; name: string };
 
 const ALL = "all";
 const NO_TEAM = "none";
-/** "Solar A, EV", or "" for someone in no team. */
-const teamNames = (t: Tech, names: Map<string, string>) =>
-  t.team_ids
-    .map((id) => names.get(id))
-    .filter(Boolean)
-    .join(", ");
-/** A booking longer than this is cut short — a typo'd end date must not paint a year. */
-const MAX_SPAN_DAYS = 31;
-
-const nextDay = (ymd: string) => {
-  const [y, m, d] = ymd.split("-").map(Number);
-  return new Date(Date.UTC(y, m - 1, d + 1)).toISOString().slice(0, 10);
-};
-/** Every day a booking covers, first to last. */
-function spanDays(start: string, end: string, max = MAX_SPAN_DAYS): string[] {
-  if (!start) return [];
-  const days = [start];
-  let d = start;
-  while (end > d && days.length < max) {
-    d = nextDay(d);
-    days.push(d);
-  }
-  return days;
-}
-/** An entry's days. A site-duty really does run for months, and is drawn whole. */
-const entryDays = (e: Pick<CalEntry, "kind" | "start" | "end">) =>
-  spanDays(e.start, e.end, e.kind === "duty" ? MAX_DUTY_DAYS : MAX_SPAN_DAYS);
-const shortName = (t: Tech) => t.nickname || t.name;
-
 export function TechnicianCalendar({
   technicians,
   teams,
@@ -153,6 +126,9 @@ export function TechnicianCalendar({
     [ALL, ...SERVICE_BOARDS.map((b) => b.value)],
     ALL
   );
+  /** One calendar for everyone, or a card with a small one for each person. */
+  const [layout, setLayout] = useStoredChoice("tech-cal.layout", ["calendar", "cards"] as const, "calendar");
+  const cards = !self && layout === "cards";
   const [showJobs, setShowJobs] = useState(true);
   const [showActivities, setShowActivities] = useState(true);
   const [showDuty, setShowDuty] = useState(true);
@@ -521,11 +497,30 @@ export function TechnicianCalendar({
         </div>
       </div>
 
+      {self ? null : (
+        <div role="group" aria-label="มุมมอง" className="mb-3 flex gap-1.5">
+          <Toggle on={!cards} onClick={() => setLayout("calendar")}>
+            <CalendarDays className="h-3.5 w-3.5" /> ปฏิทินรวม
+          </Toggle>
+          <Toggle on={cards} onClick={() => setLayout("cards")}>
+            <LayoutGrid className="h-3.5 w-3.5" /> การ์ดรายคน
+          </Toggle>
+        </div>
+      )}
+
       {shown.size === 0 ? (
         <div className="rounded-lg border border-dashed border-border py-10 text-center text-sm text-muted-foreground">
           <CalendarDays className="mx-auto mb-2 h-6 w-6" />
           ไม่มีช่างตามตัวกรองนี้
         </div>
+      ) : cards ? (
+        <TechCards
+          people={rowsPeople}
+          entries={visible}
+          daysOff={shownDaysOff}
+          offDays={offDays}
+          teamName={teamName}
+        />
       ) : (
         <MonthCalendar
           items={items}
