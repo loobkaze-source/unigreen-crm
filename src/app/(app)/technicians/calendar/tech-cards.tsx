@@ -4,9 +4,11 @@ import { useMemo, useState } from "react";
 import Link from "next/link";
 import { addMonths, eachDayOfInterval, endOfMonth, endOfWeek, format, startOfMonth, startOfWeek } from "date-fns";
 import { th } from "date-fns/locale";
-import { ChevronLeft, ChevronRight } from "lucide-react";
+import { ChevronLeft, ChevronRight, Search } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Chip } from "@/components/ui/chip";
+import { Input } from "@/components/ui/input";
 import { bangkokDay } from "@/lib/format";
 import { techColor } from "@/lib/technician-colors";
 import { cn } from "@/lib/utils";
@@ -21,6 +23,14 @@ const KINDS: Record<Kind, { label: string; dot: string }> = {
   activity: { label: "ประชุม/อบรม/สอบ", dot: "bg-violet-500" },
   duty: { label: "Site-Duty", dot: "bg-red-500" },
   leave: { label: "ลา", dot: "bg-amber-500" },
+};
+/** How someone's today looks: the badge on their card, and what the cards are filtered by. */
+type Status = "free" | "busy" | "leave" | "off";
+const STATUS: Record<Status, { label: string; tone: "success" | "primary" | "warning" | "danger" }> = {
+  free: { label: "ว่าง", tone: "success" },
+  busy: { label: "มีงาน", tone: "primary" },
+  leave: { label: "ลา", tone: "warning" },
+  off: { label: "หยุด", tone: "danger" },
 };
 /** Dots a day has room for; the rest are in its list. */
 const CELL_DOTS = 3;
@@ -104,8 +114,49 @@ export function TechCards({
     return map;
   }, [entries, daysOff]);
 
+  // --- Which cards: by name, and by how their today looks --------------------
+  const [q, setQ] = useState("");
+  const [status, setStatus] = useState<Status | null>(null);
+  const holiday = offDays.has(today);
+  const statusOf = (id: string): Status => {
+    const now = (rowsOf.get(id) ?? []).filter((r) => r.days.includes(today));
+    if (now.some((r) => r.kind === "leave")) return "leave";
+    return now.length ? "busy" : holiday ? "off" : "free";
+  };
+  const word = q.trim().toLowerCase();
+  const found = people
+    .filter((p) => !word || [p.name, p.nickname, teamNames(p, teamName)].some((v) => v?.toLowerCase().includes(word)))
+    .map((p) => ({ person: p, status: statusOf(p.id) }));
+  const shown = found.filter((f) => !status || f.status === status);
+  // On a holiday nobody is "free", and on any other day nobody is "off".
+  const choices: Status[] = [holiday ? "off" : "free", "busy", "leave"];
+
   return (
     <div>
+      <div className="mb-3 flex flex-wrap items-center gap-2">
+        <div className="relative w-full sm:w-64">
+          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+          <Input
+            type="search"
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+            aria-label="ค้นหาการ์ดช่าง"
+            placeholder="ค้นหาชื่อ ชื่อเล่น หรือทีม…"
+            className="pl-9"
+          />
+        </div>
+        <div role="group" aria-label="สถานะวันนี้" className="flex flex-wrap items-center gap-1.5">
+          <span className="text-xs text-muted-foreground">วันนี้</span>
+          <Chip active={!status} onClick={() => setStatus(null)}>
+            ทุกคน {found.length}
+          </Chip>
+          {choices.map((c) => (
+            <Chip key={c} active={status === c} onClick={() => setStatus(status === c ? null : c)}>
+              {STATUS[c].label} {found.filter((f) => f.status === c).length}
+            </Chip>
+          ))}
+        </div>
+      </div>
       <div className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-2">
         <div className="flex items-center gap-1">
           <Button variant="outline" size="icon" aria-label="เดือนก่อนหน้า" onClick={() => move(-1)}>
@@ -136,11 +187,12 @@ export function TechCards({
       </div>
 
       <ul className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
-        {people.map((p) => (
+        {shown.map(({ person: p, status: s }) => (
           <TechCard
             // Another month starts with no day picked.
             key={`${p.id}-${month}`}
             person={p}
+            status={s}
             team={teamNames(p, teamName)}
             rows={rowsOf.get(p.id) ?? []}
             month={month}
@@ -149,12 +201,18 @@ export function TechCards({
           />
         ))}
       </ul>
+      {shown.length ? null : (
+        <p className="rounded-lg border border-dashed border-border py-10 text-center text-sm text-muted-foreground">
+          ไม่มีช่างตามตัวกรองนี้
+        </p>
+      )}
     </div>
   );
 }
 
 function TechCard({
   person,
+  status,
   team,
   rows,
   month,
@@ -162,6 +220,7 @@ function TechCard({
   offDays,
 }: {
   person: CalTech;
+  status: Status;
   team: string;
   rows: Row[];
   /** YYYY-MM. */
@@ -188,7 +247,6 @@ function TechCard({
       ? inMonth.filter((r) => r.days[r.days.length - 1] >= today)
       : inMonth;
 
-  const now = rows.filter((r) => r.days.includes(today));
   const name = shortName(person);
 
   return (
@@ -201,15 +259,7 @@ function TechCard({
             {[person.nickname ? person.name : null, team, person.active ? null : "พักงาน"].filter(Boolean).join(" · ")}
           </p>
         </div>
-        {now.some((r) => r.kind === "leave") ? (
-          <Badge tone="warning">วันนี้ลา</Badge>
-        ) : now.length ? (
-          <Badge tone="primary">วันนี้มีงาน</Badge>
-        ) : offDays.has(today) ? (
-          <Badge tone="danger">วันนี้หยุด</Badge>
-        ) : (
-          <Badge tone="success">วันนี้ว่าง</Badge>
-        )}
+        <Badge tone={STATUS[status].tone}>วันนี้{STATUS[status].label}</Badge>
       </div>
 
       <div className="mt-3 grid grid-cols-7 gap-0.5 text-center">
