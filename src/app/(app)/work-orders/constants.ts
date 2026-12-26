@@ -62,6 +62,9 @@ export const WO_STATUSES: { value: WorkOrderStatus; label: string; tone: Tone }[
   { value: "cancelled", label: "ยกเลิก", tone: "danger" },
 ];
 
+/** Before work starts: the only time a technician can turn a job down. */
+export const DECLINABLE_STATUSES: readonly string[] = ["new", "scheduled", "on_hold"];
+
 export const WO_PRIORITIES: { value: WorkOrderPriority; label: string; tone: Tone }[] = [
   { value: "low", label: "ต่ำ", tone: "muted" },
   { value: "normal", label: "ปกติ", tone: "default" },

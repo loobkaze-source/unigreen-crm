@@ -9,7 +9,7 @@ import { bangkokInputToIso } from "@/lib/format";
 import { projectEngineerIds } from "@/lib/project-engineers";
 import { siteDutyLock } from "@/lib/site-duty";
 import { SERVICE_BOARDS } from "@/lib/departments";
-import { DEFAULT_WO_TYPE, WORK_DONE, seekingTech, woCode } from "./constants";
+import { DECLINABLE_STATUSES, DEFAULT_WO_TYPE, WORK_DONE, seekingTech, woCode } from "./constants";
 import { ASSIGNABLE_STATUSES } from "./suggest";
 import {
   loadJobSnapshot,
@@ -968,11 +968,15 @@ async function recordResponse(
 /** What a decline's reason may be at most; a note, not a report. */
 const DECLINE_REASON_MAX = 500;
 
+const DECLINE_TOO_LATE = "งานนี้เริ่มไปแล้วหรือปิดแล้ว ตั้งเป็นปฏิเสธงานไม่ได้ — เปลี่ยนช่างได้ที่ปุ่ม แก้ไข";
+
 /**
- * The assigned technician turns the job down ("ปฏิเสธ"), saying why. It comes
+ * The assigned technician turns the job down ("ปฏิเสธ"), saying why, or the
+ * office records it for them by setting the job to ปฏิเสธงาน. It comes
  * off them — no technician, no acceptance — so it reads as waiting for one
  * again, and whoever raised it is told. Only before work starts: a job under
- * way or finished is not declined, it is handed over or reopened.
+ * way or finished is not declined, it is handed over or reopened. The answer
+ * goes on the technician's record; created_by there says who pressed.
  */
 export async function declineWorkOrder(id: string, reason: string): Promise<ActionResult> {
   const ctx = await getSessionContext();
@@ -992,34 +996,45 @@ export async function declineWorkOrder(id: string, reason: string): Promise<Acti
   if (woRes.error) return fail(woRes.error.message);
   const wo = woRes.data;
   if (!wo) return fail("ไม่พบใบสั่งงาน");
-  // Only the technician it was given to; nobody declines on their behalf.
-  if (!techId || wo.technician_id !== techId) return fail(NOT_YOURS);
-  if (!["new", "scheduled", "on_hold"].includes(wo.status as string)) {
-    return fail("งานนี้เริ่มไปแล้วหรือปิดแล้ว ปฏิเสธไม่ได้ — แจ้งผู้จ่ายงานแทน");
+  const assignee = wo.technician_id as string | null;
+  const forThem = !techId || assignee !== techId;
+  // Whoever may set the job's status may record it; a technician, only their own.
+  if (forThem && !ctx.isAdmin && isTechnicianOnly(ctx.appRoles)) return fail(NOT_YOURS);
+  if (!assignee) return fail("ใบสั่งงานนี้ยังไม่ได้มอบหมายช่าง");
+  if (!DECLINABLE_STATUSES.includes(wo.status as string)) {
+    return fail(
+      forThem ? DECLINE_TOO_LATE : "งานนี้เริ่มไปแล้วหรือปิดแล้ว ปฏิเสธไม่ได้ — แจ้งผู้จ่ายงานแทน"
+    );
   }
 
   // Read before the change: afterwards the job no longer names them.
   const job = await loadJobSnapshot(org.id, id);
-  const { error } = await supabase
+  // Only while it is still theirs and not started: given to someone else in the
+  // meantime, it is not taken off the wrong person.
+  const { data: taken, error } = await supabase
     .from("work_orders")
     .update({ technician_id: null, accepted_at: null, accepted_by: null, status: "declined" })
     .eq("id", id)
-    .eq("org_id", org.id);
+    .eq("org_id", org.id)
+    .eq("technician_id", assignee)
+    .eq("status", wo.status)
+    .select("id");
   if (error) return fail(error.message);
+  if (!taken?.length) return fail("ใบสั่งงานนี้เพิ่งมีการเปลี่ยนแปลง — โหลดหน้าใหม่แล้วลองอีกครั้ง");
   // The job no longer remembers them; their record does.
-  const rErr = await recordResponse(ctx, id, techId, "declined", why);
+  const rErr = await recordResponse(ctx, id, assignee, "declined", why);
   if (rErr) return fail("ปฏิเสธงานแล้ว แต่บันทึกประวัติไม่สำเร็จ: " + rErr);
 
-  const { data: me } = await supabase
+  const { data: tech } = await supabase
     .from("technicians")
     .select("name, nickname")
-    .eq("id", techId)
+    .eq("id", assignee)
     .maybeSingle();
   await notifyDeclined(
     org.id,
     job,
     (wo.owner_id as string | null) ?? null,
-    (me?.nickname as string) || (me?.name as string) || "ช่าง",
+    (tech?.nickname as string) || (tech?.name as string) || "ช่าง",
     why,
     userId
   );
@@ -1028,7 +1043,7 @@ export async function declineWorkOrder(id: string, reason: string): Promise<Acti
   revalidatePath("/work-orders");
   revalidatePath(`/work-orders/${id}`, "layout");
   revalidatePath("/service-board");
-  revalidatePath(`/technicians/${techId}`);
+  revalidatePath(`/technicians/${assignee}`);
   return ok(id);
 }
 
@@ -1065,6 +1080,16 @@ export async function updateWorkOrderStatus(
     .eq("id", id)
     .eq("org_id", org.id)
     .maybeSingle();
+
+  // Turning a job down is an answer with a reason, kept on the technician's
+  // record (declineWorkOrder). Set here it would say neither who nor why.
+  if (asked === "declined" && before?.technician_id && before.status !== "declined") {
+    return fail(
+      DECLINABLE_STATUSES.includes(before.status as string)
+        ? "ต้องระบุเหตุผลที่ช่างปฏิเสธงาน — โหลดหน้าใหม่แล้วเลือกปฏิเสธงานอีกครั้ง"
+        : DECLINE_TOO_LATE
+    );
+  }
 
   // ปิดงาน by a technician waits at ตรวจสอบ for an admin to sign it off.
   const status = closeAs(canApproveJobs(ctx.isAdmin, ctx.appRoles), asked, before?.status as string | null);

@@ -17,11 +17,14 @@ const QUICK_REASONS = ["ติดงานอื่นในเวลานั�
  */
 export function DeclineDialog({
   job,
+  technicianName,
   onClose,
   onDeclined,
 }: {
   /** The job being declined; null keeps the dialog closed. */
   job: { id: string; label: string } | null;
+  /** Set when the office records it for them: whose refusal this is. */
+  technicianName?: string;
   onClose: () => void;
   onDeclined: () => void;
 }) {
@@ -71,7 +74,13 @@ export function DeclineDialog({
       open={job !== null}
       onClose={close}
       title="ปฏิเสธงาน"
-      description={job ? `${job.label} — งานจะถูกส่งกลับไปให้ผู้จ่ายงานมอบหมายช่างคนใหม่` : undefined}
+      description={
+        !job
+          ? undefined
+          : technicianName
+            ? `${job.label} — บันทึกว่า ${technicianName} ปฏิเสธงานนี้ และเอาชื่อออกจากใบงาน`
+            : `${job.label} — งานจะถูกส่งกลับไปให้ผู้จ่ายงานมอบหมายช่างคนใหม่`
+      }
     >
       <form ref={formRef} onSubmit={submit} className="space-y-3">
         {/* Wrapped, not one swiping line: all four have to be in sight for

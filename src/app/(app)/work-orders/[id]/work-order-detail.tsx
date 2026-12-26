@@ -64,6 +64,7 @@ import {
 } from "./service-report-cards";
 import { fmtDateTime, fmtTime } from "@/lib/format";
 import {
+  DECLINABLE_STATUSES,
   WO_STATUSES,
   priorityMeta,
   SEEKING,
@@ -342,6 +343,11 @@ export function WorkOrderDetail({
       : null);
 
   function changeStatus(status: string) {
+    // Someone is turning it down: which technician and why goes on record.
+    if (status === "declined" && workOrder.technician_id && DECLINABLE_STATUSES.includes(workOrder.status)) {
+      setDeclining(true);
+      return;
+    }
     run("status", async () => {
       const res = await updateWorkOrderStatus(
         workOrder.id,
@@ -710,7 +716,7 @@ export function WorkOrderDetail({
           {/* The job's own technician, not yet accepted: the one thing to do
               on arriving from a notification, so it sits above everything. */}
           {canAccept &&
-          (["new", "scheduled", "on_hold"] as string[]).includes(workOrder.status) ? (
+          DECLINABLE_STATUSES.includes(workOrder.status) ? (
             // Taller and larger under a thumb than any other button here: it
             // is answered one-handed, in sunlight, straight off a notification.
             <div className="mt-3 flex gap-2">
@@ -741,8 +747,8 @@ export function WorkOrderDetail({
               </Button>
             </div>
           ) : null}
-          {/* For the technician who said yes by phone. Only the accepting:
-              turning a job down stays theirs. */}
+          {/* For the technician who said yes by phone. One who said no is
+              recorded by setting the status to ปฏิเสธงาน. */}
           {canAcceptFor && !workOrder.accepted_at && seekingTech(workOrder) ? (
             <Button
               variant="secondary"
@@ -776,9 +782,14 @@ export function WorkOrderDetail({
           ) : null}
           <DeclineDialog
             job={declining ? { id: workOrder.id, label: `${woCode(workOrder)} · ${workOrder.title}` } : null}
+            technicianName={canAccept ? undefined : (technicianName ?? "ช่าง")}
             onClose={() => setDeclining(false)}
-            // The job is no longer theirs, so this page would now refuse them.
-            onDeclined={() => router.push(backHref)}
+            onDeclined={() => {
+              // The job is no longer theirs, so this page would now refuse them.
+              if (canAccept) return router.push(backHref);
+              setDeclining(false);
+              router.refresh();
+            }}
           />
         </div>
         {/* flex-wrap: on a phone this row is a status box and two or three
