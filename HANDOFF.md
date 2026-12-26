@@ -220,6 +220,7 @@ Open Supabase → **SQL Editor** and run in order:
     `technician_days_off`; every member still reads it. The app holds the same rule already, so it
     can be run before or after the deploy. Applied to the live project 26 Dec 2026.
 
+
 **Dates:** all displayed dates use `src/lib/format.ts` `fmtDate` (DD-MM-YYYY) / `fmtDateTime`
 (DD-MM-YYYY HH:mm), Gregorian year. Prefer these over date-fns/พ.ศ. for new date output.
 Date-picker values are zoneless **Bangkok** wall-clock strings: convert with
@@ -471,30 +472,38 @@ What's left is Next.js render + Netlify function init.
 Supabase has **no in-place region change** — create a new project and migrate. This was done once
 (Mumbai → Singapore, 2026-08-13) and the tooling is kept for next time:
 
-1. New project in the target region.
-2. SQL Editor → **`backups/schema-all.sql`** (all migrations concatenated; also creates the
-   `wo-photos` / `case-files` buckets). Regenerate after adding migrations:
-   `for f in supabase/migrations/*.sql; do cat "$f"; done > backups/schema-all.sql`
-3. `node scripts/backup.mjs` against the OLD project → JSON of all 28 tables.
-4. `node scripts/gen-restore-users.mjs [tempPassword]` → **`backups/restore-users.sql`**; paste it
-   into the new project. It recreates the auth users with their **original uuids** (so every
-   `owner_id` / `supporter_id` / `user_id` still resolves), plus the org, profiles and memberships.
-5. Point `.env.local` at the new project, then
-   `SOURCE_ENV_FILE=<old .env.local> node scripts/restore.mjs --confirm` — the other 24 tables plus
-   the storage objects.
-6. `node scripts/verify-restore.mjs` — compares every table count against the backup and HEADs
-   each file. Expect "every table and file matches".
-7. Update the three Netlify env vars, redeploy, verify, then delete the old project.
+Follow **Restoring a backup** below with a fresh backup, then update the three Netlify env vars,
+redeploy, verify, and delete the old project.
+
+### Restoring a backup
+
+Backups: `node scripts/backup.mjs` (tables) and `node scripts/backup-files.mjs` (photos and files).
+On the owner's PC the Windows task "Unicloud CRM weekly backup" runs both, Mondays 08:00.
+
+Always restore into a **new** project. The scripts refuse to write to the one the backup came from.
+
+1. `node scripts/gen-restore-users.mjs <tempPassword>` writes `backups/schema-all.sql` (all
+   migrations) and `backups/restore-users.sql` (login accounts with their **original uuids**).
+2. New Supabase project, SQL Editor: run `schema-all.sql`, then `restore-users.sql`.
+3. Put the new project's URL and keys in a separate env file, e.g. `.env.restore.local`.
+4. `node scripts/restore.mjs --env .env.restore.local` is a dry run; add `--confirm` to write.
+   Safe to repeat if it stops halfway.
+5. `node scripts/verify-restore.mjs --env .env.restore.local` compares every value and every file.
+   Expect "every row and file matches the backup".
+6. In the SQL Editor: `drop function public.restore_mode(boolean);`
+7. Point `.env.local` and Netlify at the new project.
+
+Rehearsed in full on 2026-12-26 against a local Supabase: 46 tables and 1,499 files, all matching.
 
 **Gotchas hit during the real run:**
 - `alter table auth.users disable trigger …` fails with `42501 must be owner` — auth.users belongs
   to `supabase_auth_admin`. Swap `public.handle_new_user()` for a no-op instead and restore it
   afterwards (gen-restore-users.mjs does this).
 - Inserting the organization fires `on_org_created`, which seeds 6 default pipeline stages that are
-  not in the backup. `restore.mjs` prunes them before restoring the real ones.
+  not in the backup. `restore.mjs` turns the triggers off first (`restore_mode`), so they never appear.
 - Passwords do not survive: hashes live in `auth.users`, which the REST API does not expose, so
   everyone gets a temp password and `must_change_password = true`.
 - The new project has a **new JWT secret and new API keys** — every session is invalidated, and all
   three env vars must be swapped. Copying the URL and service key but leaving the *old anon key* is
   an easy mistake; it surfaces as "invalid login credentials" in the UI, not as a key error.
-- Storage objects must be copied separately (restore.mjs does it via SOURCE_ENV_FILE).
+- Storage objects are not in the JSON. `restore.mjs` uploads them from `backups/files`.

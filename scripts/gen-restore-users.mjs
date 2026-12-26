@@ -1,55 +1,64 @@
-// Generates backups/restore-users.sql from the newest backup JSON.
+// Writes the two SQL files that prepare a NEW Supabase project for a restore:
 //
-// Run:  node scripts/gen-restore-users.mjs [tempPassword]
+//   backups/schema-all.sql     every migration joined, in order
+//   backups/restore-users.sql  the login accounts, and the restore_mode() helper
+//
+// Run:  node scripts/gen-restore-users.mjs <tempPassword> [--backup <file>]
 //
 // Auth users must be recreated with their ORIGINAL uuids, otherwise every
 // owner_id / supporter_id / user_id in the restored data would dangle. The
 // Supabase admin API cannot set a user id, so this has to be SQL.
 //
 // Password hashes are NOT in the JSON backup (they live in auth.users, which
-// the REST API doesn't expose), so everyone gets the same temp password and is
-// flagged must_change_password — the app forces a reset at /set-password on
-// first login.
+// the REST API doesn't expose), so everyone gets the same temp password and
+// restore.mjs flags them must_change_password: the app forces a reset at
+// /set-password on first login. The password has no default because this repo
+// is public.
 //
-// Output goes to backups/ (gitignored) because it contains real emails.
-import { readFileSync, writeFileSync, readdirSync } from "node:fs";
+// Profiles, the organization and memberships are restored by restore.mjs with
+// all the other tables. Output is gitignored: it contains real emails.
+import { readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { basename, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { BACKUP_DIR, loadBackup } from "./restore-common.mjs";
 
-const TEMP_PW = process.argv[2] || "Uniwave#2026";
-
-const dir = "c:/CRM/backups";
-const file = readdirSync(dir)
-  .filter((f) => f.startsWith("unicloud-backup-") && f.endsWith(".json"))
-  .sort()
-  .pop();
-if (!file) {
-  console.error("no backup JSON found — run: node scripts/backup.mjs");
+const TEMP_PW = process.argv[2];
+if (!TEMP_PW || TEMP_PW.startsWith("--") || TEMP_PW.length < 8) {
+  console.error("give a temporary password of 8 characters or more: node scripts/gen-restore-users.mjs <tempPassword>");
   process.exit(1);
 }
-const b = JSON.parse(readFileSync(`${dir}/${file}`, "utf8"));
+
+const { file: path, backup: b } = loadBackup();
+const file = basename(path);
+
+const MIGRATIONS = fileURLToPath(new URL("../supabase/migrations", import.meta.url));
+const migrations = readdirSync(MIGRATIONS).filter((f) => f.endsWith(".sql")).sort();
+const sql = migrations.map((f) => ({ f, text: readFileSync(join(MIGRATIONS, f), "utf8").replace(/\r\n/g, "\n") }));
+// The SQL Editor runs a whole file as one transaction, and a new enum value
+// cannot be used until it is committed, so commit after every migration.
+writeFileSync(join(BACKUP_DIR, "schema-all.sql"), sql.map(({ f, text }) => `-- ==== ${f} ====\n${text}\ncommit;\n`).join("\n"), "utf8");
+
+// The newest definition of the signup trigger function, to put back at the end.
+const signup = sql
+  .flatMap(({ text }) => text.match(/create or replace function public\.handle_new_user\(\)[\s\S]*?\$\$[\s\S]*?\$\$;/gi) ?? [])
+  .pop();
+if (!signup) throw new Error("handle_new_user was not found in the migrations");
 
 /** Single-quote a value for SQL, or NULL. */
 const q = (v) => (v == null ? "NULL" : `'${String(v).replace(/'/g, "''")}'`);
-const bool = (v) => (v ? "true" : "false");
 
 const users = b.tables.profiles ?? [];
-const orgs = b.tables.organizations ?? [];
-const members = b.tables.organization_members ?? [];
 
 const out = [];
 out.push(`-- Generated from ${file} by scripts/gen-restore-users.mjs`);
-out.push(`-- Recreates auth users, the organization, profiles and memberships`);
-out.push(`-- with their ORIGINAL uuids so the data restore keeps every FK valid.`);
 out.push(`-- Temp password for EVERY account: ${TEMP_PW}  (forced change on first login)`);
 out.push(`-- Run this in the SQL Editor of the NEW project, AFTER schema-all.sql.`);
 out.push(``);
 out.push(`set search_path = public, extensions, auth;`);
 out.push(``);
-out.push(`-- The signup trigger would reject these inserts (invite-only, migration 0010)`);
-out.push(`-- and would also substitute its own org/profile rows. We cannot disable the`);
-out.push(`-- trigger itself — auth.users is owned by supabase_auth_admin, so`);
-out.push(`-- "alter table auth.users disable trigger" fails with 42501 must be owner.`);
-out.push(`-- The trigger FUNCTION lives in public and is ours, so swap it for a no-op`);
-out.push(`-- and put the real one back at the end (verbatim from migration 0010).`);
+out.push(`-- The signup trigger would reject these inserts (invite-only). It cannot be`);
+out.push(`-- disabled: auth.users is owned by supabase_auth_admin (42501 must be owner).`);
+out.push(`-- Its FUNCTION is ours, so swap it for a no-op and put it back at the end.`);
 out.push(`create or replace function public.handle_new_user()`);
 out.push(`returns trigger language plpgsql security definer set search_path = public as $$`);
 out.push(`begin`);
@@ -82,98 +91,42 @@ for (const u of users) {
   out.push(``);
 }
 
-out.push(`-- ---- organization ---------------------------------------------------`);
-for (const o of orgs) {
-  out.push(`insert into public.organizations (id, name, created_by, created_at)
-values (${q(o.id)}, ${q(o.name)}, ${q(o.created_by)}, ${q(o.created_at)})
-on conflict (id) do update set name = excluded.name;`);
-}
+out.push(`-- ---- put the real signup trigger function back ----------------------`);
+out.push(signup);
 out.push(``);
-
-out.push(`-- ---- profiles (must_change_password forced: the password is temporary) --`);
-for (const p of users) {
-  out.push(`insert into public.profiles (id, full_name, email, avatar_url, created_at, must_change_password)
-values (${q(p.id)}, ${q(p.full_name)}, ${q(p.email)}, ${q(p.avatar_url)}, ${q(p.created_at)}, true)
-on conflict (id) do update set
-  full_name = excluded.full_name, email = excluded.email,
-  must_change_password = true;`);
-}
-out.push(``);
-
-out.push(`-- ---- memberships ----------------------------------------------------`);
-for (const m of members) {
-  out.push(`insert into public.organization_members (id, org_id, user_id, role, created_at, app_role, department)
-values (${q(m.id)}, ${q(m.org_id)}, ${q(m.user_id)}, ${q(m.role)}::public.member_role, ${q(m.created_at)}, ${q(m.app_role)}, ${q(m.department)})
-on conflict (org_id, user_id) do update set
-  role = excluded.role, app_role = excluded.app_role, department = excluded.department;`);
-}
-out.push(``);
-
-out.push(`-- ---- put the real signup trigger back (verbatim from migration 0010) ----`);
-out.push(`create or replace function public.handle_new_user()
-returns trigger language plpgsql security definer set search_path = public as $$
+out.push(`-- ---- restore_mode: used by restore.mjs, service role only -------------`);
+out.push(`-- true  = our triggers off, and audit_log takes the ids it is given`);
+out.push(`-- false = everything back to normal`);
+out.push(`create or replace function public.restore_mode(enabled boolean)
+returns void language plpgsql security definer set search_path = public as $$
 declare
-  display_name text;
-  inv record;
+  t text;
 begin
-  display_name := coalesce(
-    nullif(new.raw_user_meta_data->>'full_name', ''),
-    split_part(new.email, '@', 1)
-  );
-
-  insert into public.profiles (id, full_name, email)
-  values (new.id, display_name, new.email)
-  on conflict (id) do nothing;
-
-  select * into inv from public.invites
-    where lower(email) = lower(new.email)
-    order by created_at asc limit 1;
-
-  if inv.org_id is not null then
-    -- Invited: join that workspace with the assigned role + department.
-    insert into public.organization_members (org_id, user_id, role, app_role, department)
-      values (
-        inv.org_id, new.id,
-        (case when inv.app_role = 'admin' then 'admin' else 'member' end)::public.member_role,
-        inv.app_role,
-        case when inv.app_role = 'admin' then null else inv.department end
-      )
-      on conflict (org_id, user_id) do nothing;
-    delete from public.invites where org_id = inv.org_id and lower(email) = lower(new.email);
-
-  elsif (select count(*) from public.organizations) = 0 then
-    -- Bootstrap: first user of a fresh project creates the first workspace.
-    insert into public.organizations (name, created_by)
-      values (display_name || '''s Workspace', new.id);
-
+  for t in select tablename from pg_tables where schemaname = 'public' loop
+    execute format('alter table public.%I %s trigger user', t, case when enabled then 'disable' else 'enable' end);
+  end loop;
+  if enabled then
+    alter table public.audit_log alter column id set generated by default;
   else
-    -- Not invited -> reject the signup (rolls back the auth user).
-    raise exception 'invite_required: signup is invite-only — please ask an admin for an invitation';
+    alter table public.audit_log alter column id set generated always;
+    perform setval(pg_get_serial_sequence('public.audit_log', 'id'),
+                   (select coalesce(max(id), 0) + 1 from public.audit_log), false);
   end if;
-
-  return new;
 end; $$;`);
+out.push(`revoke all on function public.restore_mode(boolean) from public, anon, authenticated;`);
+out.push(`grant execute on function public.restore_mode(boolean) to service_role;`);
+out.push(`notify pgrst, 'reload schema';`);
 out.push(``);
-out.push(`-- Verify: expect ${users.length} users / ${members.length} memberships / ${orgs.length} org,`);
-out.push(`-- and handle_new_user restored (the 'invite_required' text must be present).`);
+out.push(`-- Expect ${users.length} users, ${users.length} identities, and signup_restored = true.`);
 out.push(`select
-  (select count(*) from auth.users)                                        as users,
-  (select count(*) from auth.identities)                                   as identities,
-  (select count(*) from public.profiles)                                   as profiles,
-  (select count(*) from public.organizations)                              as orgs,
-  (select count(*) from public.organization_members)                       as members,
+  (select count(*) from auth.users)      as users,
+  (select count(*) from auth.identities) as identities,
   (select pg_get_functiondef('public.handle_new_user()'::regprocedure)
-          like '%invite_required%')                                        as trigger_restored;`);
-out.push(``);
-out.push(`select p.email, p.full_name, m.role, m.app_role, m.department
-from public.organization_members m join public.profiles p on p.id = m.user_id
-order by m.created_at;`);
+          like '%invite_required%')      as signup_restored;`);
 
-const dest = `${dir}/restore-users.sql`;
+const dest = join(BACKUP_DIR, "restore-users.sql");
 writeFileSync(dest, out.join("\n"), "utf8");
 console.log(`source backup : ${file}`);
+console.log(`migrations    : ${migrations.length} (last: ${migrations.at(-1)})`);
 console.log(`users         : ${users.length}`);
-console.log(`organizations : ${orgs.length}`);
-console.log(`memberships   : ${members.length}`);
-console.log(`temp password : ${TEMP_PW}`);
-console.log(`\n-> ${dest}`);
+console.log(`\n-> ${join(BACKUP_DIR, "schema-all.sql")}\n-> ${dest}`);
