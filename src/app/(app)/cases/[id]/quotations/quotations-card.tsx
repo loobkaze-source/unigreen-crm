@@ -24,24 +24,25 @@ export function QuotationsCard({
     "id" | "quote_no" | "issue_date" | "lines" | "discount_pct" | "vat_pct"
   >[];
   canEdit: boolean;
-  /** A job on the case is marked มีค่าซ่อม: the card stands out from the rest. */
+  /** A job on the case is marked มีค่าซ่อม: the card stands out until it has a quotation. */
   chargeable: boolean;
   /** The case is at ทำใบเสนอราคา or วางบิล: say so when there is none yet. */
   due: boolean;
 }) {
   const base = `/cases/${caseId}/quotations`;
+  const missing = chargeable && quotations.length === 0;
   return (
     <Card
       className={cn(
         "min-w-0 lg:col-span-2",
-        chargeable &&
+        missing &&
           "border-amber-400 bg-amber-50 ring-1 ring-amber-400 dark:border-amber-500/70 dark:bg-amber-950/40 dark:ring-amber-500/70"
       )}
     >
       <CardHeader className="flex-row items-center justify-between gap-2">
         <CardTitle className="flex items-center gap-2">
           <FileText
-            className={cn("h-4 w-4 shrink-0", chargeable && "text-amber-700 dark:text-amber-400")}
+            className={cn("h-4 w-4 shrink-0", missing && "text-amber-700 dark:text-amber-400")}
           /> ใบเสนอราคา ({quotations.length})
         </CardTitle>
         {canEdit ? (
@@ -60,11 +61,11 @@ export function QuotationsCard({
         {quotations.length === 0 ? (
           <p className={cn(
               "py-4 text-center text-sm",
-              chargeable ? "font-medium text-amber-800 dark:text-amber-300" : "text-muted-foreground"
+              missing ? "font-medium text-amber-800 dark:text-amber-300" : "text-muted-foreground"
             )}>
             {due
               ? "ยังไม่มีใบเสนอราคา — ต้องทำก่อนจึงจะวางบิลได้"
-              : chargeable
+              : missing
                 ? "เคสนี้มีค่าซ่อม แต่ยังไม่มีใบเสนอราคา"
                 : "ยังไม่มีใบเสนอราคา"}
           </p>
