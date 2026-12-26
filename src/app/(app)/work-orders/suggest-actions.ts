@@ -113,7 +113,7 @@ export async function loadSuggestions(
       .limit(1000),
     supabase
       .from("work_order_responses")
-      .select("technician_id, response, reason")
+      .select("technician_id, response")
       .eq("org_id", org.id)
       .eq("work_order_id", workOrderId)
       .order("created_at", { ascending: false }),
@@ -129,12 +129,10 @@ export async function loadSuggestions(
   );
 
   // Their last answer is the one that counts: someone may have taken it after all.
-  const answers = new Map<string, { response: string; reason: string }>();
+  const answers = new Map<string, string>();
   for (const r of answerRes.data ?? []) {
     const who = r.technician_id as string;
-    if (!answers.has(who)) {
-      answers.set(who, { response: r.response as string, reason: (r.reason as string | null) ?? "" });
-    }
+    if (!answers.has(who)) answers.set(who, r.response as string);
   }
 
   const site = one<{ name: string; address: string | null; notes: string | null }>(job.sites);
@@ -211,9 +209,7 @@ export async function loadSuggestions(
       holidays: off
         .filter((d) => !d.technicianId)
         .map((d) => ({ days: d.days, label: d.title || "วันหยุดบริษัท" })),
-      declines: [...answers]
-        .filter(([, a]) => a.response === "declined")
-        .map(([technicianId, a]) => ({ technicianId, reason: a.reason })),
+      declined: [...answers].filter(([, response]) => response === "declined").map(([who]) => who),
     },
   };
 }

@@ -6,7 +6,7 @@ import type { WorkOrderStatus, WorkOrderType } from "@/lib/database.types";
  *
  * It ranks and explains; it does not decide. Many on the roster have no skill
  * or zone written down, so what someone lacks is shown against their name and
- * never takes them off the list.
+ * never takes them off the list. Only having turned this very job down does.
  *
  * Pure: rows in, rows out (type imports only). The dialog runs it again each
  * time the day, zone or needs change, and it can be run on its own.
@@ -68,8 +68,8 @@ export type SuggestData = {
   away: (Booked & { technicianId: string })[];
   duties: (Booked & { technicianId: string })[];
   holidays: Booked[];
-  /** Who has turned this job down, and why. */
-  declines: { technicianId: string; reason: string }[];
+  /** Technicians who have turned this job down: left off the list. */
+  declined: string[];
 };
 
 export type SuggestFilter = {
@@ -118,13 +118,11 @@ export function suggestTechnicians(data: SuggestData, filter: SuggestFilter): Su
   const days = daysFrom(filter.date, job.days);
 
   const list = data.technicians
-    .filter((t) => t.id !== job.technicianId)
+    .filter((t) => t.id !== job.technicianId && !data.declined.includes(t.id))
     .map((t): Suggestion => {
       const mine = data.jobs.filter((j) => j.people.includes(t.id));
       const booked = mine.filter((j) => j.days && overlap(j.days, days)).map((j) => j.label);
-      const declined = data.declines.find((d) => d.technicianId === t.id);
       const out = [
-        ...(declined ? [["ปฏิเสธงานนี้แล้ว", declined.reason].filter(Boolean).join(": ")] : []),
         // A Site-Duty counts on the appointment's own days too, whichever day
         // is being looked at: they are what the save is refused for.
         ...data.duties
