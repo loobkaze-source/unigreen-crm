@@ -6,13 +6,7 @@ import {
   AlertTriangle,
   BellRing,
   CheckCircle2,
-  ChevronLeft,
-  ChevronRight,
   Clock,
-  Expand,
-  LogOut,
-  Pause,
-  Play,
   UserSearch,
   WifiOff,
   Trophy,
@@ -61,8 +55,6 @@ export function TvView({ initial, seconds }: { initial: TvData; seconds: number 
   const [link, setLink] = useState<"ok" | "offline" | "signed-out">("ok");
   const [alert, setAlert] = useState<TvData["recentCases"]>([]);
   const [index, setIndex] = useState(0);
-  const [paused, setPaused] = useState(false);
-  const [controls, setControls] = useState(false);
   const known = useRef(new Set(initial.recentCases.map((c) => c.id)));
   const now = useNowSeconds();
   const size = useSyncExternalStore(subscribeSize, getSize, () => null);
@@ -92,7 +84,7 @@ export function TvView({ initial, seconds }: { initial: TvData; seconds: number 
         if (fresh.length) setAlert(fresh);
         setData(next);
         setLink("ok");
-        // A reload would drop a screen made full by the button, not by F11.
+        // A reload would drop a screen made full by the F key, not by F11.
         if (Date.now() - opened > RELOAD_MS && !document.fullscreenElement) window.location.reload();
       } catch {
         if (!stop) setLink("offline");
@@ -124,38 +116,20 @@ export function TvView({ initial, seconds }: { initial: TvData; seconds: number 
   const count = slides.length;
   const go = useCallback((d: number) => setIndex((i) => ((i % count) + d + count) % count), [count]);
   useEffect(() => {
-    if (paused) return;
     const t = setTimeout(() => go(1), seconds * 1000);
     return () => clearTimeout(t);
-  }, [at, paused, seconds, go]);
+  }, [at, seconds, go]);
 
-  // --- Controls: a mouse or a remote; hidden again when left alone -----------
+  // --- Keys only, nothing on the screen: arrows change slide, F fills it ------
   useEffect(() => {
-    let t: ReturnType<typeof setTimeout>;
-    const show = () => {
-      setControls(true);
-      clearTimeout(t);
-      t = setTimeout(() => setControls(false), 4000);
-    };
     const key = (e: KeyboardEvent) => {
       if (e.ctrlKey || e.metaKey || e.altKey) return;
       if (e.key === "ArrowRight") go(1);
       else if (e.key === "ArrowLeft") go(-1);
-      // On a focused button Space already presses it.
-      else if (e.key === " " && !(e.target instanceof HTMLButtonElement)) setPaused((p) => !p);
       else if (e.key.toLowerCase() === "f") toggleFullscreen();
-      else return;
-      show();
     };
-    window.addEventListener("pointermove", show);
-    window.addEventListener("pointerdown", show);
     window.addEventListener("keydown", key);
-    return () => {
-      clearTimeout(t);
-      window.removeEventListener("pointermove", show);
-      window.removeEventListener("pointerdown", show);
-      window.removeEventListener("keydown", key);
-    };
+    return () => window.removeEventListener("keydown", key);
   }, [go]);
 
   // Keep the panel awake. The lock is dropped whenever the page is hidden.
@@ -176,7 +150,7 @@ export function TvView({ initial, seconds }: { initial: TvData; seconds: number 
   const overdue = data.sla.filter((s) => Date.parse(s.due) < now).length;
 
   return (
-    <div className={cn("dark fixed inset-0 overflow-hidden bg-background text-foreground", !controls && "cursor-none")}>
+    <div className="dark fixed inset-0 cursor-none overflow-hidden bg-background text-foreground">
       <div
         className="absolute left-0 top-0 flex origin-top-left flex-col gap-7 px-14 pb-8 pt-9"
         style={{ width: w / scale, height: h / scale, transform: `scale(${scale})` }}
@@ -214,9 +188,8 @@ export function TvView({ initial, seconds }: { initial: TvData; seconds: number 
               <span key={s.key} className={cn("h-2 max-w-32 flex-1 overflow-hidden rounded-full", i === at ? "bg-[#3d4d73]" : "bg-muted")}>
                 {i === at ? (
                   <span
-                    key={`${s.key}-${paused}`}
                     className="tv-progress block h-full origin-left rounded-full bg-primary-foreground/80"
-                    style={{ animationDuration: `${seconds}s`, animationPlayState: paused ? "paused" : "running" }}
+                    style={{ animationDuration: `${seconds}s` }}
                   />
                 ) : null}
               </span>
@@ -246,19 +219,6 @@ export function TvView({ initial, seconds }: { initial: TvData; seconds: number 
         ) : null}
       </div>
 
-      {controls ? (
-        <div className="absolute bottom-6 left-1/2 flex -translate-x-1/2 items-center gap-1 rounded-full border border-border bg-card p-2 shadow-2xl">
-          <Control icon={ChevronLeft} label="สไลด์ก่อนหน้า" onClick={() => go(-1)} />
-          <Control
-            icon={paused ? Play : Pause}
-            label={paused ? "เล่นต่อ" : "หยุดที่สไลด์นี้"}
-            onClick={() => setPaused(!paused)}
-          />
-          <Control icon={ChevronRight} label="สไลด์ถัดไป" onClick={() => go(1)} />
-          <Control icon={Expand} label="เต็มจอ" onClick={toggleFullscreen} />
-          <Control icon={LogOut} label="กลับไป CRM" onClick={() => window.location.assign("/service-board")} />
-        </div>
-      ) : null}
     </div>
   );
 }
@@ -330,20 +290,6 @@ function Notice({ icon: Icon, children }: { icon: LucideIcon; children: React.Re
     <span className="flex items-center gap-3 rounded-full bg-[#fbb315] px-5 py-1 font-semibold text-black">
       <Icon className="h-6 w-6" /> {children}
     </span>
-  );
-}
-
-function Control({ icon: Icon, label, onClick }: { icon: LucideIcon; label: string; onClick: () => void }) {
-  return (
-    <button
-      type="button"
-      aria-label={label}
-      title={label}
-      onClick={onClick}
-      className="flex h-11 w-11 items-center justify-center rounded-full hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-    >
-      <Icon className="h-5 w-5" />
-    </button>
   );
 }
 
