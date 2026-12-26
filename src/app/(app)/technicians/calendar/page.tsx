@@ -4,7 +4,7 @@ import { loadCalendarData } from "./load";
 
 /** ปฏิทินช่าง — who is booked where, by person or by team. */
 export default async function TechnicianCalendarPage() {
-  const { supabase, org } = await requireFullAccess();
+  const { supabase, org, isAdmin } = await requireFullAccess();
   const data = await loadCalendarData(supabase, org.id);
-  return <TechnicianCalendar {...data} />;
+  return <TechnicianCalendar {...data} canEditDaysOff={isAdmin} />;
 }

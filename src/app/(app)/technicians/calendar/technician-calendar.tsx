@@ -100,6 +100,7 @@ export function TechnicianCalendar({
   daysOff,
   selfId = null,
   readOnly = false,
+  canEditDaysOff = false,
 }: {
   technicians: Tech[];
   teams: Team[];
@@ -110,8 +111,10 @@ export function TechnicianCalendar({
    * people pickers and the days-off editor go; the rest works as before.
    */
   selfId?: string | null;
-  /** คิวงานช่าง: everyone's calendar without the days-off editor. */
+  /** คิวงานช่าง: everyone's calendar, only to look at. */
   readOnly?: boolean;
+  /** The วันหยุด/วันลา editor, for admins; the server actions hold the same rule. */
+  canEditDaysOff?: boolean;
 }) {
   const self = selfId !== null;
   // Team, people and board are what people come back to — remembered here.
@@ -341,11 +344,11 @@ export function TechnicianCalendar({
           title={readOnly ? "คิวงานช่าง" : "ปฏิทินช่าง"}
           subtitle="ดูงาน ประชุม อบรม และสอบของช่างแต่ละคน หรือทั้งทีม ตามวันที่นัดหมาย"
         >
-          {readOnly ? null : (
+          {canEditDaysOff ? (
             <Button variant="outline" onClick={() => setDaysOffOpen(true)}>
               <CalendarOff className="h-4 w-4" /> วันหยุด/วันลา
             </Button>
-          )}
+          ) : null}
         </PageHeader>
       )}
 

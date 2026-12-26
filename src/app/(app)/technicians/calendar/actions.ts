@@ -2,7 +2,6 @@
 
 import { revalidatePath } from "next/cache";
 import { getSessionContext } from "@/lib/data";
-import { isTechnicianOnly } from "@/lib/roles";
 import { type ActionResult, ok, fail } from "@/lib/action-result";
 import { readXlsx } from "@/lib/xlsx-read";
 import {
@@ -21,10 +20,11 @@ export type DayOffPreviewRow = DayOffRow & { duplicate?: boolean };
 /** What saving sends back: the rows, without the preview's extras. */
 export type DayOffSave = { start: string; end: string; title: string; techIds: string[] | null };
 
+/** Holidays and leave are an admin's to add and remove; everyone else reads them. */
 async function context() {
   const ctx = await getSessionContext();
-  if (!ctx.isAdmin && isTechnicianOnly(ctx.appRoles)) {
-    return { ctx, error: "ไม่มีสิทธิ์แก้ไขวันหยุด/วันลา" };
+  if (!ctx.isAdmin) {
+    return { ctx, error: "เฉพาะแอดมินเท่านั้นที่แก้ไขวันหยุด/วันลาได้" };
   }
   return { ctx, error: null };
 }

@@ -216,6 +216,9 @@ Open Supabase → **SQL Editor** and run in order:
     dates; a technician can have several on one duty, and the queue is locked on those days only.
     Written through `save_site_duty_stays`; `save_site_duty` is left for older app versions and puts
     everyone on for the whole duty. Applied to the live project 26 Dec 2026.
+85. `0085_days_off_admin_only.sql` — only an admin may add, change or remove a row of
+    `technician_days_off`; every member still reads it. The app holds the same rule already, so it
+    can be run before or after the deploy. **NOT yet applied to the live project.**
 
 **Dates:** all displayed dates use `src/lib/format.ts` `fmtDate` (DD-MM-YYYY) / `fmtDateTime`
 (DD-MM-YYYY HH:mm), Gregorian year. Prefer these over date-fns/พ.ศ. for new date output.
@@ -407,6 +410,13 @@ Singapore. See §10 for the move and the numbers.
 Local only, in `.env.local` (gitignored): `NEXT_PUBLIC_SUPABASE_URL`,
 `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`. GitHub + Netlify tokens are not
 stored in the repo. **Never commit any of these to the public repo.**
+
+**`TV_PASSWORD`** (optional, server-only, at least 10 characters): opens the wall screen `/tv` and
+`/tv/data` without a CRM login, and nothing else (`src/app/tv/access.ts`). Unset or shorter = only
+signed-in office accounts get in. A TV stays in for 180 days; changing the password or the
+service-role key signs every TV out. That door reads with the service-role key, so every query in
+`src/app/tv/load.ts` must keep its `org_id` filter. Wrong guesses only cost 1.5 s each, there is no
+lockout, so use a long random value. Set it in Netlify, then redeploy.
 
 **`SUPABASE_SERVICE_ROLE_KEY` is now REQUIRED** for in-app admin user management (create user + set
 password, reset password — `src/lib/supabase/admin.ts`, used only by server actions). Get it from

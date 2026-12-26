@@ -1,0 +1,15 @@
+/* Motion for the wall screen (/tv). Transform and opacity only: a TV box has a weak GPU. */
+@keyframes tv-in { from { opacity: 0; transform: translateY(24px); } }
+@keyframes tv-fade { from { opacity: 0; } }
+@keyframes tv-pop { from { opacity: 0; transform: scale(0.8); } }
+@keyframes tv-x { from { transform: scaleX(0); } }
+@keyframes tv-drop { from { opacity: 0; transform: translateY(-160px); } }
+.tv-slide { animation: tv-fade 500ms ease-out both; }
+.tv-row { animation: tv-in 500ms ease-out backwards; }
+.tv-pop { transform-origin: left bottom; animation: tv-pop 500ms ease-out both; }
+.tv-grow-x { transform-origin: left; animation: tv-x 900ms ease-out both; }
+.tv-alert { animation: tv-drop 500ms ease-out both; }
+.tv-progress { animation: tv-x linear both; }
+@media (prefers-reduced-motion: reduce) {
+  .tv-slide, .tv-row, .tv-pop, .tv-grow-x, .tv-alert { animation: none; }
+}

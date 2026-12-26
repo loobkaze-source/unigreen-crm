@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
-import { ArrowDownWideNarrow, ArrowUpNarrowWide, ChartColumn, X } from "lucide-react";
+import { ArrowDownWideNarrow, ArrowUpNarrowWide, ChartColumn, Tv, X } from "lucide-react";
 import { PageHeader } from "@/components/app/page-header";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -186,7 +186,11 @@ export function OverviewView({
 
   return (
     <div>
-      <PageHeader title="Service Board" subtitle="ภาพรวมเคสตามพื้นที่ และปริมาณงานของช่างแต่ละคน" />
+      <PageHeader title="Service Board" subtitle="ภาพรวมเคสตามพื้นที่ และปริมาณงานของช่างแต่ละคน">
+        <Link href="/tv" target="_blank" className="inline-flex min-h-(--control-h) items-center gap-2 rounded-md border border-input bg-card px-3 text-sm font-medium hover:bg-muted active:bg-muted/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+          <Tv className="h-4 w-4" /> เปิดบนจอ TV
+        </Link>
+      </PageHeader>
 
       <div role="group" aria-label="บอร์ด" className={TAB_STRIP}>
         {SERVICE_BOARDS.map((b) => (

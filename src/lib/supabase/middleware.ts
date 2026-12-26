@@ -4,7 +4,8 @@ import { SUPABASE_ANON_KEY, SUPABASE_URL, isSupabaseConfigured } from "./env";
 
 /** Routes that are reachable without an authenticated session. */
 // /api/cron is guarded by its own secret (src/lib/cron-secret.ts), not a login.
-const PUBLIC_PATHS = ["/login", "/signup", "/auth", "/setup", "/api/cron"];
+// /tv asks for its own password (src/app/tv/access.ts) and shows nothing before.
+const PUBLIC_PATHS = ["/login", "/signup", "/auth", "/setup", "/api/cron", "/tv"];
 
 function isPublic(pathname: string) {
   return PUBLIC_PATHS.some((p) => pathname === p || pathname.startsWith(p + "/"));
