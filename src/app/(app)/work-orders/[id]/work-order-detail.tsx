@@ -33,6 +33,7 @@ import {
   ThumbsUp,
   TriangleAlert,
   User,
+  UserSearch,
   Wrench,
 } from "lucide-react";
 import type {
@@ -71,6 +72,7 @@ import {
   typeLabel,
   woCode,
 } from "../constants";
+import { ASSIGNABLE_STATUSES } from "../suggest";
 import dynamic from "next/dynamic";
 import type { Option, AssetOption } from "../work-order-modal";
 
@@ -80,6 +82,9 @@ const WorkOrderModal = dynamic(
   () => import("../work-order-modal-loader").then((m) => m.WorkOrderModalLoader),
   { ssr: false }
 );
+const SuggestModal = dynamic(() => import("../suggest-modal").then((m) => m.SuggestModal), {
+  ssr: false,
+});
 import {
   addWorkOrderPart,
   saveTechnicianRemark,
@@ -291,6 +296,7 @@ export function WorkOrderDetail({
   const router = useRouter();
   const [editing, setEditing] = useState(false);
   const [declining, setDeclining] = useState(false);
+  const [suggesting, setSuggesting] = useState(false);
   // Which photo the full-screen viewer is showing (null = closed). Held as the
   // photo's id, not its index: a delete or reorder while the viewer is open
   // must not silently slide it onto a different photo.
@@ -840,7 +846,23 @@ export function WorkOrderDetail({
       <Card className="mb-4 sm:mb-6">
         <CardContent className="grid grid-cols-1 gap-x-8 gap-y-4 p-(--card-pad) sm:grid-cols-2">
           <Info icon={Wrench} label="ประเภทงาน" value={typeLabel(workOrder.type)} />
-          <Info icon={User} label="ช่างผู้รับผิดชอบ" value={[technicianName || "ยังไม่มอบหมาย", teamName].filter(Boolean).join(" · ")} />
+          <Info
+            icon={User}
+            label="ช่างผู้รับผิดชอบ"
+            value={
+              <span className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+                <span className="min-w-0 break-words">
+                  {[technicianName || "ยังไม่มอบหมาย", teamName].filter(Boolean).join(" · ")}
+                </span>
+                {canEdit && !viewOnly && ASSIGNABLE_STATUSES.includes(workOrder.status) ? (
+                  <button type="button" onClick={() => setSuggesting(true)} className={cn(INFO_ACTION, "mt-0")}>
+                    <UserSearch className="h-4 w-4 shrink-0" />
+                    แนะนำช่าง
+                  </button>
+                ) : null}
+              </span>
+            }
+          />
           <Info icon={Building2} label="ลูกค้า" value={companyName || "—"} />
           {/* Which agreement or report the job answers — one or the other. */}
           {workOrder.contract_id ? (
@@ -1540,6 +1562,22 @@ export function WorkOrderDetail({
           assetIds={assetIds}
           onSaved={() => {
             setEditing(false);
+            router.refresh();
+          }}
+        />
+      ) : null}
+      {suggesting ? (
+        <SuggestModal
+          job={{
+            id: workOrder.id,
+            code: woCode(workOrder),
+            type: typeLabel(workOrder.type),
+            technicianId: workOrder.technician_id,
+            technicianName,
+          }}
+          onClose={() => setSuggesting(false)}
+          onAssigned={() => {
+            setSuggesting(false);
             router.refresh();
           }}
         />

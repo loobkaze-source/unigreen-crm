@@ -6,9 +6,11 @@ import { type ActionResult, ok, fail } from "@/lib/action-result";
 import { canAcceptForTechnician, canApproveJobs, canCreateJobs, isTechnicianOnly } from "@/lib/roles";
 import { isOwnStoragePath } from "@/lib/storage-path";
 import { bangkokInputToIso } from "@/lib/format";
+import { projectEngineerIds } from "@/lib/project-engineers";
 import { siteDutyLock } from "@/lib/site-duty";
 import { SERVICE_BOARDS } from "@/lib/departments";
 import { DEFAULT_WO_TYPE, WORK_DONE, seekingTech, woCode } from "./constants";
+import { ASSIGNABLE_STATUSES } from "./suggest";
 import {
   loadJobSnapshot,
   notifyBilling,
@@ -427,6 +429,100 @@ export async function saveWorkOrder(input: WorkOrderInput): Promise<ActionResult
   revalidatePath("/work-orders");
   revalidatePath("/service-board");
   return ok(input.id);
+}
+
+/**
+ * Give a waiting job to one technician, from the แนะนำช่าง list. The job form's
+ * rules (saveWorkOrder) for that one change, and nothing else on the job moves:
+ * a declined job waits again, รับงาน starts over, a job taken off a team loses
+ * that team's crew, and everyone it concerns is told.
+ *
+ * `expected` is who had the job when the list was opened: if someone has given
+ * it out since, theirs stands.
+ */
+export async function assignTechnician(
+  id: string,
+  technicianId: string,
+  expected: string | null
+): Promise<ActionResult> {
+  const ctx = await getSessionContext();
+  const { supabase, org, userId } = ctx;
+  if (!ctx.isAdmin && isTechnicianOnly(ctx.appRoles)) return fail(NO_EDIT);
+  const CHANGED = "มีคนเปลี่ยนใบงานนี้ไปแล้ว — ปิดหน้าต่างนี้แล้วดูใบงานล่าสุดก่อน";
+
+  const [woRes, techRes, engineers, crewBefore] = await Promise.all([
+    supabase
+      .from("work_orders")
+      .select("status, technician_id, team_id, scheduled_start, scheduled_end, priority, case_id")
+      .eq("id", id)
+      .eq("org_id", org.id)
+      .maybeSingle(),
+    supabase
+      .from("technicians")
+      .select("id, active")
+      .eq("id", technicianId)
+      .eq("org_id", org.id)
+      .maybeSingle(),
+    projectEngineerIds(supabase, org.id),
+    crewOf(supabase, org.id, id),
+  ]);
+  if (woRes.error) return fail(woRes.error.message);
+  if (techRes.error) return fail(techRes.error.message);
+  const before = woRes.data;
+  if (!before) return fail("ไม่พบใบสั่งงานนี้ในองค์กรของคุณ");
+  if (!techRes.data?.active || engineers.has(technicianId)) return fail("ช่างคนนี้รับงานบริการไม่ได้ — เลือกคนอื่น");
+  if (!ASSIGNABLE_STATUSES.includes(before.status as WorkOrderStatus)) {
+    return fail("งานนี้เริ่มไปแล้วหรือปิดแล้ว — เปลี่ยนช่างได้ที่ปุ่ม แก้ไข");
+  }
+  const lead = (before.technician_id as string | null) ?? null;
+  if (lead === technicianId) return ok(id);
+  if (lead !== expected) return fail(CHANGED);
+
+  const start = before.scheduled_start as string | null;
+  const locked = await siteDutyLock(supabase, org.id, [technicianId], start, before.scheduled_end as string | null);
+  if (locked) return fail(locked);
+
+  const status = reassigned(before.status as WorkOrderStatus, technicianId, start);
+  const crew = await crewForTeam(supabase, org.id, {
+    crew: crewBefore,
+    status,
+    team: null,
+    left: before.team_id ? { teamId: before.team_id as string, lead } : null,
+  });
+  if ("error" in crew) return fail(crew.error);
+
+  // Only while it is still as it was read: a technician may be starting or
+  // turning it down this very moment.
+  let update = supabase
+    .from("work_orders")
+    .update({ technician_id: technicianId, team_id: null, status, accepted_at: null, accepted_by: null })
+    .eq("id", id)
+    .eq("org_id", org.id)
+    .eq("status", before.status);
+  update = lead ? update.eq("technician_id", lead) : update.is("technician_id", null);
+  const { data: saved, error } = await update.select("id");
+  if (error) return fail(error.message);
+  if (!saved?.length) return fail(CHANGED);
+
+  revalidatePath(`/work-orders/${id}`, "layout");
+  revalidatePath("/my-jobs");
+  revalidatePath("/work-orders");
+  revalidatePath("/service-board");
+
+  const cErr = await startCase(supabase, org.id, { case_id: before.case_id, status });
+  if (cErr) return fail("มอบหมายงานแล้ว แต่ปรับสถานะเคสไม่สำเร็จ: " + cErr);
+  if (crew.ids !== crewBefore) {
+    const wErr = await replaceCrew(supabase, org.id, id, crew.ids);
+    if (wErr) return fail("มอบหมายงานแล้ว แต่ปรับรายชื่อช่างไม่สำเร็จ: " + wErr);
+  }
+  const notices = saveNotices(
+    before,
+    { status, technician_id: technicianId, scheduled_start: start, priority: before.priority as string },
+    crewBefore,
+    crew.ids
+  );
+  if (notices.length) await notifyJob(org.id, notices, await loadJobSnapshot(org.id, id), userId);
+  return ok(id);
 }
 
 const CLOSED: WorkOrderStatus[] = ["review", "completed", "cancelled"];
