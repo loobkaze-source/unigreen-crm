@@ -28,6 +28,8 @@ export interface Profile extends Timestamps {
   full_name: string | null;
   email: string | null;
   avatar_url: string | null;
+  /** In the private `signatures` bucket, under the person's own id. */
+  signature_path: string | null;
 }
 
 export interface Organization extends Timestamps {
@@ -589,8 +591,11 @@ export interface Quotation extends Mutable {
   sale_email: string | null;
   prepared_by: string | null;
   prepared_title: string | null;
+  /** Whose signature goes over "Prepared by". */
+  prepared_by_id: string | null;
   approved_by: string | null;
   approved_title: string | null;
+  approved_by_id: string | null;
   created_by: string | null;
 }
 
@@ -610,7 +615,7 @@ type TableDef<Row, Optional extends string> = {
 export interface Database {
   public: {
     Tables: {
-      profiles: TableDef<Profile, "created_at" | "avatar_url" | "full_name" | "email">;
+      profiles: TableDef<Profile, "created_at" | "avatar_url" | "signature_path" | "full_name" | "email">;
       organizations: TableDef<Organization, GenCols | "created_by">;
       organization_members: TableDef<OrganizationMember, GenCols | "role">;
       stages: TableDef<Stage, GenCols | "position" | "is_won" | "is_lost">;

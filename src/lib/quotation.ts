@@ -44,8 +44,13 @@ export type QuoteFields = {
   sale_email: string;
   prepared_by: string;
   prepared_title: string;
+  /** The profile whose signature is printed, or "" for none. */
+  prepared_by_id: string;
   approved_by: string;
   approved_title: string;
+  /** The same for the approver. Not in CARRIED: each quotation is approved on
+   *  its own, not because the one before it was. */
+  approved_by_id: string;
 };
 
 /** What the next quotation takes over from the last one: who it is addressed
@@ -67,6 +72,7 @@ export const CARRIED = [
   "sale_email",
   "prepared_by",
   "prepared_title",
+  "prepared_by_id",
   "approved_by",
   "approved_title",
 ] as const satisfies readonly (keyof QuoteFields)[];

@@ -16,7 +16,7 @@ import {
 } from "@/lib/quotation";
 import { canQuote } from "@/lib/roles";
 import { siteProvince } from "@/lib/thai-region";
-import { QuotationForm, type PriceItem } from "./quotation-form";
+import { QuotationForm, type PriceItem, type Signer } from "./quotation-form";
 
 export const metadata: Metadata = { title: "ใบเสนอราคา" };
 
@@ -65,8 +65,10 @@ const BLANK: QuoteFields = {
   sale_email: "",
   prepared_by: "",
   prepared_title: "",
+  prepared_by_id: "",
   approved_by: "",
   approved_title: "",
+  approved_by_id: "",
 };
 
 /** A saved row as the form holds it: no nulls. */
@@ -101,7 +103,7 @@ export default async function QuotationPage({
   if (!c || c.companies?.tax_id !== SHELL_TAX_ID) notFound();
 
   const today = bangkokDay(new Date());
-  const [itemsRes, savedRes, lastRes, usedRes, partsRes] = await Promise.all([
+  const [itemsRes, savedRes, lastRes, usedRes, partsRes, signersRes] = await Promise.all([
     // This customer's own list only, so no other price can get onto the paper.
     supabase
       .from("products")
@@ -144,7 +146,13 @@ export default async function QuotationPage({
           .neq("work_orders.status", "cancelled")
           .order("created_at")
       : Promise.resolve({ data: [], error: null }),
+    supabase
+      .from("profiles")
+      .select("id, full_name, email")
+      .not("signature_path", "is", null)
+      .order("full_name"),
   ]);
+  const signers = rows<Signer>(signersRes as never);
 
   const items = (rows(itemsRes) as PriceItem[]).sort(
     (a, b) =>
@@ -190,6 +198,9 @@ export default async function QuotationPage({
     if (!saved) notFound();
     initial = asFields(saved);
   }
+  // Someone whose signature has since been taken away signs nothing.
+  for (const k of ["prepared_by_id", "approved_by_id"] as const)
+    if (!signers.some((s) => s.id === initial[k])) initial[k] = "";
 
   return (
     <QuotationForm
@@ -200,6 +211,7 @@ export default async function QuotationPage({
       quoteId={isNew ? null : quoteId}
       initial={initial}
       items={items}
+      signers={signers}
       province={c.sites ? siteProvince(c.sites) : null}
     />
   );

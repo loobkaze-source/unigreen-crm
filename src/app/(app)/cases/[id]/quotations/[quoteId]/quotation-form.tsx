@@ -11,6 +11,7 @@ import { DatePicker } from "@/components/ui/date-picker";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { LinkPending } from "@/components/ui/link-pending";
+import { Select } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { lineAmount, quoteTotals, type QuoteFields, type QuoteLine } from "@/lib/quotation";
 import { KM_FROM_BANGKOK, chargedKm } from "@/lib/travel-km";
@@ -25,6 +26,9 @@ export type PriceItem = {
   price: number | null;
   category: string | null;
 };
+
+/** Someone with a signature on their profile. */
+export type Signer = { id: string; full_name: string | null; email: string | null };
 
 /** As typed: a number field that is half-typed ("13.") is not yet a number. */
 type DraftLine = Omit<QuoteLine, "qty" | "unit_price"> & {
@@ -73,6 +77,7 @@ export function QuotationForm({
   quoteId,
   initial,
   items,
+  signers,
   province: siteProvince,
 }: {
   caseId: string;
@@ -81,6 +86,7 @@ export function QuotationForm({
   quoteId: string | null;
   initial: QuoteFields;
   items: PriceItem[];
+  signers: Signer[];
   /** Where the station is, read from its address. */
   province: string | null;
 }) {
@@ -175,7 +181,13 @@ export function QuotationForm({
     const props = {
       id: k,
       value: form[k],
-      onChange: (e: { target: { value: string } }) => setForm((f) => ({ ...f, [k]: e.target.value })),
+      onChange: (e: { target: { value: string } }) =>
+        setForm((f) => ({
+          ...f,
+          [k]: e.target.value,
+          // Another name must not be left standing under this person's signature.
+          ...(k === "prepared_by" || k === "approved_by" ? { [`${k}_id`]: "" } : null),
+        })),
     };
     return (
       <div key={k} className="min-w-0">
@@ -184,6 +196,24 @@ export function QuotationForm({
       </div>
     );
   };
+
+  const signature = (k: "prepared_by_id" | "approved_by_id", label: string) => (
+    <div className="min-w-0">
+      <Label htmlFor={k}>{label}</Label>
+      <Select
+        id={k}
+        value={form[k]}
+        onChange={(e) => setForm((f) => ({ ...f, [k]: e.target.value }))}
+      >
+        <option value="">ไม่ใส่ลายเซ็น</option>
+        {signers.map((s) => (
+          <option key={s.id} value={s.id}>
+            {s.full_name || s.email}
+          </option>
+        ))}
+      </Select>
+    </div>
+  );
 
   return (
     <form
@@ -448,9 +478,10 @@ export function QuotationForm({
           {field("sale_email", "Email")}
           {field("prepared_by", "Prepared by")}
           {field("prepared_title", "ตำแหน่ง (Prepared)")}
-          <div className="max-sm:hidden" />
+          {signature("prepared_by_id", "ลายเซ็น (Prepared)")}
           {field("approved_by", "Approved by")}
           {field("approved_title", "ตำแหน่ง (Approved)")}
+          {signature("approved_by_id", "ลายเซ็น (Approved)")}
         </CardContent>
       </Card>
     </form>

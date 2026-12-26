@@ -66,6 +66,20 @@ export async function saveQuotation(
   if ((c.companies as unknown as { tax_id: string | null } | null)?.tax_id !== SHELL_TAX_ID)
     return fail("ใบเสนอราคาแบบนี้ใช้ได้เฉพาะเคสของ Shell");
 
+  const prepared_by_id = text(input.prepared_by_id);
+  const approved_by_id = text(input.approved_by_id);
+  const signerIds = [...new Set([prepared_by_id, approved_by_id].filter((v) => v !== null))];
+  if (signerIds.length) {
+    // Only people of the caller's own organization can be read here.
+    const { data: signers, error: signerError } = await supabase
+      .from("profiles")
+      .select("id")
+      .in("id", signerIds)
+      .not("signature_path", "is", null);
+    if (signerError) return fail(signerError.message);
+    if (signers.length !== signerIds.length) return fail("ผู้ลงนามที่เลือกยังไม่มีลายเซ็นในระบบ");
+  }
+
   const payload = {
     quote_no,
     issue_date: input.issue_date,
@@ -91,8 +105,10 @@ export async function saveQuotation(
     sale_email: text(input.sale_email),
     prepared_by: text(input.prepared_by),
     prepared_title: text(input.prepared_title),
+    prepared_by_id,
     approved_by: text(input.approved_by),
     approved_title: text(input.approved_title),
+    approved_by_id,
   };
 
   const { data, error } = id

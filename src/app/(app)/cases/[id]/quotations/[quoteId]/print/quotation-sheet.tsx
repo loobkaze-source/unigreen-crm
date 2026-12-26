@@ -39,11 +39,31 @@ function Row({
   );
 }
 
-function Sign({ label, name, title }: { label: string; name: string | null; title: string | null }) {
+function Sign({
+  label,
+  name,
+  title,
+  signature,
+}: {
+  label: string;
+  name: string | null;
+  title: string | null;
+  signature?: string | null;
+}) {
   return (
     <div className="w-1/2">
       <div>{label}</div>
-      <div className="mt-[7mm] w-[62mm] text-center">
+      <div className="relative mt-[7mm] w-[62mm] text-center">
+        {/* Laid over the space above the name, so signed or not the sheet is
+            the same height and stays on one page. */}
+        {signature ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img
+            src={signature}
+            alt={`ลายเซ็น ${name ?? ""}`}
+            className="absolute bottom-full left-1/2 h-[13mm] w-[44mm] max-w-none -translate-x-1/2 object-contain object-bottom"
+          />
+        ) : null}
         <div>{name || " "}</div>
         <div>{title ? `(${title})` : " "}</div>
       </div>
@@ -52,7 +72,15 @@ function Sign({ label, name, title }: { label: string; name: string | null; titl
 }
 
 /** ใบเสนอราคา on A4, laid out as the form Shell has always been sent. */
-export function QuotationSheet({ q, backHref }: { q: Quotation; backHref: string }) {
+export function QuotationSheet({
+  q,
+  signatures,
+  backHref,
+}: {
+  q: Quotation;
+  signatures: { prepared: string | null; approved: string | null };
+  backHref: string;
+}) {
   const t = quoteTotals(q.lines, q.discount_pct, q.vat_pct);
   const cell = "border-x border-black px-[1.5mm] align-top";
   const off = `Special discount Plus ${q.discount_pct}%`;
@@ -215,8 +243,8 @@ export function QuotationSheet({ q, backHref }: { q: Quotation; backHref: string
             </div>
 
             <div className="mt-[8mm] flex">
-              <Sign label="Prepared by:" name={q.prepared_by} title={q.prepared_title} />
-              <Sign label="Approved by:" name={q.approved_by} title={q.approved_title} />
+              <Sign label="Prepared by:" name={q.prepared_by} title={q.prepared_title} signature={signatures.prepared} />
+              <Sign label="Approved by:" name={q.approved_by} title={q.approved_title} signature={signatures.approved} />
             </div>
 
             <div className="mt-[14mm] border-t border-black pt-[1mm] text-[2.8mm]">

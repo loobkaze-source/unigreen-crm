@@ -5,6 +5,7 @@ import { row } from "@/lib/data";
 import type { Quotation } from "@/lib/database.types";
 import { requireFullAccess } from "@/lib/page-access";
 import { canQuote } from "@/lib/roles";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { QuotationSheet } from "./quotation-sheet";
 
 type Params = { params: Promise<{ id: string; quoteId: string }> };
@@ -22,6 +23,27 @@ const load = cache(async (id: string, quoteId: string) => {
       .maybeSingle()) as never
   );
 });
+
+/** The signer's signature as a data URL: the picture is private and is given no
+ *  address of its own. An error is thrown, so a sheet that should be signed is
+ *  never printed looking as if it were not meant to be. */
+async function signatureOf(profileId: string | null): Promise<string | null> {
+  if (!profileId) return null;
+  const { supabase } = await requireFullAccess();
+  const p = row<{ signature_path: string | null }>(
+    (await supabase
+      .from("profiles")
+      .select("signature_path")
+      .eq("id", profileId)
+      .maybeSingle()) as never
+  );
+  if (!p?.signature_path) return null;
+  const { data, error } = await createAdminClient()
+    .storage.from("signatures")
+    .download(p.signature_path);
+  if (error) throw error;
+  return `data:image/png;base64,${Buffer.from(await data.arrayBuffer()).toString("base64")}`;
+}
 
 /** The tab title is the file name "Save as PDF" offers, so it is named the way
  *  these files always have been: (เลขที่) สถานี ID… WO… */
@@ -48,9 +70,14 @@ export default async function QuotationPrintPage({ params }: Params) {
   const { isAdmin, appRoles } = await requireFullAccess();
   const q = await load(id, quoteId);
   if (!q) notFound();
+  const [prepared, approved] = await Promise.all([
+    signatureOf(q.prepared_by_id),
+    signatureOf(q.approved_by_id),
+  ]);
   return (
     <QuotationSheet
       q={q}
+      signatures={{ prepared, approved }}
       backHref={canQuote(isAdmin, appRoles) ? `/cases/${id}/quotations/${quoteId}` : `/cases/${id}`}
     />
   );

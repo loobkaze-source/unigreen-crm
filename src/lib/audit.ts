@@ -125,6 +125,8 @@ const FIELD_LABELS: Record<string, string> = {
   user_id: "บัญชีผู้ใช้",
   quote_no: "เลขที่ใบเสนอราคา",
   issue_date: "วันที่ออก",
+  prepared_by_id: "ลายเซ็นผู้จัดทำ",
+  approved_by_id: "ลายเซ็นผู้อนุมัติ",
   lines: "รายการ",
   discount_pct: "ส่วนลด (%)",
   vat_pct: "VAT (%)",

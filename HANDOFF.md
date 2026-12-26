@@ -228,6 +228,11 @@ Open Supabase → **SQL Editor** and run in order:
     `UNCL-YYYYMM-XXXX`, from 0001 each month. Travel is `lib/travel-km.ts`.
     Applied to the live project 26 Dec 2026.
 
+87. `0087_profile_signatures.sql` — a person's signature on their profile (`profiles.signature_path`, private
+    bucket `signatures`, service role only) and whose goes on a quotation (`prepared_by_id`, `approved_by_id`; the approver's is picked afresh each time).
+    There is no upload screen: put a transparent PNG at `<profile_id>/…` and set the column. Never commit
+    one, this repo is public. Applied to the live project 26 Dec 2026.
+
 **Dates:** all displayed dates use `src/lib/format.ts` `fmtDate` (DD-MM-YYYY) / `fmtDateTime`
 (DD-MM-YYYY HH:mm), Gregorian year. Prefer these over date-fns/พ.ศ. for new date output.
 Date-picker values are zoneless **Bangkok** wall-clock strings: convert with
