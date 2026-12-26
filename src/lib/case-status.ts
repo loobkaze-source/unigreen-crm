@@ -11,18 +11,20 @@ export const isCaseClosed = (s: string) =>
 export type CaseStatusRights = {
   /** Runs cases: Customer Service, Dispatcher, admin. */
   canManage: boolean;
-  /** Records payment: Accounting, admin. */
+  /** Bills a quoted case and records payment: Accounting, admin. */
   canSettle: boolean;
 };
 
 /**
  * Whether a member may move a case from one status to another. Payment is
  * Accounting's to record and to take back, so ชำระแล้ว is reached only from
- * วางบิล and left only for it. Every other move belongs to those who run cases.
+ * วางบิล and left only for it. Accounting may also send a quoted case on from
+ * ทำใบเสนอราคา to วางบิล. Every other move belongs to those who run cases.
  */
 export function canMoveCase(from: CaseStatus, to: CaseStatus, rights: CaseStatusRights): boolean {
   if (from === to) return true;
   if (to === "settled") return from === "billing" && rights.canSettle;
   if (from === "settled") return to === "billing" && rights.canSettle;
+  if (from === "quoting" && to === "billing") return rights.canManage || rights.canSettle;
   return rights.canManage;
 }

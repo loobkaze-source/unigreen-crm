@@ -431,7 +431,7 @@ export async function updateCaseStatus(
 ): Promise<ActionResult> {
   const ctx = await getSessionContext();
   const { supabase, org } = ctx;
-  // Accounting may record payment without otherwise managing cases.
+  // Accounting may bill a quoted case and record payment without otherwise managing cases.
   if (!canManageCases(ctx) && !canSettleCases(ctx.isAdmin, ctx.appRoles)) return fail(NO_PERMISSION);
   const next = await nextStatus(ctx, id, status);
   if ("error" in next) return fail(next.error);
