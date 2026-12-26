@@ -1,7 +1,22 @@
 "use client";
 
 import { useId, useState, useSyncExternalStore } from "react";
-import { Cloud, Fuel, Sun, Zap } from "lucide-react";
+import {
+  Anchor,
+  CakeSlice,
+  Cloud,
+  Compass,
+  Cookie,
+  Croissant,
+  Fuel,
+  IceCreamCone,
+  ShipWheel,
+  Skull,
+  Sun,
+  Zap,
+} from "lucide-react";
+import { useSkin } from "@/components/skins/skin-context";
+import type { Skin } from "@/lib/skins";
 
 /**
  * The loading mark: a sweeping ring with one of the company's four faces at
@@ -25,10 +40,27 @@ const FACES = [
   { Icon: Zap, label: "electrical" },
 ];
 
+// The same four slots for each personal skin (src/lib/skins.ts).
+const SKIN_FACES: Record<Skin, typeof FACES> = {
+  pirate: [
+    { Icon: ShipWheel, label: "helm" },
+    { Icon: Anchor, label: "anchor" },
+    { Icon: Compass, label: "compass" },
+    { Icon: Skull, label: "skull" },
+  ],
+  nimo: [
+    { Icon: IceCreamCone, label: "ice cream" },
+    { Icon: Croissant, label: "croissant" },
+    { Icon: CakeSlice, label: "cake" },
+    { Icon: Cookie, label: "cookie" },
+  ],
+};
+
 function LoadingMark({ face }: { face: number }) {
   // Unique per instance: two of these on one page must not share a gradient.
   const sweep = useId().replace(/:/g, "");
-  const { Icon } = FACES[face];
+  const skin = useSkin();
+  const { Icon } = (skin ? SKIN_FACES[skin] : FACES)[face];
 
   return (
     <span className="relative inline-flex h-24 w-24 items-center justify-center">

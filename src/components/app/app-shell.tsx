@@ -42,6 +42,11 @@ import { NotificationBell } from "@/components/app/notification-bell";
 import { LinkPending } from "@/components/ui/link-pending";
 import { OpenRecordsInTabs } from "@/components/app/open-records-in-tabs";
 import { LoadingScreen } from "@/components/ui/spinner";
+import { NimoPlate, nimoFontVar } from "@/components/skins/nimo";
+import { PiratePoster, pirateFontVar } from "@/components/skins/pirate";
+import { SkinStatusBar } from "@/components/skins/skin-status-bar";
+import { SkinProvider } from "@/components/skins/skin-context";
+import type { Skin } from "@/lib/skins";
 import {
   TECH_ROUTES,
   TEAM_CALENDAR,
@@ -211,6 +216,7 @@ export function AppShell({
   appRoles = [],
   isAdmin = false,
   initialCollapsed = false,
+  skin = null,
   children,
 }: {
   user: { name: string; email: string; avatarUrl: string | null };
@@ -218,6 +224,8 @@ export function AppShell({
   appRoles?: string[];
   isAdmin?: boolean;
   initialCollapsed?: boolean;
+  /** A personal look, for the users who have one (src/lib/skins.ts). */
+  skin?: Skin | null;
   children: React.ReactNode;
 }) {
   const [open, setOpen] = useState(false);
@@ -371,8 +379,12 @@ export function AppShell({
   );
 
   return (
+    <SkinProvider value={skin}>
     <div
+      data-skin={skin ?? undefined}
       className={cn(
+        skin === "pirate" && pirateFontVar,
+        skin === "nimo" && nimoFontVar,
         // dvh: the height that is actually visible on a phone. With plain
         // 100vh a short page still scrolled by the height of the browser bar.
         // desk:print:block — desk: is emitted after print:, so a sheet wide
@@ -381,6 +393,8 @@ export function AppShell({
         collapsed ? "desk:grid-cols-[64px_1fr]" : "desk:grid-cols-[256px_1fr]"
       )}
     >
+      {skin ? <SkinStatusBar /> : null}
+
       {/* Mobile backdrop */}
       {open ? (
         <div
@@ -455,10 +469,16 @@ export function AppShell({
         </div>
 
         <div className={cn("px-3 pb-2", hideInRail)}>
-          <div className="rounded-lg bg-sidebar-accent px-3 py-2 text-xs text-slate-400">
-            พื้นที่ทำงาน
-            <div className="truncate text-sm font-medium text-white">{orgName}</div>
-          </div>
+          {skin === "pirate" ? (
+            <PiratePoster name={user.name} orgName={orgName} />
+          ) : skin === "nimo" ? (
+            <NimoPlate name={user.name} orgName={orgName} />
+          ) : (
+            <div className="rounded-lg bg-sidebar-accent px-3 py-2 text-xs text-slate-400">
+              พื้นที่ทำงาน
+              <div className="truncate text-sm font-medium text-white">{orgName}</div>
+            </div>
+          )}
         </div>
 
         {/* overscroll-contain: reaching the end of the menu must not start
@@ -812,5 +832,6 @@ export function AppShell({
         </button>
       </nav>
     </div>
+    </SkinProvider>
   );
 }

@@ -5,6 +5,7 @@ import { SIDEBAR_COOKIE } from "@/lib/sidebar-state";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
 import { getSessionContext } from "@/lib/data";
 import { displayUsername } from "@/lib/username";
+import { skinFor } from "@/lib/skins";
 
 export default async function AppLayout({
   children,
@@ -32,6 +33,7 @@ export default async function AppLayout({
       appRoles={appRoles}
       isAdmin={isAdmin}
       initialCollapsed={sidebarCollapsed}
+      skin={skinFor(email)}
     >
       {children}
     </AppShell>

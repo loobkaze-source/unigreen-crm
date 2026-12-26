@@ -1,0 +1,134 @@
+/*
+ * Nimo skin — a personal look for the logins listed in src/lib/skins.ts.
+ *
+ * Built like pirate.css: everything hangs on the shell's data-skin attribute,
+ * and it is screen only, so reports print exactly as everyone else's do.
+ */
+@media screen {
+  /* Day: Snackland — cream, strawberry icing, chocolate. */
+  html:has([data-skin="nimo"]) {
+    --background: #fdeedb;
+    --foreground: #40241a;
+    --card: #fffdf8;
+    --card-foreground: #40241a;
+    --muted: #fbf0df;
+    --muted-foreground: #7a5443;
+    --border: #f1dcc0;
+    --input: #d3a98a;
+    --ring: #c23a68;
+    --primary: #c23a68;
+    --primary-foreground: #ffffff;
+    --primary-text: #b02f5b;
+    --accent: #ffe6ee;
+    --accent-foreground: #97244b;
+    --secondary: #fbf0df;
+    --secondary-foreground: #40241a;
+    --destructive: #c81e1e;
+    --success: #2f6b1f;
+    --warning: #96420a;
+    --brand-mint: #8cc152;
+    --brand-cyan: #3f97cf;
+    --brand-purple: #8b6fd8;
+    --brand-ink: #40241a;
+    --sidebar: #54301f;
+    --sidebar-foreground: #f6dcc3;
+    --sidebar-accent: #6e4330;
+    --nimo-icing: #f7b8cb;
+    --nimo-scroll: #e39ab2;
+    --nimo-scene: 0.6;
+  }
+
+  /* Night: the secret one, Galaxy Dessert. */
+  html.dark:has([data-skin="nimo"]) {
+    --background: #15102a;
+    --foreground: #f1eaff;
+    --card: #211a3d;
+    --card-foreground: #f1eaff;
+    --muted: #2d2450;
+    --muted-foreground: #bcaee0;
+    --border: #3b3066;
+    --input: #64549c;
+    --ring: #f4a3c4;
+    --primary: #7a55d3;
+    --primary-foreground: #ffffff;
+    --primary-text: #cdb8ff;
+    --accent: #3a2d6b;
+    --accent-foreground: #ffc9de;
+    --secondary: #2d2450;
+    --secondary-foreground: #f1eaff;
+    --destructive: #dc2626;
+    --success: #7ddc8a;
+    --warning: #fbcf4a;
+    --brand-ink: #ddd0fb;
+    --sidebar: #1c1438;
+    --sidebar-foreground: #d3c6f3;
+    --sidebar-accent: #332760;
+    --nimo-icing: #a78bfa;
+    --nimo-scroll: #5a4a94;
+    --nimo-scene: 0.2;
+  }
+
+  /* Snackland along the bottom of the page. */
+  [data-skin="nimo"]::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+    background: url("/skins/nimo/snackland.svg") right bottom / min(57rem, 148vw) no-repeat;
+    opacity: var(--nimo-scene);
+  }
+
+  /* Mali is loaded at 700 only, so ask for exactly that. */
+  [data-skin="nimo"] main h1 {
+    font-family: var(--nimo-display), var(--font-sans);
+    font-weight: 700;
+    letter-spacing: 0;
+    line-height: 1.5;
+  }
+
+  /* The sidebar: chocolate, with icing running down from the top. */
+  [data-skin="nimo"] #app-sidebar::before {
+    content: "";
+    position: absolute;
+    inset: 0 0 auto;
+    height: 12px;
+    pointer-events: none;
+    background: radial-gradient(circle at 50% 0, var(--nimo-icing) 11px, transparent 11.5px) 0 0 / 21.34px 12px
+      repeat-x;
+  }
+  [data-skin="nimo"] #app-sidebar .text-slate-300,
+  [data-skin="nimo"] #app-sidebar .text-slate-400 {
+    color: var(--sidebar-foreground);
+  }
+  [data-skin="nimo"] #app-sidebar .text-slate-300:hover,
+  [data-skin="nimo"] #app-sidebar .text-slate-400:hover {
+    color: #fff;
+  }
+
+  /* The page you are on is a strawberry-iced bar. */
+  [data-skin="nimo"] #app-sidebar a[aria-current="page"] {
+    background: linear-gradient(180deg, #ffd3e0, #f6a9c1);
+    color: #54202f;
+    font-weight: 600;
+    box-shadow:
+      inset 0 1px 0 rgb(255 255 255 / 0.6),
+      0 1px 2px rgb(0 0 0 / 0.3);
+  }
+
+  .nimo-plate {
+    color: #4a2a1c;
+    background: #fff6e6;
+    border: 2px solid #f6cf6b;
+    border-radius: 18px;
+    box-shadow: 0 2px 5px rgb(0 0 0 / 0.3);
+  }
+
+  @media (pointer: fine) {
+    html:has([data-skin="nimo"]) ::-webkit-scrollbar-thumb,
+    html:has([data-skin="nimo"]) ::-webkit-scrollbar-thumb:hover {
+      background: var(--nimo-scroll);
+      background-clip: padding-box;
+    }
+  }
+}

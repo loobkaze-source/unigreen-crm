@@ -1,0 +1,151 @@
+/*
+ * Pirate skin — a personal look for the logins listed in src/lib/skins.ts.
+ *
+ * Everything hangs on html:has([data-skin="pirate"]). The attribute is on the
+ * app shell, rendered by the server, so the look is there at first paint, it
+ * reaches what is portalled to <body>, and it is gone with the shell at
+ * sign-out. Screen only: service and work reports go to customers, and must
+ * print exactly as everyone else's do.
+ */
+@media screen {
+  /* Day: a sea chart on parchment. */
+  html:has([data-skin="pirate"]) {
+    --background: #f0dfb8;
+    --foreground: #2a1a0c;
+    --card: #fdf6e4;
+    --card-foreground: #2a1a0c;
+    --muted: #f3e5c3;
+    --muted-foreground: #674d2c;
+    --border: #dcc391;
+    --input: #ab8a57;
+    --ring: #0f5f7d;
+    --primary: #0f5f7d;
+    --primary-foreground: #ffffff;
+    --primary-text: #0c5672;
+    --accent: #fae2a0;
+    --accent-foreground: #6d3705;
+    --secondary: #f3e5c3;
+    --secondary-foreground: #2a1a0c;
+    --destructive: #b91c1c;
+    --success: #166534;
+    --warning: #92400e;
+    --brand-mint: #3fa7a0;
+    --brand-cyan: #0f6d8f;
+    --brand-purple: #a3392b;
+    --brand-ink: #2a1a0c;
+    --sidebar: #2e1b0e;
+    --sidebar-foreground: #e2c89a;
+    --sidebar-accent: #4d3018;
+    --pirate-gold: #f0bf3c;
+    --pirate-scroll: #b8935a;
+    --pirate-chart: 0.2;
+  }
+
+  /* Night: the deck by lantern light. */
+  html.dark:has([data-skin="pirate"]) {
+    --background: #130d07;
+    --foreground: #f6e9cd;
+    --card: #21170d;
+    --card-foreground: #f6e9cd;
+    --muted: #302213;
+    --muted-foreground: #cbb288;
+    --border: #493519;
+    --input: #7a5c33;
+    --ring: #f0bf3c;
+    --primary: #17728f;
+    --primary-foreground: #ffffff;
+    --primary-text: #f3c95a;
+    --accent: #48320f;
+    --accent-foreground: #ffdf8e;
+    --secondary: #302213;
+    --secondary-foreground: #f6e9cd;
+    --destructive: #dc2626;
+    --success: #4ade80;
+    --warning: #fbbf24;
+    --brand-ink: #e8d5ae;
+    --sidebar: #1c1007;
+    --sidebar-foreground: #e2c89a;
+    --sidebar-accent: #3b2411;
+    --pirate-scroll: #5f4725;
+    --pirate-chart: 0.09;
+  }
+
+  /* The chart behind the page: compass rose and a dotted course to the X. */
+  [data-skin="pirate"]::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+    background: url("/skins/pirate/chart.svg") right -4rem bottom -3rem / min(52rem, 130vw) no-repeat;
+    opacity: var(--pirate-chart);
+  }
+  html.dark [data-skin="pirate"]::before {
+    filter: invert(1) sepia(1);
+  }
+
+  /* Page titles in the poster face. One real weight, so no faked bold. */
+  [data-skin="pirate"] main h1 {
+    font-family: var(--pirate-display), var(--font-sans);
+    font-weight: 400;
+    letter-spacing: 0;
+    line-height: 1.5;
+  }
+
+  /* The sidebar: planks, and a rope down its edge. */
+  [data-skin="pirate"] #app-sidebar {
+    background-image:
+      repeating-linear-gradient(
+        90deg,
+        rgb(0 0 0 / 0.38) 0 2px,
+        rgb(255 214 150 / 0.05) 2px 3px,
+        transparent 3px 52px
+      ),
+      linear-gradient(180deg, rgb(255 190 110 / 0.07), rgb(0 0 0 / 0.3));
+  }
+  [data-skin="pirate"] #app-sidebar::after {
+    content: "";
+    position: absolute;
+    inset: 0 0 0 auto;
+    width: 5px;
+    pointer-events: none;
+    background: repeating-linear-gradient(135deg, #d9b573 0 5px, #8f6a35 5px 8px);
+  }
+  [data-skin="pirate"] #app-sidebar .text-slate-300,
+  [data-skin="pirate"] #app-sidebar .text-slate-400 {
+    color: var(--sidebar-foreground);
+  }
+  [data-skin="pirate"] #app-sidebar .text-slate-300:hover,
+  [data-skin="pirate"] #app-sidebar .text-slate-400:hover {
+    color: #fff;
+  }
+
+  /* The page you are on is a gold plate. */
+  [data-skin="pirate"] #app-sidebar a[aria-current="page"] {
+    background: linear-gradient(180deg, #f7d067, #dfa526);
+    color: #2a1a0c;
+    font-weight: 600;
+    box-shadow:
+      inset 0 1px 0 rgb(255 255 255 / 0.5),
+      0 1px 2px rgb(0 0 0 / 0.45);
+  }
+
+  .pirate-poster {
+    color: #3a220e;
+    background: radial-gradient(ellipse at center, #f7e6b9 40%, #dfbf82 100%);
+    border: 1px solid #8d6430;
+    border-radius: 3px;
+    box-shadow:
+      inset 0 0 0 3px rgb(250 236 200 / 0.6),
+      inset 0 0 0 4px rgb(120 78 32 / 0.55),
+      0 2px 5px rgb(0 0 0 / 0.45);
+  }
+
+  @media (pointer: fine) {
+    html:has([data-skin="pirate"]) ::-webkit-scrollbar-thumb,
+    html:has([data-skin="pirate"]) ::-webkit-scrollbar-thumb:hover {
+      background: var(--pirate-scroll);
+      background-clip: padding-box;
+    }
+  }
+}
