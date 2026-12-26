@@ -1,0 +1,133 @@
+/*
+ * Bear skin — a personal look for the logins listed in src/lib/skins.ts.
+ *
+ * Built like pirate.css: everything hangs on the shell's data-skin attribute,
+ * and it is screen only, so reports print exactly as everyone else's do.
+ */
+@media screen {
+  /* Day: pastel lavender and butter yellow, with the berry pink of the bear. */
+  html:has([data-skin="bear"]) {
+    --background: #f2ebff;
+    --foreground: #33244f;
+    --card: #fffefa;
+    --card-foreground: #33244f;
+    --muted: #f5f0fe;
+    --muted-foreground: #675489;
+    --border: #e0d3f7;
+    --input: #b9a3e0;
+    --ring: #b5276c;
+    --primary: #b5276c;
+    --primary-foreground: #ffffff;
+    --primary-text: #a51f60;
+    --accent: #fff0b8;
+    --accent-foreground: #5a3f94;
+    --secondary: #f5f0fe;
+    --secondary-foreground: #33244f;
+    --destructive: #c81e4a;
+    --success: #1f6b3a;
+    --warning: #8a4b00;
+    --brand-mint: #8fcfb4;
+    --brand-cyan: #7f9fe8;
+    --brand-purple: #9a7be0;
+    --brand-ink: #33244f;
+    --sidebar: #5d4591;
+    --sidebar-foreground: #ede3ff;
+    --sidebar-accent: #7359ab;
+    --bear-trim: #ffe07a;
+    --bear-scroll: #c3adea;
+    --bear-scene: 0.9;
+  }
+
+  /* Night: the same bear, lights off. */
+  html.dark:has([data-skin="bear"]) {
+    --background: #171126;
+    --foreground: #f3edff;
+    --card: #231a38;
+    --card-foreground: #f3edff;
+    --muted: #30244b;
+    --muted-foreground: #c0b0de;
+    --border: #3f3160;
+    --input: #6a5594;
+    --ring: #ffe07a;
+    --primary: #bd2f75;
+    --primary-foreground: #ffffff;
+    --primary-text: #ff9cc6;
+    --accent: #46366d;
+    --accent-foreground: #ffe9a3;
+    --secondary: #30244b;
+    --secondary-foreground: #f3edff;
+    --destructive: #dc2650;
+    --success: #7ddc9a;
+    --warning: #ffc861;
+    --brand-ink: #e2d6fa;
+    --sidebar: #1f1633;
+    --sidebar-foreground: #d9ccf3;
+    --sidebar-accent: #392b5a;
+    --bear-trim: #d9b84a;
+    --bear-scroll: #58467f;
+    --bear-scene: 0.35;
+  }
+
+  /* The plush hills along the bottom of the page. */
+  [data-skin="bear"]::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+    background: url("/skins/bear/hills.webp") right bottom / min(57rem, 148vw) no-repeat;
+    opacity: var(--bear-scene);
+  }
+
+  /* Mali is loaded at 700 only, so ask for exactly that. */
+  [data-skin="bear"] main h1 {
+    font-family: var(--bear-display), var(--font-sans);
+    font-weight: 700;
+    letter-spacing: 0;
+    line-height: 1.5;
+  }
+
+  /* The sidebar's edge is a yellow running stitch. */
+  [data-skin="bear"] #app-sidebar::after {
+    content: "";
+    position: absolute;
+    inset: 0 5px 0 auto;
+    width: 2px;
+    pointer-events: none;
+    background: repeating-linear-gradient(180deg, var(--bear-trim) 0 9px, transparent 9px 16px);
+  }
+  [data-skin="bear"] #app-sidebar .text-slate-300,
+  [data-skin="bear"] #app-sidebar .text-slate-400 {
+    color: var(--sidebar-foreground);
+  }
+  [data-skin="bear"] #app-sidebar .text-slate-300:hover,
+  [data-skin="bear"] #app-sidebar .text-slate-400:hover {
+    color: #fff;
+  }
+
+  /* The page you are on is a butter-yellow patch. */
+  [data-skin="bear"] #app-sidebar a[aria-current="page"] {
+    background: linear-gradient(180deg, #fff0b3, #ffdc6e);
+    color: #3f2b6b;
+    font-weight: 600;
+    box-shadow:
+      inset 0 1px 0 rgb(255 255 255 / 0.6),
+      0 1px 2px rgb(0 0 0 / 0.3);
+  }
+
+  .bear-plate {
+    color: #3f2b6b;
+    background: #fffaf0;
+    border: 2px solid #ffe07a;
+    border-radius: 18px;
+    box-shadow: 0 2px 5px rgb(0 0 0 / 0.25);
+  }
+
+  @media (pointer: fine) {
+    html:has([data-skin="bear"]) ::-webkit-scrollbar-thumb,
+    html:has([data-skin="bear"]) ::-webkit-scrollbar-thumb:hover {
+      background: var(--bear-scroll);
+      background-clip: padding-box;
+    }
+  }
+}

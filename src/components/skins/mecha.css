@@ -1,0 +1,140 @@
+/*
+ * Mecha skin — a personal look for the logins listed in src/lib/skins.ts.
+ *
+ * Built like pirate.css: everything hangs on the shell's data-skin attribute,
+ * and it is screen only, so reports print exactly as everyone else's do.
+ */
+@media screen {
+  /* Day: white and lavender armour, crimson core. */
+  html:has([data-skin="mecha"]) {
+    --background: #e6e4f1;
+    --foreground: #17182b;
+    --card: #fbfaff;
+    --card-foreground: #17182b;
+    --muted: #efedf7;
+    --muted-foreground: #54547a;
+    --border: #cfcbe4;
+    --input: #a09bc4;
+    --ring: #c4284d;
+    --primary: #c4284d;
+    --primary-foreground: #ffffff;
+    --primary-text: #b51f44;
+    --accent: #dedaf0;
+    --accent-foreground: #3b3670;
+    --secondary: #efedf7;
+    --secondary-foreground: #17182b;
+    --destructive: #b91c1c;
+    --success: #12633c;
+    --warning: #874a00;
+    --brand-mint: #3fbf8a;
+    --brand-cyan: #5a6fd0;
+    --brand-purple: #8b83c9;
+    --brand-ink: #17182b;
+    --radius: 0.4rem;
+    --sidebar: #191a2e;
+    --sidebar-foreground: #c9c5e2;
+    --sidebar-accent: #2b2c4a;
+    --mecha-line: #8f8bbd;
+    --mecha-scroll: #a7a2cb;
+    --mecha-scene: 0.5;
+  }
+
+  /* Night: the hangar with the core lit. */
+  html.dark:has([data-skin="mecha"]) {
+    --background: #10111f;
+    --foreground: #eceaf7;
+    --card: #1a1b30;
+    --card-foreground: #eceaf7;
+    --muted: #25263f;
+    --muted-foreground: #aeaacb;
+    --border: #35365a;
+    --input: #5a5a8c;
+    --ring: #ff6f8f;
+    --primary: #c92d53;
+    --primary-foreground: #ffffff;
+    --primary-text: #ff8fa8;
+    --accent: #322f58;
+    --accent-foreground: #dcd6ff;
+    --secondary: #25263f;
+    --secondary-foreground: #eceaf7;
+    --destructive: #dc2626;
+    --success: #5fe0a0;
+    --warning: #f7b750;
+    --brand-ink: #d6d2ee;
+    --sidebar: #0b0c18;
+    --sidebar-foreground: #c0bcdc;
+    --sidebar-accent: #23243d;
+    --mecha-line: #6d6aa0;
+    --mecha-scroll: #45456f;
+    --mecha-scene: 0.45;
+  }
+
+  /* The unit in front of the eclipse, at the foot of the page. */
+  [data-skin="mecha"]::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+    background: url("/skins/mecha/unit.webp") right bottom / min(60rem, 170vw) no-repeat;
+    opacity: var(--mecha-scene);
+  }
+
+  /* Chakra Petch is loaded at 700 only, so ask for exactly that. */
+  [data-skin="mecha"] main h1 {
+    font-family: var(--mecha-display), var(--font-sans);
+    font-weight: 700;
+    letter-spacing: 0.01em;
+    line-height: 1.5;
+  }
+
+  /* The sidebar: panel lines, and a lit seam down its edge. */
+  [data-skin="mecha"] #app-sidebar {
+    background-image: linear-gradient(160deg, rgb(169 163 208 / 0.16), transparent 38%);
+  }
+  [data-skin="mecha"] #app-sidebar::after {
+    content: "";
+    position: absolute;
+    inset: 0 0 0 auto;
+    width: 2px;
+    pointer-events: none;
+    background: linear-gradient(180deg, var(--mecha-line) 0 30%, #ef4a6b 30% 42%, var(--mecha-line) 42%);
+  }
+  [data-skin="mecha"] #app-sidebar .text-slate-300,
+  [data-skin="mecha"] #app-sidebar .text-slate-400 {
+    color: var(--sidebar-foreground);
+  }
+  [data-skin="mecha"] #app-sidebar .text-slate-300:hover,
+  [data-skin="mecha"] #app-sidebar .text-slate-400:hover {
+    color: #fff;
+  }
+
+  /* The page you are on is an armour plate with a crimson edge. */
+  [data-skin="mecha"] #app-sidebar a[aria-current="page"] {
+    background: linear-gradient(90deg, #ef4a6b 0 4px, #d9d5ee 4px, #aea8d6);
+    color: #17182b;
+    font-weight: 600;
+    clip-path: polygon(0 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%);
+  }
+  /* The chamfer would clip an outer focus ring, so it goes inside. */
+  [data-skin="mecha"] #app-sidebar a[aria-current="page"]:focus-visible {
+    box-shadow: inset 0 0 0 2px #17182b;
+  }
+
+  .mecha-plate {
+    color: #eceaf7;
+    background:
+      linear-gradient(#ef4a6b, #ef4a6b) left top / 38% 2px no-repeat,
+      linear-gradient(135deg, #34355a, #20213a);
+    border: 1px solid #6d6aa0;
+    clip-path: polygon(0 0, calc(100% - 14px) 0, 100% 14px, 100% 100%, 14px 100%, 0 calc(100% - 14px));
+  }
+
+  @media (pointer: fine) {
+    html:has([data-skin="mecha"]) ::-webkit-scrollbar-thumb,
+    html:has([data-skin="mecha"]) ::-webkit-scrollbar-thumb:hover {
+      background: var(--mecha-scroll);
+      background-clip: padding-box;
+    }
+  }
+}

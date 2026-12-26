@@ -42,6 +42,9 @@ import { NotificationBell } from "@/components/app/notification-bell";
 import { LinkPending } from "@/components/ui/link-pending";
 import { OpenRecordsInTabs } from "@/components/app/open-records-in-tabs";
 import { LoadingScreen } from "@/components/ui/spinner";
+import { BearPlate, bearFontVar } from "@/components/skins/bear";
+import { MechaPlate, mechaFontVar } from "@/components/skins/mecha";
+import { NavIcon } from "@/components/skins/nav-icon";
 import { NimoPlate, nimoFontVar } from "@/components/skins/nimo";
 import { PiratePoster, pirateFontVar } from "@/components/skins/pirate";
 import { SkinStatusBar } from "@/components/skins/skin-status-bar";
@@ -371,7 +374,11 @@ export function AppShell({
           aria-current={sub.active ? "page" : undefined}
           className={cn(NAV_ROW, sub.active ? NAV_ROW_ACTIVE : NAV_ROW_IDLE)}
         >
-          <sub.icon className="h-4 w-4 shrink-0" />
+          <NavIcon
+            name={sub.href === TECHNICIANS_HREF ? "roster" : sub.href}
+            icon={sub.icon}
+            className="h-4 w-4"
+          />
           <span className="truncate">{sub.label}</span>
         </Link>
       ))}
@@ -385,6 +392,8 @@ export function AppShell({
       className={cn(
         skin === "pirate" && pirateFontVar,
         skin === "nimo" && nimoFontVar,
+        skin === "bear" && bearFontVar,
+        skin === "mecha" && mechaFontVar,
         // dvh: the height that is actually visible on a phone. With plain
         // 100vh a short page still scrolled by the height of the browser bar.
         // desk:print:block — desk: is emitted after print:, so a sheet wide
@@ -473,6 +482,10 @@ export function AppShell({
             <PiratePoster name={user.name} orgName={orgName} />
           ) : skin === "nimo" ? (
             <NimoPlate name={user.name} orgName={orgName} />
+          ) : skin === "bear" ? (
+            <BearPlate name={user.name} orgName={orgName} />
+          ) : skin === "mecha" ? (
+            <MechaPlate name={user.name} orgName={orgName} />
           ) : (
             <div className="rounded-lg bg-sidebar-accent px-3 py-2 text-xs text-slate-400">
               พื้นที่ทำงาน
@@ -534,7 +547,7 @@ export function AppShell({
                           collapsed && inTechnicians && "desk:bg-primary"
                         )}
                       >
-                        <item.icon className="h-4.5 w-4.5 shrink-0" />
+                        <NavIcon name={item.href} icon={item.icon} className="h-4.5 w-4.5" />
                         <span className={cn("truncate", hideInRail)}>{item.label}</span>
                         <ChevronDown
                           className={cn(
@@ -569,7 +582,7 @@ export function AppShell({
                     aria-current={active ? "page" : undefined}
                     className={cn(NAV_ROW, active ? NAV_ROW_ACTIVE : NAV_ROW_IDLE, rowRail)}
                   >
-                    <item.icon className="h-4.5 w-4.5 shrink-0" />
+                    <NavIcon name={item.href} icon={item.icon} className="h-4.5 w-4.5" />
                     <span className={cn("truncate", hideInRail)}>{item.label}</span>
                   </Link>
                 );
@@ -593,7 +606,7 @@ export function AppShell({
                   collapsed && inSettingsGroup && "desk:bg-primary desk:text-white"
                 )}
               >
-                <Settings className="h-4.5 w-4.5 shrink-0" />
+                <NavIcon name="settings" icon={Settings} className="h-4.5 w-4.5" />
                 <span className={cn("truncate", hideInRail)}>ตั้งค่า</span>
                 <ChevronDown
                   className={cn(
@@ -809,7 +822,7 @@ export function AppShell({
               <span className={cn(TAB_ICON, active ? "bg-accent" : "group-hover:bg-muted")}>
                 {/* Spins while this tab is still loading. */}
                 <LinkPending className="h-5 w-5">
-                  <item.icon className="h-5 w-5" />
+                  <NavIcon name={item.href} icon={item.icon} className="h-5 w-5" />
                 </LinkPending>
               </span>
               <span className="max-w-full truncate">{item.tab ?? item.label}</span>

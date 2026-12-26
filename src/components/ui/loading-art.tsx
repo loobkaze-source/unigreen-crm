@@ -3,15 +3,23 @@
 import { useId, useState, useSyncExternalStore } from "react";
 import {
   Anchor,
+  Bot,
   CakeSlice,
   Cloud,
   Compass,
   Cookie,
+  Crosshair,
   Croissant,
   Fuel,
+  Gift,
+  Heart,
   IceCreamCone,
+  Orbit,
+  PawPrint,
+  Shield,
   ShipWheel,
   Skull,
+  Star,
   Sun,
   Zap,
 } from "lucide-react";
@@ -53,6 +61,18 @@ const SKIN_FACES: Record<Skin, typeof FACES> = {
     { Icon: Croissant, label: "croissant" },
     { Icon: CakeSlice, label: "cake" },
     { Icon: Cookie, label: "cookie" },
+  ],
+  bear: [
+    { Icon: PawPrint, label: "paw" },
+    { Icon: Heart, label: "heart" },
+    { Icon: Star, label: "star" },
+    { Icon: Gift, label: "gift" },
+  ],
+  mecha: [
+    { Icon: Bot, label: "unit" },
+    { Icon: Crosshair, label: "lock-on" },
+    { Icon: Orbit, label: "orbital ring" },
+    { Icon: Shield, label: "shield" },
   ],
 };
 
