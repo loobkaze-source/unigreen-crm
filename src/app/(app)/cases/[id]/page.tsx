@@ -157,13 +157,15 @@ export default async function CaseDetailPage({
 
   const history = await loadAudit(supabase, org.id, { table: "cases", rowId: id, limit: 100 });
 
+  // มีค่าซ่อม when any live job is chargeable, else what the jobs are marked.
+  const billing = ["paid", "warranty", "contract"].find((b) =>
+    workOrders.some((w) => w.status !== "cancelled" && w.billing === b)
+  );
+
   return (
     <CaseDetail
       caseRow={caseRow}
-      // มีค่าซ่อม when any live job is chargeable, else what the jobs are marked.
-      billing={["paid", "warranty", "contract"].find((b) =>
-        workOrders.some((w) => w.status !== "cancelled" && w.billing === b)
-      )}
+      billing={billing}
       respondedAt={slaStop(caseRow.sla_priority, workOrders)}
       companyName={caseRow.companies?.name ?? null}
       site={caseRow.sites}
@@ -223,6 +225,7 @@ export default async function CaseDetailPage({
             caseId={id}
             quotations={rows(quotesRes)}
             canEdit={canQuote(isAdmin, appRoles)}
+            chargeable={billing === "paid"}
             due={caseRow.status === "quoting" || caseRow.status === "billing"}
           />
         ) : null
