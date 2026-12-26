@@ -212,6 +212,10 @@ Open Supabase → **SQL Editor** and run in order:
 83. `0083_activity_end.sql` — `activities.end_date`: a ประชุม, อบรม or สอบ runs from `due_date`
     to it, over several days if need be (31 at most, `lib/activity-types.ts`). Applied to the
     live project 24 Dec 2026.
+84. `0084_site_duty_stays.sql` — a row of `site_duty_technicians` is one stay (เข้า–ออก) with its own
+    dates; a technician can have several on one duty, and the queue is locked on those days only.
+    Written through `save_site_duty_stays`; `save_site_duty` is left for older app versions and puts
+    everyone on for the whole duty. Applied to the live project 26 Dec 2026.
 
 **Dates:** all displayed dates use `src/lib/format.ts` `fmtDate` (DD-MM-YYYY) / `fmtDateTime`
 (DD-MM-YYYY HH:mm), Gregorian year. Prefer these over date-fns/พ.ศ. for new date output.

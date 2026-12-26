@@ -1,25 +1,27 @@
 import { Construction, Navigation } from "lucide-react";
 import { bangkokDay } from "@/lib/format";
-import { dutyRange } from "@/lib/site-duty";
+import { staysLabel, type Stay } from "@/lib/site-duty";
 import { Badge } from "@/components/ui/badge";
 
 export type MyDuty = {
   id: string;
   project_code: string;
   map_url: string;
-  start_date: string;
-  end_date: string;
   notes: string | null;
   sites: { name: string; address: string | null } | null;
+  /** The reader's own stays, now and ahead. */
+  site_duty_technicians: Stay[];
 };
 
 /** The project sites the technician has been taken for, now and ahead. */
 export function SiteDutyCards({ duties }: { duties: MyDuty[] }) {
   if (!duties.length) return null;
   const today = bangkokDay(new Date());
+  const first = (d: MyDuty) => d.site_duty_technicians.reduce((m, s) => (s.start_date < m ? s.start_date : m), "9999");
+  const sorted = [...duties].sort((a, b) => first(a).localeCompare(first(b)));
   return (
     <section aria-label="Site-Duty" className="mb-4 space-y-2">
-      {duties.map((d) => (
+      {sorted.map((d) => (
         <div
           key={d.id}
           className="flex flex-wrap items-center gap-3 rounded-lg border border-border bg-card p-4 shadow-sm"
@@ -28,12 +30,12 @@ export function SiteDutyCards({ duties }: { duties: MyDuty[] }) {
           <div className="min-w-0 flex-1 basis-48">
             <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
               <span className="break-words font-semibold">Site-Duty {d.project_code}</span>
-              <Badge tone={d.start_date <= today ? "success" : "info"}>
-                {d.start_date <= today ? "อยู่ระหว่างปฏิบัติงาน" : "กำลังจะถึง"}
+              <Badge tone={first(d) <= today ? "success" : "info"}>
+                {first(d) <= today ? "อยู่ระหว่างปฏิบัติงาน" : "กำลังจะถึง"}
               </Badge>
             </div>
             <div className="break-words text-sm">{d.sites?.name}</div>
-            <div className="text-sm text-muted-foreground">{dutyRange(d.start_date, d.end_date)}</div>
+            <div className="text-sm text-muted-foreground">เข้า–ออก {staysLabel(d.site_duty_technicians)}</div>
             {d.sites?.address ? (
               <div className="break-words text-xs text-muted-foreground">{d.sites.address}</div>
             ) : null}

@@ -5,7 +5,7 @@ import { getSessionContext } from "@/lib/data";
 import { type ActionResult, ok, fail } from "@/lib/action-result";
 import { canAssignSiteDuty } from "@/lib/roles";
 import { bangkokDay } from "@/lib/format";
-import { dutyRange, mapLink } from "@/lib/site-duty";
+import { mapLink, staysLabel, type Stay } from "@/lib/site-duty";
 import { notifySiteDuty } from "@/lib/push";
 
 export type SiteDutyInput = {
@@ -17,7 +17,8 @@ export type SiteDutyInput = {
   start_date: string;
   end_date: string;
   notes: string;
-  technician_ids: string[];
+  /** Who is there and when; one technician may come and go several times. */
+  stays: Stay[];
 };
 
 const NOT_ALLOWED = "เฉพาะ Project Manager หรือแอดมินที่มอบหมาย Site-Duty ได้";
@@ -33,27 +34,36 @@ type Stored = {
   start_date: string;
   end_date: string;
   sites: { name: string } | null;
-  site_duty_technicians: { technician_id: string }[];
+  site_duty_technicians: Stay[];
 };
 
 async function readDuty(ctx: Ctx, id: string): Promise<Stored | null> {
   const { data } = await ctx.supabase
     .from("site_duties")
-    .select("id, project_code, site_id, map_url, start_date, end_date, sites(name), site_duty_technicians(technician_id)")
+    .select("id, project_code, site_id, map_url, start_date, end_date, sites(name), site_duty_technicians(technician_id, start_date, end_date)")
     .eq("id", id)
     .eq("org_id", ctx.org.id)
     .maybeSingle();
   return data as unknown as Stored | null;
 }
 
-const crewOf = (d: Stored | null) => (d?.site_duty_technicians ?? []).map((t) => t.technician_id);
-const noticeOf = (d: Stored) => ({
-  id: d.id,
-  projectCode: d.project_code,
-  site: d.sites?.name ?? null,
-  when: dutyRange(d.start_date, d.end_date),
-});
-const over = (d: Stored) => d.end_date < bangkokDay(new Date());
+const crewOf = (d: Stored | null) => [...new Set((d?.site_duty_technicians ?? []).map((t) => t.technician_id))];
+const staysOf = (d: Stored | null, tech: string) =>
+  (d?.site_duty_technicians ?? []).filter((s) => s.technician_id === tech);
+
+/** Tells one technician about their own days; nothing once those are over. */
+async function tell(ctx: Ctx, kind: "assigned" | "changed" | "released", tech: string, d: Stored) {
+  const stays = staysOf(d, tech);
+  const today = bangkokDay(new Date());
+  if (kind !== "changed" && stays.every((s) => s.end_date < today)) return;
+  const notice = {
+    id: d.id,
+    projectCode: d.project_code,
+    site: d.sites?.name ?? null,
+    when: `เข้า–ออก ${staysLabel(stays)}`,
+  };
+  await notifySiteDuty(ctx.org.id, kind, [tech], notice, ctx.userId);
+}
 
 function refresh() {
   revalidatePath("/site-duty");
@@ -64,8 +74,8 @@ function refresh() {
 
 /**
  * Takes technicians for a project site, or changes a duty already given. The
- * database does it in one go (save_site_duty, 0079): who may, whether each
- * technician is free on every one of the days, and the lock itself.
+ * database does it in one go (save_site_duty_stays, 0084): who may, whether
+ * each technician is free on every day of their stays, and the lock itself.
  */
 export async function saveSiteDuty(input: SiteDutyInput): Promise<ActionResult> {
   const ctx = await getSessionContext();
@@ -76,9 +86,12 @@ export async function saveSiteDuty(input: SiteDutyInput): Promise<ActionResult> 
   if (!DAY.test(input.start_date) || !DAY.test(input.end_date)) {
     return fail("กรุณาเลือกวันที่เริ่มและวันที่สิ้นสุด");
   }
+  if (!input.stays?.every((s) => DAY.test(s.start_date) && DAY.test(s.end_date))) {
+    return fail("กรุณาเลือกวันเข้าและวันออกของช่างให้ครบ");
+  }
 
   const before = input.id ? await readDuty(ctx, input.id) : null;
-  const { data: id, error } = await ctx.supabase.rpc("save_site_duty", {
+  const { data: id, error } = await ctx.supabase.rpc("save_site_duty_stays", {
     p_org_id: ctx.org.id,
     p_id: input.id ?? null,
     p_project_code: input.project_code,
@@ -87,27 +100,29 @@ export async function saveSiteDuty(input: SiteDutyInput): Promise<ActionResult> 
     p_start: input.start_date,
     p_end: input.end_date,
     p_notes: input.notes ?? "",
-    p_technicians: input.technician_ids,
+    p_stays: input.stays.map(({ technician_id, start_date, end_date }) => ({ technician_id, start_date, end_date })),
   });
   if (error) return fail(error.message);
 
   const after = await readDuty(ctx, id as string);
-  if (after && !over(after)) {
+  if (after) {
     const was = crewOf(before);
     const now = crewOf(after);
-    const changed =
+    // The dates are each technician's own: another's moving is no news to them.
+    const place =
       !!before &&
       (before.project_code !== after.project_code ||
         before.site_id !== after.site_id ||
-        before.map_url !== after.map_url ||
-        before.start_date !== after.start_date ||
-        before.end_date !== after.end_date);
-    const tell = (kind: "assigned" | "changed" | "released", who: string[]) =>
-      notifySiteDuty(ctx.org.id, kind, who, noticeOf(after), ctx.userId);
+        before.map_url !== after.map_url);
+    const today = bangkokDay(new Date());
+    const live = (d: Stored | null, t: string) => staysOf(d, t).some((s) => s.end_date >= today);
     await Promise.all([
-      tell("assigned", now.filter((t) => !was.includes(t))),
-      tell("released", was.filter((t) => !now.includes(t))),
-      changed ? tell("changed", now.filter((t) => was.includes(t))) : null,
+      ...now.filter((t) => !was.includes(t)).map((t) => tell(ctx, "assigned", t, after)),
+      ...was.filter((t) => !now.includes(t)).map((t) => tell(ctx, "released", t, before!)),
+      ...now
+        .filter((t) => was.includes(t) && (live(before, t) || live(after, t)))
+        .filter((t) => place || staysLabel(staysOf(before, t)) !== staysLabel(staysOf(after, t)))
+        .map((t) => tell(ctx, "changed", t, after)),
     ]);
   }
   refresh();
@@ -128,9 +143,7 @@ export async function deleteSiteDuty(id: string): Promise<ActionResult> {
     .select("id");
   if (error) return fail(error.message);
   if (!data?.length) return fail("ไม่พบรายการนี้ — อาจถูกลบไปแล้ว");
-  if (before && !over(before)) {
-    await notifySiteDuty(ctx.org.id, "released", crewOf(before), noticeOf(before), ctx.userId);
-  }
+  if (before) await Promise.all(crewOf(before).map((t) => tell(ctx, "released", t, before)));
   refresh();
   return ok();
 }

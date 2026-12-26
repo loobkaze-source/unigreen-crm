@@ -7,7 +7,7 @@
  */
 
 import { bangkokDay } from "@/lib/format";
-import { siteDutyLabel } from "@/lib/site-duty";
+import { siteDutyLabel, type Stay } from "@/lib/site-duty";
 import { ASSIGNABLE_TYPES, activityDays, assignableLabel } from "@/lib/activity-types";
 
 export type Booking = {
@@ -100,7 +100,7 @@ export async function loadConflicts(supabase: Db, orgId: string): Promise<Confli
     supabase.from("activity_technicians").select("activity_id, technician_id").eq("org_id", orgId),
     supabase
       .from("site_duties")
-      .select("id, project_code, start_date, end_date, sites(name), site_duty_technicians(technician_id)")
+      .select("id, project_code, sites(name), site_duty_technicians(technician_id, start_date, end_date)")
       .eq("org_id", orgId)
       .limit(1000),
   ]);
@@ -173,12 +173,12 @@ export async function loadConflicts(supabase: Db, orgId: string): Promise<Confli
   // weeks, and by itself is no clash.
   const others = [...bookings];
   for (const d of dutyRes.data ?? []) {
-    const crew = new Set((d.site_duty_technicians as { technician_id: string }[]).map((t) => t.technician_id));
+    const stays = d.site_duty_technicians as Stay[];
     const seen = new Set<string>();
     for (const b of others) {
       const key = `${b.technicianId}|${b.date}`;
-      if (!crew.has(b.technicianId) || seen.has(key)) continue;
-      if (b.date < (d.start_date as string) || b.date > (d.end_date as string)) continue;
+      if (seen.has(key)) continue;
+      if (!stays.some((s) => s.technician_id === b.technicianId && s.start_date <= b.date && s.end_date >= b.date)) continue;
       seen.add(key);
       bookings.push({
         technicianId: b.technicianId,

@@ -13,9 +13,10 @@ import {
   Plus,
   Search,
   Trash2,
+  X,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { dutyRange, mapLink } from "@/lib/site-duty";
+import { dutyRange, mapLink, staysLabel, type Stay } from "@/lib/site-duty";
 import { techColor, textOn } from "@/lib/technician-colors";
 import { PageHeader } from "@/components/app/page-header";
 import { Badge } from "@/components/ui/badge";
@@ -43,7 +44,8 @@ export type Duty = {
   notes: string | null;
   /** Who assigned it. */
   by: string | null;
-  technicianIds: string[];
+  /** Who is there and when, by first day; one technician may have several. */
+  stays: Stay[];
 };
 export type SiteOption = { id: string; name: string; company_id: string | null; map_url: string | null };
 type Tech = { id: string; name: string; nickname: string | null; color: string | null; active: boolean };
@@ -52,7 +54,7 @@ export type Busy = { technicianId: string; start: string; end: string; blocks: b
 
 type When = "now" | "next" | "past";
 const WHEN: Record<When, { label: string; badge: string; tone: "danger" | "info" | "muted" }> = {
-  now: { label: "กำลังปฏิบัติงาน", badge: "ล็อกคิวอยู่", tone: "danger" },
+  now: { label: "กำลังปฏิบัติงาน", badge: "อยู่ไซต์", tone: "danger" },
   next: { label: "กำลังจะถึง", badge: "จองคิวแล้ว", tone: "info" },
   past: { label: "จบแล้ว", badge: "จบแล้ว", tone: "muted" },
 };
@@ -65,7 +67,7 @@ const EMPTY = {
   start_date: "",
   end_date: "",
   notes: "",
-  technician_ids: [] as string[],
+  stays: [] as Stay[],
   // Typed only when the customer or the site is not in the system yet.
   new_company: null as string | null,
   new_site: null as string | null,
@@ -76,6 +78,8 @@ const shortName = (t: Tech) => t.nickname || t.name;
 const toPicker = (day: string) => (day ? `${day}T00:00` : "");
 const overlaps = (a: { start: string; end: string }, start: string, end: string) =>
   a.start <= end && a.end >= start;
+/** Everyone in a list of stays, once each, in its order. */
+const peopleOf = (stays: Stay[]) => [...new Set(stays.map((s) => s.technician_id))];
 const daysIn = (start: string, end: string) =>
   Math.round((Date.parse(end) - Date.parse(start)) / 86_400_000) + 1;
 
@@ -127,7 +131,7 @@ export function SiteDutyView({
           d.project_code,
           d.site_id ? siteById.get(d.site_id)?.name : null,
           companyOf(d),
-          ...d.technicianIds.flatMap((id) => [techById.get(id)?.name, techById.get(id)?.nickname]),
+          ...peopleOf(d.stays).flatMap((id) => [techById.get(id)?.name, techById.get(id)?.nickname]),
         ].some((v) => v?.toLowerCase().includes(q))
     )
     .sort((a, b) => {
@@ -153,7 +157,7 @@ export function SiteDutyView({
       start_date: d.start_date,
       end_date: d.end_date,
       notes: d.notes ?? "",
-      technician_ids: d.technicianIds,
+      stays: d.stays,
     });
     setTechQuery("");
     setError(null);
@@ -164,8 +168,8 @@ export function SiteDutyView({
     const started = whenOf(d) !== "next";
     if (
       !confirm(
-        `ลบ Site-Duty ${d.project_code} และปลดล็อกคิวช่าง ${d.technicianIds.length} คน?` +
-          (started ? "\nถ้าช่างกลับก่อนกำหนด ให้แก้วันที่สิ้นสุดแทน เพื่อเก็บประวัติไว้" : "")
+        `ลบ Site-Duty ${d.project_code} และปลดล็อกคิวช่าง ${peopleOf(d.stays).length} คน?` +
+          (started ? "\nถ้าช่างกลับก่อนกำหนด ให้แก้วันออกของช่างแทน เพื่อเก็บประวัติไว้" : "")
       )
     )
       return;
@@ -191,11 +195,15 @@ export function SiteDutyView({
     if (!link) return setError("กรุณาวางลิงก์ Google Maps ของไซต์งาน");
     if (!form.start_date || !form.end_date) return setError("กรุณาเลือกวันที่เริ่มและวันที่สิ้นสุด");
     if (form.end_date < form.start_date) return setError("วันที่สิ้นสุดอยู่ก่อนวันที่เริ่ม");
-    if (!form.technician_ids.length) return setError("กรุณาเลือกช่างอย่างน้อย 1 คน");
-    const stuck = form.technician_ids.filter((id) => clashesOf(id).some((c) => c.blocks));
+    if (!form.stays.length) return setError("กรุณาเลือกช่างอย่างน้อย 1 คน");
+    for (const stay of form.stays) {
+      const problem = stayProblem(stay);
+      if (problem) return setError(`${nameOf(stay.technician_id)}: ${problem}`);
+    }
+    const stuck = peopleOf(form.stays.filter((x) => stayClashes(x).some((c) => c.blocks)));
     if (stuck.length) {
       return setError(
-        `ช่างไม่ว่างในช่วงวันนี้: ${stuck.map((id) => shortName(techById.get(id)!)).join(", ")} — เอาออก หรือให้ผู้จ่ายงานย้ายงานก่อน`
+        `ช่างไม่ว่างในวันเข้า–ออกที่เลือก: ${stuck.map(nameOf).join(", ")} — ปรับวัน หรือให้ผู้จ่ายงานย้ายงานก่อน`
       );
     }
 
@@ -232,7 +240,7 @@ export function SiteDutyView({
         start_date: form.start_date,
         end_date: form.end_date,
         notes: form.notes,
-        technician_ids: form.technician_ids,
+        stays: form.stays,
       });
       // Either way: a refusal means what is on screen is out of date.
       router.refresh();
@@ -241,31 +249,72 @@ export function SiteDutyView({
     });
   }
 
-  /** What a technician is down for on the form's days, this duty aside. */
-  function clashesOf(id: string): { label: string; blocks: boolean }[] {
-    if (!form?.start_date || !form.end_date || form.end_date < form.start_date) return [];
-    const { start_date: start, end_date: end } = form;
-    const had = editing?.technicianIds.includes(id) ? editing : null;
+  const nameOf = (id: string) => {
+    const t = techById.get(id);
+    return t ? shortName(t) : "ช่าง";
+  };
+
+  /** What a technician is down for on these days, this duty aside. */
+  function clashesOf(id: string, start: string, end: string): { label: string; blocks: boolean }[] {
+    if (!start || !end || end < start) return [];
+    const had = editing?.stays.filter((x) => x.technician_id === id) ?? [];
     return [
       ...duties
-        .filter(
-          (d) =>
-            d.id !== editing?.id &&
-            d.technicianIds.includes(id) &&
-            d.start_date <= end &&
-            d.end_date >= start
-        )
-        .map((d) => ({
-          label: `Site-Duty ${d.project_code} (${dutyRange(d.start_date, d.end_date)})`,
-          blocks: true,
-        })),
+        .filter((d) => d.id !== editing?.id)
+        .flatMap((d) =>
+          d.stays
+            .filter((x) => x.technician_id === id && x.start_date <= end && x.end_date >= start)
+            .map((x) => ({
+              label: `Site-Duty ${d.project_code} (${dutyRange(x.start_date, x.end_date)})`,
+              blocks: true,
+            }))
+        ),
       ...busy
         .filter((b) => b.technicianId === id && overlaps(b, start, end))
-        // A job the duty has lived with so far does not stop it being changed.
-        .filter((b) => !(b.blocks && had && overlaps(b, had.start_date, had.end_date)))
+        // A job a stay has lived with so far does not stop it being changed.
+        .filter((b) => !(b.blocks && had.some((x) => overlaps(b, x.start_date, x.end_date))))
         .map((b) => ({ label: `${b.label} (${dutyRange(b.start, b.end)})`, blocks: b.blocks })),
     ];
   }
+  const stayClashes = (x: Stay) => clashesOf(x.technician_id, x.start_date, x.end_date);
+
+  /** What is wrong with a stay by itself, before asking who is free. */
+  function stayProblem(x: Stay): string | null {
+    if (!form) return null;
+    if (!x.start_date || !x.end_date) return "เลือกวันเข้าและวันออกให้ครบ";
+    if (x.end_date < x.start_date) return "วันออกอยู่ก่อนวันเข้า";
+    if (x.start_date < form.start_date || x.end_date > form.end_date) return "วันเข้า–ออกอยู่นอกช่วงวันของโครงการ";
+    const twice = form.stays.some(
+      (y) =>
+        y !== x &&
+        y.technician_id === x.technician_id &&
+        !!y.start_date &&
+        !!y.end_date &&
+        y.start_date <= x.end_date &&
+        y.end_date >= x.start_date
+    );
+    return twice ? "ช่วงเข้า–ออกซ้อนกัน" : null;
+  }
+
+  /** Moves the project's days; a stay that ran to its edge moves with that edge. */
+  function setDates(start_date: string, end_date: string) {
+    setForm((f) =>
+      f
+        ? {
+            ...f,
+            start_date,
+            end_date,
+            stays: f.stays.map((x) => ({
+              ...x,
+              start_date: x.start_date === f.start_date ? start_date : x.start_date,
+              end_date: x.end_date === f.end_date ? end_date : x.end_date,
+            })),
+          }
+        : f
+    );
+  }
+  const setStay = (at: Stay, patch: Partial<Stay>) =>
+    setForm((f) => (f ? { ...f, stays: f.stays.map((x) => (x === at ? { ...x, ...patch } : x)) } : f));
 
   const formCompany = form?.company_id ?? "";
   const formSite = form?.site_id ?? "";
@@ -296,7 +345,7 @@ export function SiteDutyView({
   const tq = techQuery.trim().toLowerCase();
   const pickable = technicians.filter(
     (t) =>
-      (t.active || form?.technician_ids.includes(t.id)) &&
+      (t.active || form?.stays.some((x) => x.technician_id === t.id)) &&
       (!tq || t.name.toLowerCase().includes(tq) || t.nickname?.toLowerCase().includes(tq))
   );
   const link = form ? mapLink(form.map_url) : null;
@@ -305,7 +354,7 @@ export function SiteDutyView({
     <div>
       <PageHeader
         title="มอบหมาย Site-Duty"
-        subtitle="ขอตัวช่างไปทำงานที่ไซต์โครงการ — คิวงานของช่างจะถูกล็อกตลอดช่วงวันที่กำหนด"
+        subtitle="ขอตัวช่างไปทำงานที่ไซต์โครงการ — คิวงานของช่างจะถูกล็อกเฉพาะวันที่อยู่ไซต์ ตามวันเข้า–ออกของแต่ละคน"
       >
         <Button onClick={openCreate}>
           <Plus className="h-4 w-4" /> มอบหมาย Site-Duty
@@ -316,7 +365,7 @@ export function SiteDutyView({
         <EmptyState
           icon={Construction}
           title="ยังไม่มี Site-Duty"
-          description="เลือกโครงการ ไซต์งาน ช่วงวันที่ และช่าง ระบบจะล็อกคิวงานของช่างให้"
+          description="เลือกโครงการ ไซต์งาน ช่วงวันที่ และวันเข้า–ออกของช่าง ระบบจะล็อกคิวงานของช่างให้"
           action={
             <Button onClick={openCreate}>
               <Plus className="h-4 w-4" /> มอบหมาย Site-Duty
@@ -358,6 +407,7 @@ export function SiteDutyView({
               {shown.map((d) => {
                 const w = whenOf(d);
                 const company = companyOf(d);
+                const here = peopleOf(d.stays.filter((x) => x.start_date <= today && x.end_date >= today)).length;
                 return (
                   <li
                     key={d.id}
@@ -370,8 +420,10 @@ export function SiteDutyView({
                       <div className="min-w-0 flex-1">
                         <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                           <span className="break-words font-semibold">{d.project_code}</span>
-                          <Badge tone={WHEN[w].tone}>
-                            {w === "past" ? null : <Lock className="h-3 w-3" />} {WHEN[w].badge}
+                          {/* On now, but everyone may have gone home between stays. */}
+                          <Badge tone={w === "now" && !here ? "info" : WHEN[w].tone}>
+                            {w === "past" || (w === "now" && !here) ? null : <Lock className="h-3 w-3" />}{" "}
+                            {w !== "now" ? WHEN[w].badge : here ? `อยู่ไซต์ ${here} คน` : "วันนี้ไม่มีช่างอยู่ไซต์"}
                           </Badge>
                         </div>
                         <div className="mt-1 space-y-0.5 text-sm text-muted-foreground">
@@ -417,22 +469,29 @@ export function SiteDutyView({
                         </Button>
                       </div>
                     </div>
-                    <div className="flex flex-wrap gap-1">
-                      {d.technicianIds.map((id) => {
+                    <ul className="space-y-1">
+                      {peopleOf(d.stays).map((id) => {
                         const t = techById.get(id);
                         if (!t) return null;
+                        const own = d.stays.filter((x) => x.technician_id === id);
                         return (
-                          <span
-                            key={id}
-                            title={t.name}
-                            className="max-w-full truncate rounded-full px-2.5 py-0.5 text-xs font-medium"
-                            style={{ backgroundColor: techColor(t), color: textOn(techColor(t)) }}
-                          >
-                            {shortName(t)}
-                          </span>
+                          <li key={id} className="flex items-start gap-2 text-xs">
+                            <span
+                              title={t.name}
+                              className="max-w-[45%] shrink-0 truncate rounded-full px-2.5 py-0.5 font-medium"
+                              style={{ backgroundColor: techColor(t), color: textOn(techColor(t)) }}
+                            >
+                              {shortName(t)}
+                            </span>
+                            <span className="min-w-0 break-words py-0.5 text-muted-foreground">
+                              {own.length === 1 && own[0].start_date === d.start_date && own[0].end_date === d.end_date
+                                ? "ตลอดโครงการ"
+                                : `เข้า–ออก ${staysLabel(own)}`}
+                            </span>
+                          </li>
                         );
                       })}
-                    </div>
+                    </ul>
                     {d.notes ? <p className="whitespace-pre-line break-words text-sm">{d.notes}</p> : null}
                     <div className="mt-auto flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
                       <span>{d.by ? `มอบหมายโดย ${d.by}` : ""}</span>
@@ -577,28 +636,28 @@ export function SiteDutyView({
             <div>
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div>
-                  <Label htmlFor="start_date">วันที่เริ่ม *</Label>
+                  <Label htmlFor="start_date">โครงการเริ่ม *</Label>
                   <DatePicker
                     id="start_date"
                     withTime={false}
                     value={toPicker(form.start_date)}
                     onChange={(v) => {
                       const start_date = v.slice(0, 10);
-                      set({
+                      setDates(
                         start_date,
-                        ...(!form.end_date || form.end_date < start_date ? { end_date: start_date } : {}),
-                      });
+                        !form.end_date || form.end_date < start_date ? start_date : form.end_date
+                      );
                     }}
                   />
                 </div>
                 <div>
-                  <Label htmlFor="end_date">วันที่สิ้นสุด *</Label>
+                  <Label htmlFor="end_date">โครงการสิ้นสุด *</Label>
                   <DatePicker
                     id="end_date"
                     withTime={false}
                     align="right"
                     value={toPicker(form.end_date)}
-                    onChange={(v) => set({ end_date: v.slice(0, 10) })}
+                    onChange={(v) => setDates(form.start_date, v.slice(0, 10))}
                   />
                 </div>
               </div>
@@ -613,7 +672,7 @@ export function SiteDutyView({
               <div className="flex flex-wrap items-baseline justify-between gap-x-3">
                 <Label htmlFor="tech_search">ช่าง *</Label>
                 <span className="text-xs text-muted-foreground">
-                  เลือกแล้ว {form.technician_ids.length} คน
+                  เลือกแล้ว {peopleOf(form.stays).length} คน
                 </span>
               </div>
               {datesReady ? (
@@ -637,35 +696,32 @@ export function SiteDutyView({
                       <li className="px-3 py-6 text-center text-sm text-muted-foreground">ไม่พบช่างที่ค้นหา</li>
                     ) : (
                       pickable.map((t) => {
-                        const on = form.technician_ids.includes(t.id);
-                        const clashes = clashesOf(t.id);
+                        const on = form.stays.some((x) => x.technician_id === t.id);
+                        const clashes = clashesOf(t.id, form.start_date, form.end_date);
                         const blocked = clashes.some((c) => c.blocks);
                         return (
                           <li key={t.id}>
                             <label
-                              className={cn(
-                                "flex min-h-(--control-h) items-start gap-3 px-3 py-2",
-                                blocked && !on
-                                  ? "cursor-not-allowed"
-                                  : "cursor-pointer hover:bg-muted/40 active:bg-muted/70"
-                              )}
+                              className="flex min-h-(--control-h) cursor-pointer items-start gap-3 px-3 py-2 hover:bg-muted/40 active:bg-muted/70"
                             >
                               <input
                                 type="checkbox"
                                 checked={on}
-                                // One already ticked can always be unticked.
-                                disabled={blocked && !on}
                                 onChange={() =>
                                   set({
-                                    technician_ids: on
-                                      ? form.technician_ids.filter((x) => x !== t.id)
-                                      : [...form.technician_ids, t.id],
+                                    // The whole project to begin with; their own days are set below.
+                                    stays: on
+                                      ? form.stays.filter((x) => x.technician_id !== t.id)
+                                      : [
+                                          ...form.stays,
+                                          { technician_id: t.id, start_date: form.start_date, end_date: form.end_date },
+                                        ],
                                   })
                                 }
                                 className="mt-0.5 h-4 w-4 shrink-0 accent-primary pointer-coarse:h-5 pointer-coarse:w-5"
                               />
                               <span className="min-w-0 flex-1 text-sm">
-                                <span className={cn("font-medium", blocked && !on && "text-muted-foreground")}>
+                                <span className="font-medium">
                                   {shortName(t)}
                                 </span>
                                 {t.nickname ? (
@@ -683,10 +739,10 @@ export function SiteDutyView({
                                 ) : null}
                               </span>
                               <Badge
-                                tone={blocked ? "danger" : clashes.length ? "warning" : "success"}
+                                tone={clashes.length ? "warning" : "success"}
                                 className="shrink-0"
                               >
-                                {blocked ? "ไม่ว่าง" : clashes.length ? "ลา/กิจกรรม" : "ว่าง"}
+                                {blocked ? "ไม่ว่างบางวัน" : clashes.length ? "ลา/กิจกรรม" : "ว่าง"}
                               </Badge>
                             </label>
                           </li>
@@ -695,7 +751,7 @@ export function SiteDutyView({
                     )}
                   </ul>
                   <p className="mt-1 text-xs text-muted-foreground">
-                    ช่างที่มีใบงานหรือ Site-Duty อื่นในช่วงนี้เลือกไม่ได้ — ให้ผู้จ่ายงานย้ายงานก่อน
+                    ช่างที่ไม่ว่างบางวันเลือกได้ แต่วันเข้า–ออกต้องไม่ตรงกับใบงานหรือ Site-Duty อื่น
                   </p>
                 </>
               ) : (
@@ -704,6 +760,86 @@ export function SiteDutyView({
                 </p>
               )}
             </div>
+
+            {datesReady && form.stays.length ? (
+              <div>
+                <div className="mb-1 text-sm font-medium">วันเข้า–ออกของช่าง *</div>
+                <ul className="divide-y divide-border rounded-md border border-border">
+                  {peopleOf(form.stays).map((id) => (
+                    <li key={id} className="space-y-2 px-3 py-3">
+                      <div className="text-sm font-medium">{nameOf(id)}</div>
+                      {form.stays.map((x, i) => {
+                        if (x.technician_id !== id) return null;
+                        const problem = stayProblem(x);
+                        const clashes = stayClashes(x).filter((c) => c.blocks);
+                        const several = form.stays.some((y) => y !== x && y.technician_id === id);
+                        return (
+                          <div key={i}>
+                            <div className="flex items-end gap-2">
+                              <div className="grid min-w-0 flex-1 grid-cols-2 gap-2">
+                                <div className="min-w-0">
+                                  <Label htmlFor={`stay-in-${i}`}>เข้า</Label>
+                                  <DatePicker
+                                    id={`stay-in-${i}`}
+                                    withTime={false}
+                                    value={toPicker(x.start_date)}
+                                    onChange={(v) => setStay(x, { start_date: v.slice(0, 10) })}
+                                  />
+                                </div>
+                                <div className="min-w-0">
+                                  <Label htmlFor={`stay-out-${i}`}>ออก</Label>
+                                  <DatePicker
+                                    id={`stay-out-${i}`}
+                                    withTime={false}
+                                    align="right"
+                                    value={toPicker(x.end_date)}
+                                    onChange={(v) => setStay(x, { end_date: v.slice(0, 10) })}
+                                  />
+                                </div>
+                              </div>
+                              {several ? (
+                                <Button
+                                  type="button"
+                                  variant="ghost"
+                                  size="icon"
+                                  aria-label={`ลบช่วงเข้า–ออกนี้ของ ${nameOf(id)}`}
+                                  title="ลบช่วงนี้"
+                                  onClick={(e) => {
+                                    set({ stays: form.stays.filter((y) => y !== x) });
+                                    markEdited(e.currentTarget.form);
+                                  }}
+                                >
+                                  <X className="h-4 w-4" />
+                                </Button>
+                              ) : null}
+                            </div>
+                            {problem ? <p className="mt-1 text-xs text-destructive">{problem}</p> : null}
+                            {clashes.map((c, n) => (
+                              <p key={n} className="mt-1 break-words text-xs text-destructive">
+                                ชนกับ {c.label}
+                              </p>
+                            ))}
+                          </div>
+                        );
+                      })}
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          set({ stays: [...form.stays, { technician_id: id, start_date: "", end_date: "" }] });
+                          markEdited(e.currentTarget.form);
+                        }}
+                        className="inline-flex items-center gap-1 rounded py-1 text-xs font-medium text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:min-h-11 pointer-coarse:text-sm"
+                      >
+                        <Plus className="h-3.5 w-3.5" /> เพิ่มช่วงเข้า–ออก
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+                <p className="mt-1 text-xs text-muted-foreground">
+                  ล็อกคิวเฉพาะวันที่อยู่ไซต์ นับทั้งวันเข้าและวันออก — นอกช่วงนี้จ่ายงานให้ช่างได้ตามปกติ
+                </p>
+              </div>
+            ) : null}
 
             <div>
               <Label htmlFor="notes">หมายเหตุ</Label>
@@ -730,6 +866,10 @@ export function SiteDutyView({
     </div>
   );
 }
+
+/** A button fires no change event, and the dialog's discard check listens for one. */
+const markEdited = (form: HTMLFormElement | null) =>
+  form?.dispatchEvent(new Event("change", { bubbles: true }));
 
 /** Under a picker: type a new one instead, or go back to the list. */
 function NewToggle({ on, label, onClick }: { on: boolean; label: string; onClick: () => void }) {

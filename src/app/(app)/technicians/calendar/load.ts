@@ -2,7 +2,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { rows } from "@/lib/data";
 import { ASSIGNABLE_TYPES, assignableLabel } from "@/lib/activity-types";
 import { bangkokDay, fmtTime } from "@/lib/format";
-import { siteDutyLabel } from "@/lib/site-duty";
+import { siteDutyLabel, type Stay } from "@/lib/site-duty";
 import { statusMeta, woCode } from "../../work-orders/constants";
 import type { CalEntry, CalTech, CalTeam, DayOff } from "./technician-calendar";
 
@@ -24,8 +24,8 @@ export type CalendarData = {
  *
  * A technician is on a job either as its owner (work_orders.technician_id) or
  * as crew (work_order_technicians), and on a meeting,
- * course or exam through activity_technicians. A site-duty (0079) books everyone on it for every one
- * of its days. All of these are folded into one list of entries, each
+ * course or exam through activity_technicians. A site-duty (0079) books each technician on it for the
+ * days of their own stays. All of these are folded into one list of entries, each
  * carrying the people on it; the browser does the filtering, because the
  * whole of it is a few hundred rows and every filter change would otherwise
  * be a round trip.
@@ -93,8 +93,8 @@ export async function loadCalendarData(
     .from("site_duties")
     .select(
       selfId
-        ? "id, project_code, start_date, end_date, sites(name), site_duty_technicians!inner(technician_id)"
-        : "id, project_code, start_date, end_date, sites(name), site_duty_technicians(technician_id)"
+        ? "id, project_code, sites(name), site_duty_technicians!inner(technician_id, start_date, end_date)"
+        : "id, project_code, sites(name), site_duty_technicians(technician_id, start_date, end_date)"
     )
     .eq("org_id", orgId)
     .order("start_date", { ascending: false })
@@ -207,30 +207,34 @@ export async function loadCalendarData(
   type DutyRow = {
     id: string;
     project_code: string;
-    start_date: string;
-    end_date: string;
     sites: unknown;
-    site_duty_technicians: { technician_id: string }[];
+    site_duty_technicians: Stay[];
   };
   // Read like the days off: without its table the rest still opens.
   if (dutyRes.error) console.error("[technicians/calendar] site-duty:", dutyRes.error.message);
   for (const d of (dutyRes.error ? [] : dutyRes.data ?? []) as unknown as DutyRow[]) {
-    entries.push({
-      id: `d-${d.id}`,
+    // Those there on the same days share an entry.
+    const groups = new Map<string, Stay[]>();
+    for (const s of d.site_duty_technicians) {
+      const key = `${s.start_date}_${s.end_date}`;
+      groups.set(key, [...(groups.get(key) ?? []), s]);
+    }
+    for (const [key, stays] of groups) entries.push({
+      id: `d-${d.id}-${key}`,
       kind: "duty",
-      start: d.start_date,
-      end: d.end_date,
+      start: stays[0].start_date,
+      end: stays[0].end_date,
       startTime: null,
       endTime: null,
       // Only a Project Manager can open its page; here it just shows.
       href: null,
       label: siteDutyLabel(d),
-      statusLabel: d.end_date < today ? "Site-Duty จบแล้ว" : "ล็อกคิว",
-      tone: d.end_date < today ? "muted" : "danger",
-      closed: d.end_date < today,
+      statusLabel: stays[0].end_date < today ? "ออกจากไซต์แล้ว" : "ล็อกคิว",
+      tone: stays[0].end_date < today ? "muted" : "danger",
+      closed: stays[0].end_date < today,
       board: null,
       site: null,
-      people: d.site_duty_technicians.map((t) => t.technician_id),
+      people: stays.map((s) => s.technician_id),
     });
   }
 

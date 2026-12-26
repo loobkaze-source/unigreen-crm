@@ -17,9 +17,9 @@ type JobRow = {
   scheduled_end: string | null;
   work_order_technicians: { technician_id: string }[];
 };
-type DutyRow = Omit<Duty, "technicianIds" | "by"> & {
+type DutyRow = Omit<Duty, "stays" | "by"> & {
   profiles: { full_name: string | null } | null;
-  site_duty_technicians: { technician_id: string }[];
+  site_duty_technicians: Duty["stays"];
 };
 
 /** มอบหมาย Site-Duty — a Project Manager takes technicians for a project site. */
@@ -34,7 +34,7 @@ export default async function SiteDutyPage() {
         supabase
           .from("site_duties")
           .select(
-            "id, project_code, site_id, map_url, start_date, end_date, notes, profiles(full_name), site_duty_technicians(technician_id)"
+            "id, project_code, site_id, map_url, start_date, end_date, notes, profiles(full_name), site_duty_technicians(technician_id, start_date, end_date)"
           )
           .eq("org_id", org.id)
           .order("start_date", { ascending: false })
@@ -56,8 +56,8 @@ export default async function SiteDutyPage() {
       .select("id, name, nickname, color, active")
       .eq("org_id", org.id)
       .order("name"),
-    // The jobs that hold a technician's days: the same ones save_site_duty
-    // refuses over (0079). Shown so the refusal does not come as a surprise.
+    // The jobs that hold a technician's days: the same ones save_site_duty_stays
+    // refuses over (0084). Shown so the refusal does not come as a surprise.
     fetchAll<JobRow>(
       () =>
         supabase
@@ -124,7 +124,7 @@ export default async function SiteDutyPage() {
       duties={duties.map(({ profiles, site_duty_technicians, ...d }) => ({
         ...d,
         by: profiles?.full_name ?? null,
-        technicianIds: site_duty_technicians.map((t) => t.technician_id),
+        stays: site_duty_technicians.sort((a, b) => a.start_date.localeCompare(b.start_date)),
       }))}
       companies={companies}
       sites={sites}

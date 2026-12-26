@@ -126,12 +126,12 @@ export default async function MyJobsPage() {
     supabase
       .from("site_duties")
       .select(
-        "id, project_code, map_url, start_date, end_date, notes, sites(name, address), site_duty_technicians!inner(technician_id)"
+        "id, project_code, map_url, notes, sites(name, address), site_duty_technicians!inner(technician_id, start_date, end_date)"
       )
       .eq("org_id", org.id)
       .eq("site_duty_technicians.technician_id", tech.id)
-      .gte("end_date", bangkokDay(new Date()))
-      .order("start_date"),
+      // Their own stays, the ones not over.
+      .gte("site_duty_technicians.end_date", bangkokDay(new Date())),
     // Meetings, courses and exams they are to attend: on now, today's, those
     // ahead, and any still without a date.
     supabase
