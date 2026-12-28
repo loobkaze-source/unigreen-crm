@@ -30,9 +30,8 @@ import {
   woCode,
   jobClassLabel,
   billingMeta,
-  typeLabel,
 } from "../work-orders/constants";
-import { CASE_STATUS, caseStatusMeta } from "../cases/constants";
+import { CASE_STATUS, caseStatusMeta, caseTypeLabel } from "../cases/constants";
 import type { CaseStatus, SlaPriority } from "@/lib/database.types";
 import { slaMeta, slaState } from "@/lib/sla";
 import { SlaStateBadge } from "@/components/app/sla-state-badge";
@@ -560,7 +559,7 @@ export function ServiceBoardView({
                       onClick={() => pickCases(() => setCaseType(t))}
                       count={caseByShow.filter((c) => c.case_type === t).length}
                     >
-                      {typeLabel(t)}
+                      {caseTypeLabel(t)}
                     </Chip>
                   ))}
                 </ChipRow>
@@ -583,7 +582,7 @@ export function ServiceBoardView({
                           {caseCode(c)}
                         </span>
                         <Badge tone={s.tone}>{s.label}</Badge>
-                        {c.case_type ? <Badge tone="info">{typeLabel(c.case_type)}</Badge> : null}
+                        {c.case_type ? <Badge tone="info">{caseTypeLabel(c.case_type)}</Badge> : null}
                         {(() => {
                           const p = slaMeta(c.sla_priority);
                           if (!p) return null;

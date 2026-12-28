@@ -10,7 +10,7 @@
 import type { ReportJob, ReportSummary, TechReport } from "@/lib/work-report";
 import { LONG_JOB_NOTE, TH_WEEKDAYS_SHORT, daysBetween, dmy, periodLabel, weekday, type Period } from "@/lib/report-period";
 import { bangkokDay, fmtDateTime, fmtTime } from "@/lib/format";
-import { statusMeta, woCode } from "@/app/(app)/work-orders/constants";
+import { jobClassShort, statusMeta, woCode } from "@/app/(app)/work-orders/constants";
 import type { WorkOrderStatus } from "@/lib/database.types";
 
 export type Cell = string | number | null;
@@ -29,7 +29,7 @@ export function finishText(j: ReportJob): string {
 export const roleLabel = (r: ReportJob["role"]) => (r === "lead" ? "หัวหน้างาน" : "ผู้ช่วย");
 
 const JOB_HEAD = [
-  "วันที่", "วัน", "วันหยุด/ลา", "เลขที่งาน", "งาน", "ลูกค้า", "สถานที่", "CM/PM", "สถานะ",
+  "วันที่", "วัน", "วันหยุด/ลา", "เลขที่งาน", "งาน", "ลูกค้า", "สถานที่", "CM/PM/ติดตั้ง", "สถานะ",
   "บทบาท", "ด่วน", "นัดหมาย", "เริ่มงาน", "เสร็จงาน", "ชั่วโมง", "หมายเหตุเวลา", "ระยะทาง (กม.)", "ทำร่วมกับ",
 ];
 
@@ -42,7 +42,7 @@ function jobCells(j: ReportJob, dayOff: string | null): Cell[] {
     j.title,
     j.company ?? "",
     j.site ?? "",
-    j.jobClass ?? "",
+    jobClassShort(j.jobClass),
     statusMeta(j.status as WorkOrderStatus).label,
     roleLabel(j.role),
     j.urgent ? "ด่วน" : "",

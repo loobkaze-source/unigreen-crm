@@ -570,7 +570,7 @@ export function WorkOrderModal({
           <Label htmlFor={source === "case" ? "case_id" : "contract_id"}>งานนี้มาจาก</Label>
           <div role="group" aria-label="งานนี้มาจาก" className="mb-2 flex flex-wrap gap-2">
             {([
-              { key: "case", label: "เคส (แจ้งซ่อม)" },
+              { key: "case", label: "เคส (แจ้งซ่อม, งานโครงการ)" },
               { key: "contract", label: "สัญญาบริการ" },
             ] as const).map((s) => (
               // A form control, so the full height of one under a thumb.
@@ -699,7 +699,7 @@ export function WorkOrderModal({
 
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
           <div className="min-w-0">
-            <Label htmlFor="job_class">ประเภทงาน (CM/PM)</Label>
+            <Label htmlFor="job_class">ประเภทงาน (CM/PM/ติดตั้ง)</Label>
             <Select id="job_class" value={form.job_class} onChange={(e) => set("job_class", e.target.value)}>
               <option value="">— ไม่ระบุ —</option>
               {WO_JOB_CLASS.map((j) => (

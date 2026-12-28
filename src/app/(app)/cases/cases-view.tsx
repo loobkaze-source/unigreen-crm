@@ -54,12 +54,14 @@ import { bangkokInputToIso, fmtDate, fmtDateTime, isoToBangkokInput } from "@/li
 import {
   CASE_DEPTS,
   CASE_STATUS,
+  caseTypeLabel,
+  caseTypeOptions,
   DEFAULT_CASE_DEPT,
   caseStatusMeta,
   type CaseDept,
 } from "./constants";
 import { useStoredChoice } from "@/lib/use-stored-choice";
-import { SEEKING, WO_BILLING, billingBadgeText, billingMeta, typeLabel, woTypeOptions } from "../work-orders/constants";
+import { SEEKING, WO_BILLING, billingBadgeText, billingMeta } from "../work-orders/constants";
 import {
   saveCase,
   deleteCase,
@@ -395,8 +397,8 @@ export function CasesView({
       {
         key: "case_type",
         header: "ประเภท",
-        sortAccessor: (c) => (c.case_type ? typeLabel(c.case_type) : ""),
-        filter: { kind: "text", accessor: (c) => (c.case_type ? typeLabel(c.case_type) : "") },
+        sortAccessor: (c) => (c.case_type ? caseTypeLabel(c.case_type) : ""),
+        filter: { kind: "text", accessor: (c) => (c.case_type ? caseTypeLabel(c.case_type) : "") },
       },
       {
         key: "employee",
@@ -750,7 +752,7 @@ export function CasesView({
                 const where = [
                   companyName(c.company_id),
                   siteName(c.site_id),
-                  c.case_type ? typeLabel(c.case_type) : null,
+                  c.case_type ? caseTypeLabel(c.case_type) : null,
                   c.employee,
                 ]
                   .filter(Boolean)
@@ -925,7 +927,7 @@ export function CasesView({
                         {companyName(c.company_id) || "—"}
                       </td>
                       <td className="px-4 py-3 text-muted-foreground">
-                        {c.case_type ? typeLabel(c.case_type) : "—"}
+                        {c.case_type ? caseTypeLabel(c.case_type) : "—"}
                       </td>
                       <td className="px-4 py-3 text-muted-foreground">{c.employee || "—"}</td>
                       <td className="px-4 py-3 text-muted-foreground">
@@ -1087,14 +1089,14 @@ export function CasesView({
             </div>
             <div className="min-w-0">
               <Label htmlFor="case_type">ประเภท</Label>
-              {/* The same list as a job's type, so a job raised from the case
-                  starts on the right system. */}
+              {/* A job's types plus Project. A job raised from the case starts
+                  on the same system, when the case names one. */}
               <Combobox
                 id="case_type"
                 value={form.case_type}
                 onChange={(v) => setForm({ ...form, case_type: v })}
                 placeholder="— เลือกประเภท —"
-                options={woTypeOptions(form.case_type)}
+                options={caseTypeOptions(form.case_type)}
               />
             </div>
             <div className="min-w-0">

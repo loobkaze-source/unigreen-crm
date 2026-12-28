@@ -238,7 +238,7 @@ export interface TechnicianTeam {
 }
 
 /** งานซ่อมแก้ไข (CM) หรือ บำรุงรักษาเชิงป้องกัน (PM). */
-export type WorkOrderJobClass = "CM" | "PM";
+export type WorkOrderJobClass = "CM" | "PM" | "INSTALL";
 /** อยู่ในประกัน · ในสัญญาบำรุงรักษา · หรือเก็บเงินลูกค้า (ข้อ 6–8 ในใบรายงานการซ่อม). */
 export type WorkOrderBilling = "warranty" | "contract" | "paid";
 

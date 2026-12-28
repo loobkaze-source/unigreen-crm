@@ -39,9 +39,9 @@ import { bangkokInputToIso, fmtDate, fmtDateTime, isoToBangkokInput } from "@/li
 import { createClient } from "@/lib/supabase/client";
 import { shrinkImage } from "@/lib/image";
 import { canMoveCase } from "@/lib/case-status";
-import { CASE_STATUS, caseStatusMeta } from "../constants";
+import { CASE_STATUS, caseStatusMeta, caseTypeOptions } from "../constants";
 import { AcceptMark } from "../../work-orders/accept-mark";
-import { SEEKING, billingBadgeText, billingMeta, seekingTech, statusMeta as woStatusMeta, woCode, woTypeOptions } from "../../work-orders/constants";
+import { SEEKING, billingBadgeText, billingMeta, seekingTech, statusMeta as woStatusMeta, woCode } from "../../work-orders/constants";
 import {
   saveCase,
   updateCaseStatus,
@@ -545,7 +545,7 @@ export function CaseDetail({
                     onChange={(v) => set("case_type", v)}
                     disabled={!canManage}
                     placeholder="— เลือกประเภท —"
-                    options={woTypeOptions(form.case_type)}
+                    options={caseTypeOptions(form.case_type)}
                   />
                 </div>
                 <div>

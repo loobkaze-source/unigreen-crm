@@ -10,7 +10,7 @@ import { bangkokInputToIso } from "@/lib/format";
 import { projectEngineerIds } from "@/lib/project-engineers";
 import { siteDutyLock } from "@/lib/site-duty";
 import { SERVICE_BOARDS } from "@/lib/departments";
-import { DECLINABLE_STATUSES, DEFAULT_WO_TYPE, WORK_DONE, seekingTech, woCode } from "./constants";
+import { DECLINABLE_STATUSES, DEFAULT_WO_TYPE, WORK_DONE, WO_JOB_CLASS, seekingTech, woCode } from "./constants";
 import { ASSIGNABLE_STATUSES } from "./suggest";
 import {
   loadJobSnapshot,
@@ -232,7 +232,7 @@ export async function saveWorkOrder(input: WorkOrderInput): Promise<ActionResult
       startIso
     ),
     priority: input.priority || "normal",
-    job_class: oneOf(input.job_class, ["CM", "PM"]),
+    job_class: oneOf(input.job_class, WO_JOB_CLASS.map((j) => j.value)),
     billing: oneOf(input.billing, ["warranty", "contract", "paid"]),
     asset_id: assetIds[0] ?? null, // keep the single column pointing at the first
     board_key: oneOf(input.board_key, SERVICE_BOARDS.map((b) => b.value)),

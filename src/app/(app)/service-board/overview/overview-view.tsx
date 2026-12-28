@@ -12,7 +12,7 @@ import { SERVICE_BOARDS } from "@/lib/departments";
 import { addMonths, dmy, monthOf, periodDays } from "@/lib/report-period";
 import { REGIONS, regionLabel, regionOf, type Region } from "@/lib/thai-region";
 import { cn } from "@/lib/utils";
-import { WO_TYPES } from "../../work-orders/constants";
+import { CASE_TYPES } from "../../cases/constants";
 import { TAB_STRIP, tabClass } from "../tab-styles";
 import { parseBoardUi, readBoardUiCookie, saveBoardUi } from "../ui-state";
 import type { OverviewCase, OverviewJob, OverviewTech } from "./load";
@@ -51,8 +51,8 @@ type RegionKey = Region | typeof UNKNOWN;
 const regionKey = (province: string | null): RegionKey => regionOf(province) ?? UNKNOWN;
 const regionName = (r: RegionKey) => (r === UNKNOWN ? UNKNOWN_LABEL : regionLabel(r));
 /** Old cases hold free text here; whatever is not a listed type is อื่นๆ. */
-const typeKey = (t: string | null) => (WO_TYPES.some((x) => x.value === t) ? (t as string) : OTHER);
-const typeName = (k: string) => WO_TYPES.find((x) => x.value === k)?.label ?? "อื่นๆ / ไม่ระบุ";
+const typeKey = (t: string | null) => (CASE_TYPES.some((x) => x.value === t) ? (t as string) : OTHER);
+const typeName = (k: string) => CASE_TYPES.find((x) => x.value === k)?.label ?? "อื่นๆ / ไม่ระบุ";
 
 const TH_MONTH = ["ม.ค.", "ก.พ.", "มี.ค.", "เม.ย.", "พ.ค.", "มิ.ย.", "ก.ค.", "ส.ค.", "ก.ย.", "ต.ค.", "พ.ย.", "ธ.ค."];
 const monthLabel = (ym: string) => `${TH_MONTH[+ym.slice(5, 7) - 1]} ${ym.slice(2, 4)}`;
@@ -155,7 +155,7 @@ export function OverviewView({
   const provinceOptions = byProvince.map((p) => p.key).sort((a, b) => a.localeCompare(b, "th"));
   const typeOptions = useMemo(() => {
     const present = new Set(cases.map((c) => typeKey(c.type)));
-    return [...WO_TYPES.map((t) => t.value as string), OTHER].filter((t) => present.has(t));
+    return [...CASE_TYPES.map((t) => t.value), OTHER].filter((t) => present.has(t));
   }, [cases]);
 
   // By day for a single month, by month for anything longer.

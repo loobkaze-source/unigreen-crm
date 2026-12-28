@@ -42,6 +42,7 @@ import {
   WO_TYPES,
   billingMeta,
   jobClassLabel,
+  jobClassShort,
   priorityMeta,
   SEEKING,
   billingBadgeText,
@@ -890,7 +891,7 @@ function JobCard({
           {/* What the table's ประเภท column holds: the system, CM / PM, and
               who pays — in words: status and priority are the card's badges. */}
           <span className="truncate">
-            {[typeLabel(w.type), w.job_class, billingMeta(w.billing)?.label]
+            {[typeLabel(w.type), jobClassShort(w.job_class), billingMeta(w.billing)?.label]
               .filter(Boolean)
               .join(" · ")}
           </span>

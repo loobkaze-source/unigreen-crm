@@ -73,8 +73,9 @@ export const WO_PRIORITIES: { value: WorkOrderPriority; label: string; tone: Ton
 ];
 
 export const WO_JOB_CLASS = [
-  { value: "CM", label: "CM (ซ่อมแก้ไข)" },
-  { value: "PM", label: "PM (บำรุงรักษาเชิงป้องกัน)" },
+  { value: "CM", label: "CM (ซ่อมแก้ไข)", short: "CM" },
+  { value: "PM", label: "PM (บำรุงรักษาเชิงป้องกัน)", short: "PM" },
+  { value: "INSTALL", label: "งานติดตั้ง", short: "ติดตั้ง" },
 ] as const;
 
 export const WO_BILLING = [
@@ -101,6 +102,9 @@ export const workKindLabel = (v: string) =>
 
 export const jobClassLabel = (v: string | null) =>
   WO_JOB_CLASS.find((x) => x.value === v)?.label ?? v ?? "";
+/** For a tight line or a report column, where the full label would not fit. */
+export const jobClassShort = (v: string | null) =>
+  WO_JOB_CLASS.find((x) => x.value === v)?.short ?? v ?? "";
 export const billingMeta = (v: string | null) =>
   WO_BILLING.find((x) => x.value === v);
 /** A charge as its badge reads: มีค่าซ่อม carries a banknote so it is seen at a glance. */

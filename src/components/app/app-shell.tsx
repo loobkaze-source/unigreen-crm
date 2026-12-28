@@ -110,7 +110,7 @@ const NAV_SECTIONS: { label: string | null; items: NavItem[] }[] = [
     label: "งานบริการ",
     items: [
       { href: "/service-board", label: "Service Board", tab: "บอร์ด", icon: ClipboardList },
-      { href: "/cases", label: "เคส (แจ้งซ่อม)", tab: "เคส", icon: LifeBuoy },
+      { href: "/cases", label: "เคส (แจ้งซ่อม, งานโครงการ)", tab: "เคส", icon: LifeBuoy },
       { href: "/work-orders", label: "ใบงาน (แจกงานซ่อม/บริการ)", tab: "ใบงาน", icon: Wrench },
       // Project Managers only: takes technicians for a project site.
       { href: "/site-duty", label: "มอบหมาย Site-Duty", tab: "Site-Duty", icon: Construction },
