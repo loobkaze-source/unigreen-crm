@@ -23,7 +23,7 @@ import { warrantyEnd, warrantyState } from "@/lib/warranty";
 import { assetCode } from "@/lib/asset";
 import { bangkokDay, fmtDate } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import { statusMeta, typeLabel, woCode, jobClassLabel } from "../../work-orders/constants";
+import { statusMeta, typeLabel, woCode, jobClassesShort } from "../../work-orders/constants";
 import { AssetStatusControl } from "./status-control";
 import { requireFullAccess } from "@/lib/page-access";
 
@@ -102,7 +102,7 @@ export default async function AssetLifetimePage({
   );
 
   const repairs = workOrders.filter(
-    (w) => w.job_class === "CM" || w.type === "repair"
+    (w) => w.job_classes.includes("CM") || w.type === "repair"
   );
   const partsByWo = new Map<string, PartRow[]>();
   for (const p of parts) {
@@ -152,14 +152,14 @@ export default async function AssetLifetimePage({
       date: bangkokDay(w.scheduled_start || w.created_at),
       icon: Wrench,
       tone:
-        w.job_class === "CM" || w.type === "repair"
+        w.job_classes.includes("CM") || w.type === "repair"
           ? "bg-amber-100 text-amber-700 dark:bg-amber-950/60 dark:text-amber-400"
           : "bg-accent text-accent-foreground",
       title: `${woCode(w)} · ${w.title}`,
       detail: (
         <span className="flex flex-wrap items-center gap-1.5">
           <span>{typeLabel(w.type)}</span>
-          {w.job_class ? <span>· {jobClassLabel(w.job_class)}</span> : null}
+          {w.job_classes.length ? <span>· {jobClassesShort(w.job_classes)}</span> : null}
           <Badge tone={meta.tone}>{meta.label}</Badge>
           {woParts.length ? (
             <span className="text-muted-foreground">

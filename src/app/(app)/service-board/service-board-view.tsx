@@ -76,7 +76,7 @@ type WO = {
   status: string;
   board_key: string | null;
   scheduled_start: string | null;
-  job_class: string | null;
+  job_classes: string[];
   billing: string | null;
   technician_id: string | null;
   site: string | null;
@@ -257,7 +257,7 @@ export function ServiceBoardView({
     () => workOrders.filter((w) => w.board_key === active),
     [workOrders, active]
   );
-  const woByClass = boardWOs.filter((w) => woClass === "all" || w.job_class === woClass);
+  const woByClass = boardWOs.filter((w) => woClass === "all" || w.job_classes.includes(woClass));
   const woByShow = boardWOs.filter((w) => woShow === "all" || w.status === woShow);
   const woWords = woQuery.trim().toLowerCase();
   const woFound = (w: WO) => {
@@ -270,10 +270,10 @@ export function ServiceBoardView({
       .includes(woWords);
   };
   const shownWOs = woByShow.filter(
-    (w) => (woClass === "all" || w.job_class === woClass) && woFound(w)
+    (w) => (woClass === "all" || w.job_classes.includes(woClass)) && woFound(w)
   );
   const woStatuses = WO_STATUSES.filter((s) => boardWOs.some((w) => w.status === s.value));
-  const woClasses = WO_JOB_CLASS.filter((j) => boardWOs.some((w) => w.job_class === j.value));
+  const woClasses = WO_JOB_CLASS.filter((j) => boardWOs.some((w) => w.job_classes.includes(j.value)));
   const pickWOs = (f: () => void) => {
     f();
     setWoLimit(PAGE);
@@ -671,7 +671,7 @@ export function ServiceBoardView({
                       key={j.value}
                       active={woClass === j.value}
                       onClick={() => pickWOs(() => setWoClass(j.value))}
-                      count={woByShow.filter((w) => w.job_class === j.value).length}
+                      count={woByShow.filter((w) => w.job_classes.includes(j.value)).length}
                     >
                       {j.label}
                     </Chip>
@@ -697,7 +697,9 @@ export function ServiceBoardView({
                           {woCode(w)}
                         </span>
                         <Badge tone={s.tone}>{s.label}</Badge>
-                        {w.job_class ? <Badge tone="info">{jobClassLabel(w.job_class)}</Badge> : null}
+                        {w.job_classes.map((j) => (
+                          <Badge key={j} tone="info">{jobClassLabel(j)}</Badge>
+                        ))}
                         {bm ? <Badge tone={bm.tone}>{bm.label}</Badge> : null}
                       </div>
                       <LinkPendingLabel className={cn(ROW_TITLE, "mt-1")}>{w.title}</LinkPendingLabel>

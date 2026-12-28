@@ -29,7 +29,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { LinkPending } from "@/components/ui/link-pending";
 import { cn } from "@/lib/utils";
 import { fmtDateTime } from "@/lib/format";
-import { statusMeta, priorityMeta, typeLabel, woCode, jobClassLabel } from "../work-orders/constants";
+import { statusMeta, priorityMeta, typeLabel, woCode, jobClassesShort } from "../work-orders/constants";
 import { createClient } from "@/lib/supabase/client";
 import { SignaturePad } from "@/components/app/signature-pad";
 import { DeclineDialog } from "@/components/app/decline-dialog";
@@ -50,7 +50,7 @@ export type Job = {
   status: WorkOrderStatus;
   type: WorkOrderType;
   priority: WorkOrderPriority;
-  job_class: string | null;
+  job_classes: string[];
   /** สังกัดงาน — the service board the job is filed under (SER, UNG…). */
   board: string | null;
   scheduled_start: string | null;
@@ -532,7 +532,7 @@ function JobCard({
             <div className="mt-1 break-words font-medium leading-snug">{job.title}</div>
             <div className="mt-0.5 break-words text-xs text-muted-foreground">
               {typeLabel(job.type)}
-              {job.job_class ? ` · ${jobClassLabel(job.job_class)}` : ""}
+              {job.job_classes.length ? ` · ${jobClassesShort(job.job_classes)}` : ""}
             </div>
             {helping ? (
               <div className="mt-0.5 break-words text-xs text-muted-foreground">

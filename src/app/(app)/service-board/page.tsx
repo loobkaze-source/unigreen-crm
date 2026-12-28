@@ -42,7 +42,7 @@ export default async function ServiceBoardPage() {
     supabase
       .from("work_orders")
       .select(
-        "id, number, report_no, title, status, board_key, scheduled_start, job_class, billing, technician_id, sites(name)"
+        "id, number, report_no, title, status, board_key, scheduled_start, job_classes, billing, technician_id, sites(name)"
       )
       .eq("org_id", org.id)
       .in("board_key", boardKeys)
@@ -119,7 +119,7 @@ export default async function ServiceBoardPage() {
         status: w.status as string,
         board_key: (w.board_key as string) ?? null,
         scheduled_start: (w.scheduled_start as string) ?? null,
-        job_class: (w.job_class as string) ?? null,
+        job_classes: (w.job_classes as string[]) ?? [],
         billing: (w.billing as string) ?? null,
         technician_id: (w.technician_id as string) ?? null,
         site: embeddedName(w.sites),

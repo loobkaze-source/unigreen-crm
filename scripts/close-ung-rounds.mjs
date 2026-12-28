@@ -94,6 +94,7 @@ if (!APPLY) {
         title: `ล้างแผงโซลาร์ ครั้งที่ ${v.seq}`,
         type: "electrical",
         job_class: "PM",
+        job_classes: ["PM"],
         board_key: "UNG",
         status: "completed",
         priority: "normal",

@@ -238,7 +238,8 @@ export interface TechnicianTeam {
 }
 
 /** งานซ่อมแก้ไข (CM) หรือ บำรุงรักษาเชิงป้องกัน (PM). */
-export type WorkOrderJobClass = "CM" | "PM" | "INSTALL";
+export type WorkOrderJobClass =
+  | "CM" | "PM" | "INSTALL" | "TESTING" | "COMMISSIONING" | "CALIBRATION";
 /** อยู่ในประกัน · ในสัญญาบำรุงรักษา · หรือเก็บเงินลูกค้า (ข้อ 6–8 ในใบรายงานการซ่อม). */
 export type WorkOrderBilling = "warranty" | "contract" | "paid";
 
@@ -263,7 +264,9 @@ export interface WorkOrder extends Mutable {
   type: WorkOrderType;
   status: WorkOrderStatus;
   priority: WorkOrderPriority;
+  /** The first of job_classes, kept for what still reads one. */
   job_class: WorkOrderJobClass | null;
+  job_classes: WorkOrderJobClass[];
   billing: WorkOrderBilling | null;
   asset_id: string | null;
   board_key: string | null;

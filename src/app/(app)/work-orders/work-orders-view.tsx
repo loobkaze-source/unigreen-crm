@@ -42,7 +42,7 @@ import {
   WO_TYPES,
   billingMeta,
   jobClassLabel,
-  jobClassShort,
+  jobClassesShort,
   priorityMeta,
   SEEKING,
   billingBadgeText,
@@ -721,9 +721,11 @@ function WorkOrderRow({
       </td>
       <td className="px-4 py-3 text-muted-foreground">
         <div>{typeLabel(w.type)}</div>
-        {w.job_class || w.billing ? (
+        {w.job_classes.length || w.billing ? (
           <div className="mt-1 flex flex-wrap gap-1">
-            {w.job_class ? <Badge tone="info">{jobClassLabel(w.job_class)}</Badge> : null}
+            {w.job_classes.map((j) => (
+              <Badge key={j} tone="info">{jobClassLabel(j)}</Badge>
+            ))}
             {w.billing ? (
               <Badge tone={billingMeta(w.billing)?.tone ?? "muted"}>
                 {billingBadgeText(w.billing)}
@@ -891,7 +893,7 @@ function JobCard({
           {/* What the table's ประเภท column holds: the system, CM / PM, and
               who pays — in words: status and priority are the card's badges. */}
           <span className="truncate">
-            {[typeLabel(w.type), jobClassShort(w.job_class), billingMeta(w.billing)?.label]
+            {[typeLabel(w.type), jobClassesShort(w.job_classes), billingMeta(w.billing)?.label]
               .filter(Boolean)
               .join(" · ")}
           </span>

@@ -85,6 +85,7 @@ const FIELD_LABELS: Record<string, string> = {
   sla_due_at: "กำหนดเวลา SLA",
   customer_job_no: "JOB NO. ลูกค้า",
   job_class: "ลักษณะงาน",
+  job_classes: "ลักษณะงาน",
   billing: "การเรียกเก็บ",
   scheduled_start: "นัดหมาย",
   scheduled_end: "นัดหมายถึง",
@@ -260,7 +261,12 @@ export async function loadAudit(
   };
 
   return rows.map((r) => {
-    const fields = r.changed_fields.filter((f) => !HIDDEN.has(f));
+    const fields = r.changed_fields.filter(
+      (f) =>
+        !HIDDEN.has(f) &&
+        // Only the first of job_classes, which is there to say it in full.
+        !(f === "job_class" && r.changed_fields.includes("job_classes"))
+    );
     const changes = fields.map((f) => ({
       field: f,
       label: FIELD_LABELS[f] ?? f,

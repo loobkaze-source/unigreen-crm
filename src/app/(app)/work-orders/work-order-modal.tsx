@@ -108,7 +108,7 @@ const blank = {
   type: DEFAULT_WO_TYPE,
   status: "new",
   priority: "normal",
-  job_class: "",
+  job_classes: [] as string[],
   billing: "",
   board_key: "",
   case_id: "",
@@ -224,7 +224,7 @@ export function WorkOrderModal({
       ...withContract(blank, c, sites),
       visit_id: initialVisit.id,
       title: `เข้าบริการรอบที่ ${initialVisit.seq}`,
-      job_class: "PM",
+      job_classes: ["PM"],
       billing: "contract",
       scheduled_start: `${initialVisit.due_date}T09:00`,
     };
@@ -237,7 +237,7 @@ export function WorkOrderModal({
           type: editing.type,
           status: editing.status,
           priority: editing.priority,
-          job_class: editing.job_class || "",
+          job_classes: editing.job_classes ?? [],
           billing: editing.billing || "",
           board_key: editing.board_key || "",
           case_id: editing.case_id || "",
@@ -533,7 +533,7 @@ export function WorkOrderModal({
         type: form.type as WorkOrder["type"],
         status: form.status as WorkOrder["status"],
         priority: form.priority as WorkOrder["priority"],
-        job_class: form.job_class || null,
+        job_classes: form.job_classes,
         billing: form.billing || null,
         board_key: form.board_key || null,
         case_id: form.case_id || null,
@@ -697,18 +697,40 @@ export function WorkOrderModal({
           </div>
         </div>
 
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-          <div className="min-w-0">
-            <Label htmlFor="job_class">ประเภทงาน (CM/PM/ติดตั้ง)</Label>
-            <Select id="job_class" value={form.job_class} onChange={(e) => set("job_class", e.target.value)}>
-              <option value="">— ไม่ระบุ —</option>
-              {WO_JOB_CLASS.map((j) => (
-                <option key={j.value} value={j.value}>
-                  {j.label}
-                </option>
-              ))}
-            </Select>
+        <div>
+          <div id="job_classes_label" className="mb-1.5 text-sm font-medium">
+            ประเภทงาน (CM/PM/ติดตั้ง/อื่นๆ · เลือกได้หลายข้อ)
           </div>
+          <div
+            role="group"
+            aria-labelledby="job_classes_label"
+            className="grid grid-cols-1 gap-x-3 gap-y-2 min-[420px]:grid-cols-2 sm:grid-cols-3"
+          >
+            {WO_JOB_CLASS.map((j) => (
+              <label
+                key={j.value}
+                className="flex min-w-0 cursor-pointer items-center gap-2 text-sm pointer-coarse:min-h-11"
+              >
+                <input
+                  type="checkbox"
+                  className="h-4 w-4 shrink-0 accent-[color:var(--primary)]"
+                  checked={form.job_classes.includes(j.value)}
+                  onChange={() =>
+                    setForm((f) => ({
+                      ...f,
+                      job_classes: f.job_classes.includes(j.value)
+                        ? f.job_classes.filter((x) => x !== j.value)
+                        : [...f.job_classes, j.value],
+                    }))
+                  }
+                />
+                {j.label}
+              </label>
+            ))}
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <div className="min-w-0">
             <Label htmlFor="billing">การเรียกเก็บ</Label>
             <Select id="billing" value={form.billing} onChange={(e) => set("billing", e.target.value)}>

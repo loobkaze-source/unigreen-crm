@@ -165,7 +165,7 @@ export default async function MyJobsPage() {
       status: w.status,
       type: w.type,
       priority: w.priority,
-      job_class: w.job_class,
+      job_classes: w.job_classes,
       board: w.board_key,
       scheduled_start: w.scheduled_start,
       scheduled_end: w.scheduled_end,

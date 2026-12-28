@@ -34,7 +34,7 @@ type Supabase = SessionContext["supabase"];
 const MAX_JOB_MINUTES = MAX_JOB_HOURS * 60;
 
 const JOB_SELECT =
-  "id, number, report_no, title, type, status, priority, job_class, technician_id, " +
+  "id, number, report_no, title, type, status, priority, job_classes, technician_id, " +
   "scheduled_start, started_at, finished_at, mileage_start, mileage_end, " +
   "companies(name), sites(name)";
 
@@ -46,7 +46,7 @@ type JobRow = {
   type: string;
   status: string;
   priority: string;
-  job_class: string | null;
+  job_classes: string[];
   technician_id: string | null;
   scheduled_start: string | null;
   started_at: string | null;
@@ -168,7 +168,7 @@ export type ReportJob = {
   title: string;
   type: string;
   status: string;
-  jobClass: string | null;
+  jobClasses: string[];
   urgent: boolean;
   /** "lead" = the job is theirs; "helper" = they were crew on someone else's. */
   role: "lead" | "helper";
@@ -300,7 +300,7 @@ export function buildTechReport(tech: ReportTech, data: PeriodData): TechReport 
       title: j.title,
       type: j.type,
       status: j.status,
-      jobClass: j.job_class,
+      jobClasses: j.job_classes,
       urgent: j.priority === "urgent",
       role: lead ? "lead" : "helper",
       company: j.companies?.name ?? null,
@@ -350,8 +350,8 @@ export function buildTechReport(tech: ReportTech, data: PeriodData): TechReport 
       unfinished: jobs.filter((j) => j.status !== "completed" && j.status !== "review").length,
       lead: jobs.filter((j) => j.role === "lead").length,
       helper: jobs.filter((j) => j.role === "helper").length,
-      cm: jobs.filter((j) => j.jobClass === "CM").length,
-      pm: jobs.filter((j) => j.jobClass === "PM").length,
+      cm: jobs.filter((j) => j.jobClasses.includes("CM")).length,
+      pm: jobs.filter((j) => j.jobClasses.includes("PM")).length,
       urgent: jobs.filter((j) => j.urgent).length,
       minutes: days.reduce((s, d) => s + d.minutes, 0),
       timedJobs: jobs.filter((j) => j.minutes != null).length,

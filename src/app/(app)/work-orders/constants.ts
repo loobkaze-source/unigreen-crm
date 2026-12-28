@@ -21,6 +21,7 @@ export const WO_TYPES: { value: WorkOrderType; label: string }[] = [
   { value: "diaphragm_pump", label: "Diaphragm Pump" },
   { value: "air_compressor", label: "Air Compressor" },
   { value: "double_wall_pipe", label: "Double-Wall Pipe" },
+  { value: "double_wall_tank", label: "Double-Wall Tank" },
   { value: "dispenser", label: "Dispenser" },
   { value: "pos", label: "POS" },
   { value: "electrical", label: "Electrical" },
@@ -76,6 +77,9 @@ export const WO_JOB_CLASS = [
   { value: "CM", label: "CM (ซ่อมแก้ไข)", short: "CM" },
   { value: "PM", label: "PM (บำรุงรักษาเชิงป้องกัน)", short: "PM" },
   { value: "INSTALL", label: "งานติดตั้ง", short: "ติดตั้ง" },
+  { value: "TESTING", label: "Testing", short: "Testing" },
+  { value: "COMMISSIONING", label: "Commissioning", short: "Commissioning" },
+  { value: "CALIBRATION", label: "Calibration", short: "Calibration" },
 ] as const;
 
 export const WO_BILLING = [
@@ -100,11 +104,11 @@ export const WO_WORK_KINDS = [
 export const workKindLabel = (v: string) =>
   WO_WORK_KINDS.find((x) => x.value === v)?.label ?? v;
 
-export const jobClassLabel = (v: string | null) =>
-  WO_JOB_CLASS.find((x) => x.value === v)?.label ?? v ?? "";
-/** For a tight line or a report column, where the full label would not fit. */
-export const jobClassShort = (v: string | null) =>
-  WO_JOB_CLASS.find((x) => x.value === v)?.short ?? v ?? "";
+export const jobClassLabel = (v: string) =>
+  WO_JOB_CLASS.find((x) => x.value === v)?.label ?? v;
+/** All of a job's classes on one tight line or in a report column. */
+export const jobClassesShort = (vs: readonly string[]) =>
+  vs.map((v) => WO_JOB_CLASS.find((x) => x.value === v)?.short ?? v).join(" + ");
 export const billingMeta = (v: string | null) =>
   WO_BILLING.find((x) => x.value === v);
 /** A charge as its badge reads: มีค่าซ่อม carries a banknote so it is seen at a glance. */

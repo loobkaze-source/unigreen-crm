@@ -32,7 +32,7 @@ export type WorkOrderInput = {
   type: WorkOrderType;
   status: WorkOrderStatus;
   priority: WorkOrderPriority;
-  job_class?: string | null;
+  job_classes?: string[];
   billing?: string | null;
   asset_id?: string | null;
   asset_ids?: string[];
@@ -222,6 +222,10 @@ export async function saveWorkOrder(input: WorkOrderInput): Promise<ActionResult
     technicianId = res.lead;
   }
 
+  // In the list's order, whichever order they were ticked in.
+  const jobClasses = WO_JOB_CLASS.map((j) => j.value as string).filter((v) =>
+    input.job_classes?.includes(v)
+  );
   const payload: Record<string, unknown> = {
     org_id: org.id,
     title,
@@ -232,7 +236,8 @@ export async function saveWorkOrder(input: WorkOrderInput): Promise<ActionResult
       startIso
     ),
     priority: input.priority || "normal",
-    job_class: oneOf(input.job_class, WO_JOB_CLASS.map((j) => j.value)),
+    job_classes: jobClasses,
+    job_class: jobClasses[0] ?? null, // the single column points at the first
     billing: oneOf(input.billing, ["warranty", "contract", "paid"]),
     asset_id: assetIds[0] ?? null, // keep the single column pointing at the first
     board_key: oneOf(input.board_key, SERVICE_BOARDS.map((b) => b.value)),

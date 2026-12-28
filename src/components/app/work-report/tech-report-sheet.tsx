@@ -3,7 +3,7 @@ import { CalendarX2 } from "lucide-react";
 import type { ReportJob, TechReport } from "@/lib/work-report";
 import { LONG_JOB_NOTE, MAX_JOB_HOURS, TH_WEEKDAYS_SHORT, dmy, fmtMinutes, periodLabel, weekday, type Period } from "@/lib/report-period";
 import { fmtDateTime, fmtTime } from "@/lib/format";
-import { jobClassShort, statusMeta, woCode } from "@/app/(app)/work-orders/constants";
+import { jobClassesShort, statusMeta, woCode } from "@/app/(app)/work-orders/constants";
 import type { WorkOrderStatus } from "@/lib/database.types";
 import { sarabun } from "@/app/(app)/work-orders/[id]/print-styles";
 import { Badge } from "@/components/ui/badge";
@@ -58,7 +58,7 @@ function JobLines({ job: j, linked }: { job: ReportJob; linked: boolean }) {
         </div>
       </div>
       <div className="break-words text-muted-foreground">
-        {j.jobClass ? `${jobClassShort(j.jobClass)} · ` : ""}
+        {j.jobClasses.length ? `${jobClassesShort(j.jobClasses)} · ` : ""}
         {j.title}
       </div>
       <div className="mt-1 break-words">
@@ -221,7 +221,7 @@ export function TechReportSheet({
                       )}
                       {j.urgent ? <Badge tone="danger" className="ml-1.5">ด่วน</Badge> : null}
                       <div className="text-muted-foreground">
-                        {j.jobClass ? `${jobClassShort(j.jobClass)} · ` : ""}
+                        {j.jobClasses.length ? `${jobClassesShort(j.jobClasses)} · ` : ""}
                         {j.title}
                       </div>
                     </td>

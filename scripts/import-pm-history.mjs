@@ -402,6 +402,7 @@ for (const m of matched) {
         status: "completed",
         priority: "normal",
         job_class: "PM",
+        job_classes: ["PM"],
         billing: "contract",
         board_key: m.c.board_key,
         company_id: m.c.company_id,
