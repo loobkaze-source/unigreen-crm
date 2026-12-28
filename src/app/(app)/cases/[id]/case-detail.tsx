@@ -39,9 +39,9 @@ import { bangkokInputToIso, fmtDate, fmtDateTime, isoToBangkokInput } from "@/li
 import { createClient } from "@/lib/supabase/client";
 import { shrinkImage } from "@/lib/image";
 import { canMoveCase } from "@/lib/case-status";
-import { CASE_STATUS, caseStatusMeta, caseTypeOptions } from "../constants";
+import { CASE_STATUS, caseStatusMeta } from "../constants";
 import { AcceptMark } from "../../work-orders/accept-mark";
-import { SEEKING, billingBadgeText, billingMeta, seekingTech, statusMeta as woStatusMeta, woCode } from "../../work-orders/constants";
+import { SEEKING, billingBadgeText, billingMeta, seekingTech, statusMeta as woStatusMeta, woCode, woTypeOptions } from "../../work-orders/constants";
 import {
   saveCase,
   updateCaseStatus,
@@ -340,7 +340,7 @@ export function CaseDetail({
           <h1 className="mt-1 break-words text-xl font-bold tracking-tight">{caseRow.subject}</h1>
           {caseRow.customer_wo_ref ? (
             <div className="mt-0.5 font-mono text-xs text-muted-foreground [overflow-wrap:anywhere]">
-              WO ref. {caseRow.customer_wo_ref}
+              WO/QO {caseRow.customer_wo_ref}
             </div>
           ) : null}
           {sla ? (
@@ -523,7 +523,7 @@ export function CaseDetail({
                   />
                 </div>
                 <div>
-                  <Label htmlFor="customer_wo_ref">WO ref. ของลูกค้า</Label>
+                  <Label htmlFor="customer_wo_ref">WO ของลูกค้า หรือ QO จาก TRCloud</Label>
                   <Input
                     id="customer_wo_ref"
                     value={form.customer_wo_ref}
@@ -545,7 +545,7 @@ export function CaseDetail({
                     onChange={(v) => set("case_type", v)}
                     disabled={!canManage}
                     placeholder="— เลือกประเภท —"
-                    options={caseTypeOptions(form.case_type)}
+                    options={woTypeOptions(form.case_type)}
                   />
                 </div>
                 <div>

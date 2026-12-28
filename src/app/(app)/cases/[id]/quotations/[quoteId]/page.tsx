@@ -190,7 +190,10 @@ export default async function QuotationPage({
       description: fault,
       station_name: station.name,
       location_code: station.code,
-      wo_no: (c.customer_wo_ref ?? "").replace(/^\s*WO[\s.:-]*/i, ""),
+      // The field also takes a TRCloud QO number, which is not Shell's WO.
+      wo_no: /^\s*QO/i.test(c.customer_wo_ref ?? "")
+        ? ""
+        : (c.customer_wo_ref ?? "").replace(/^\s*WO[\s.:-]*/i, ""),
       lines,
     };
   } else {

@@ -80,7 +80,7 @@ const FIELD_LABELS: Record<string, string> = {
   contract_no: "เลขที่สัญญา",
   report_no: "เลขที่รายงาน",
   number: "เลขที่",
-  customer_wo_ref: "WO ref. ลูกค้า",
+  customer_wo_ref: "WO ลูกค้า / QO TRCloud",
   sla_priority: "ระดับ SLA",
   sla_due_at: "กำหนดเวลา SLA",
   customer_job_no: "JOB NO. ลูกค้า",

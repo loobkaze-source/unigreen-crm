@@ -54,14 +54,12 @@ import { bangkokInputToIso, fmtDate, fmtDateTime, isoToBangkokInput } from "@/li
 import {
   CASE_DEPTS,
   CASE_STATUS,
-  caseTypeLabel,
-  caseTypeOptions,
   DEFAULT_CASE_DEPT,
   caseStatusMeta,
   type CaseDept,
 } from "./constants";
 import { useStoredChoice } from "@/lib/use-stored-choice";
-import { SEEKING, WO_BILLING, billingBadgeText, billingMeta } from "../work-orders/constants";
+import { SEEKING, WO_BILLING, billingBadgeText, billingMeta, typeLabel, woTypeOptions } from "../work-orders/constants";
 import {
   saveCase,
   deleteCase,
@@ -397,8 +395,8 @@ export function CasesView({
       {
         key: "case_type",
         header: "ประเภท",
-        sortAccessor: (c) => (c.case_type ? caseTypeLabel(c.case_type) : ""),
-        filter: { kind: "text", accessor: (c) => (c.case_type ? caseTypeLabel(c.case_type) : "") },
+        sortAccessor: (c) => (c.case_type ? typeLabel(c.case_type) : ""),
+        filter: { kind: "text", accessor: (c) => (c.case_type ? typeLabel(c.case_type) : "") },
       },
       {
         key: "employee",
@@ -752,7 +750,7 @@ export function CasesView({
                 const where = [
                   companyName(c.company_id),
                   siteName(c.site_id),
-                  c.case_type ? caseTypeLabel(c.case_type) : null,
+                  c.case_type ? typeLabel(c.case_type) : null,
                   c.employee,
                 ]
                   .filter(Boolean)
@@ -806,7 +804,7 @@ export function CasesView({
                         ) : null}
                         {c.customer_wo_ref ? (
                           <span className="font-mono [overflow-wrap:anywhere]">
-                            WO ref. {c.customer_wo_ref}
+                            WO/QO {c.customer_wo_ref}
                           </span>
                         ) : null}
                         {/* The search reads the note too, so the card shows
@@ -927,7 +925,7 @@ export function CasesView({
                         {companyName(c.company_id) || "—"}
                       </td>
                       <td className="px-4 py-3 text-muted-foreground">
-                        {c.case_type ? caseTypeLabel(c.case_type) : "—"}
+                        {c.case_type ? typeLabel(c.case_type) : "—"}
                       </td>
                       <td className="px-4 py-3 text-muted-foreground">{c.employee || "—"}</td>
                       <td className="px-4 py-3 text-muted-foreground">
@@ -1057,12 +1055,12 @@ export function CasesView({
               />
             </div>
             <div className="min-w-0">
-              <Label htmlFor="customer_wo_ref">WO ref. ของลูกค้า (ถ้ามี)</Label>
+              <Label htmlFor="customer_wo_ref">WO ของลูกค้า หรือ QO จาก TRCloud (ถ้ามี)</Label>
               <Input
                 id="customer_wo_ref"
                 value={form.customer_wo_ref}
                 onChange={(e) => setForm({ ...form, customer_wo_ref: e.target.value })}
-                placeholder="รหัสใบงานที่ลูกค้าออกให้ เช่น 9476691D-1004179"
+                placeholder="เลข WO หรือ QO เช่น 9476691D-1004179"
                 // A code, not prose: a phone's autocorrect would rewrite it.
                 autoCapitalize="none"
                 autoCorrect="off"
@@ -1089,14 +1087,14 @@ export function CasesView({
             </div>
             <div className="min-w-0">
               <Label htmlFor="case_type">ประเภท</Label>
-              {/* A job's types plus Project. A job raised from the case starts
-                  on the same system, when the case names one. */}
+              {/* The same list as a job's type, so a job raised from the case
+                  starts on the right system. */}
               <Combobox
                 id="case_type"
                 value={form.case_type}
                 onChange={(v) => setForm({ ...form, case_type: v })}
                 placeholder="— เลือกประเภท —"
-                options={caseTypeOptions(form.case_type)}
+                options={woTypeOptions(form.case_type)}
               />
             </div>
             <div className="min-w-0">
