@@ -59,10 +59,11 @@ export async function createApproval(input: ApprovalInput): Promise<ActionResult
     supabase
       .from("quotations")
       .select(
-        "id, quote_no, location_code, wo_no, station_name, lines, discount_pct, vat_pct, cases!inner(companies!inner(tax_id))"
+        "id, quote_no, location_code, wo_no, station_name, lines, discount_pct, vat_pct, cases!inner(status, companies!inner(tax_id))"
       )
       .eq("org_id", org.id)
       .eq("cases.companies.tax_id", SHELL_TAX_ID)
+      .eq("cases.status", "quoting")
       .in("id", ids),
   ]);
   if (eromRes.error) return fail(eromRes.error.message);
@@ -73,7 +74,7 @@ export async function createApproval(input: ApprovalInput): Promise<ActionResult
   const items = [];
   for (const [position, i] of asked.entries()) {
     const q = quotes.get(i.quotationId);
-    if (!q) return fail("ไม่พบใบเสนอราคาบางใบ — ลองโหลดหน้าใหม่");
+    if (!q) return fail("บางใบไม่อยู่ในสถานะทำใบเสนอราคาแล้ว — ลองโหลดหน้าใหม่");
     const reason = text(i.reason, 500);
     if (!reason) return fail(`${q.quote_no}: กรุณาระบุสาเหตุที่ไม่ใช่งานประกัน`);
     if (!q.wo_no) return fail(`${q.quote_no}: ใบเสนอราคายังไม่มีเลข WO`);

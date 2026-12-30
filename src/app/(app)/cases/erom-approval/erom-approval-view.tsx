@@ -43,8 +43,6 @@ export type Candidate = {
   kind: ApprovalKind | null;
   eromId: string | null;
   source: EromSource;
-  /** The work on the case is not over. */
-  working: boolean;
   /** Another quotation has the same WO. */
   repeatedWo: boolean;
 };
@@ -240,7 +238,7 @@ function NewApproval({
           <>
             {shown.length === 0 ? (
               <p className="text-sm text-muted-foreground">
-                ไม่มีใบเสนอราคาของ Shell ที่ยังไม่ได้ขออนุมัติสำหรับ EROM คนนี้
+                EROM คนนี้ไม่มีงานรอขออนุมัติ — แสดงเฉพาะเคสของ Shell ที่อยู่ในสถานะ “ทำใบเสนอราคา” และมีใบเสนอราคาแล้ว
               </p>
             ) : (
               <ul className="divide-y divide-border rounded-md border border-border">
@@ -265,7 +263,6 @@ function NewApproval({
                             {c.repeatedWo ? (
                               <Badge tone="danger">WO นี้มีใบเสนอราคามากกว่า 1 ใบ</Badge>
                             ) : null}
-                            {c.working ? <Badge tone="warning">เคสยังทำงานไม่เสร็จ</Badge> : null}
                             {c.eromId && c.eromId !== eromId ? (
                               <Badge tone="danger">
                                 จับคู่ไว้กับ {contacts.find((e) => e.id === c.eromId)?.name}

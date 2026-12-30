@@ -71,8 +71,8 @@ export default async function EromApprovalPage() {
           .order("created_at", { ascending: false })
           .order("id") as never
     ),
-    // Paid cases are past asking. The rest are all offered, warranty job or
-    // not: few cases say so in a way that can be relied on.
+    // Only cases at ทำใบเสนอราคา are offered. The others not yet paid are read
+    // too, so that a job quoted twice is seen whichever status its twin is in.
     fetchAll<QuoteRow>(
       () =>
         supabase
@@ -96,7 +96,7 @@ export default async function EromApprovalPage() {
   const perWo = new Map<string, number>();
   for (const q of quotes) if (q.wo_no) perWo.set(q.wo_no, (perWo.get(q.wo_no) ?? 0) + 1);
   const candidates: Candidate[] = quotes
-    .filter((q) => !taken.has(q.id))
+    .filter((q) => q.cases.status === "quoting" && !taken.has(q.id))
     .map((q) => {
       const note = q.cases.note ?? "";
       const { contact, source } = eromOf(
@@ -118,7 +118,6 @@ export default async function EromApprovalPage() {
         kind: warrantyKind(note),
         eromId: contact?.id ?? null,
         source,
-        working: q.cases.status === "open" || q.cases.status === "in_progress",
         repeatedWo: (perWo.get(q.wo_no ?? "") ?? 0) > 1,
       };
     });
