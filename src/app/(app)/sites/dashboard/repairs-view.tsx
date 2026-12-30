@@ -7,13 +7,14 @@ import { PageHeader } from "@/components/app/page-header";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Chip, ChipRow } from "@/components/ui/chip";
+import { Combobox } from "@/components/ui/combobox";
 import { assetCode } from "@/lib/asset";
 import { CASE_NATURES, type CaseNature } from "@/lib/case-nature";
 import { PERIODS, periodRange, type PeriodKey } from "@/lib/overview-period";
 import { dmy } from "@/lib/report-period";
 import { cn } from "@/lib/utils";
 import { SitesTabs } from "../sites-tabs";
-import type { RepairCase, RepairMachine, RepairSite } from "./load";
+import type { RepairCase, RepairCompany, RepairMachine, RepairSite } from "./load";
 
 /** The blue of the Service Board's ภาพรวม. One measure, so one colour. */
 const BAR = "bg-[#257de0] dark:bg-[#338ced]";
@@ -25,6 +26,11 @@ const MORE = 50;
 /** A case that names no machine, or a machine whose record has no kind. */
 const NONE = "none";
 const NONE_LABEL = "ไม่ระบุอุปกรณ์";
+
+/** A case with no customer, or whose site's address names no province. */
+const UNKNOWN = "unknown";
+const companyKey = (c: RepairCase) => c.companyId ?? UNKNOWN;
+const provinceKey = (c: RepairCase) => c.province ?? UNKNOWN;
 
 const nf = new Intl.NumberFormat("en-US");
 
@@ -43,16 +49,21 @@ export function RepairsView({
   cases,
   machines,
   sites,
+  companies,
   today,
 }: {
   cases: RepairCase[];
   machines: RepairMachine[];
   sites: RepairSite[];
+  companies: RepairCompany[];
   /** The Bangkok day the page was made, YYYY-MM-DD. */
   today: string;
 }) {
   const [period, setPeriod] = useState<PeriodKey>("12m");
   const [nature, setNature] = useState<CaseNature | "all">("repair");
+  /** "" is every one of them. */
+  const [company, setCompany] = useState("");
+  const [province, setProvince] = useState("");
   const [site, setSite] = useState<string | null>(null);
   const [kind, setKind] = useState<string | null>(null);
 
@@ -60,14 +71,81 @@ export function RepairsView({
   const machineById = useMemo(() => new Map(machines.map((m) => [m.id, m])), [machines]);
   const siteName = useMemo(() => new Map(sites.map((s) => [s.id, s.name])), [sites]);
 
-  const inPeriod = useMemo(
+  const dated = useMemo(
     () => cases.filter((c) => !span || (c.day >= span.from && c.day <= span.to)),
     [cases, span]
   );
-  const base = useMemo(
-    () => inPeriod.filter((c) => nature === "all" || c.nature === nature),
-    [inPeriod, nature]
+  const scoped = useMemo(
+    () =>
+      dated.filter(
+        (c) => (!company || companyKey(c) === company) && (!province || provinceKey(c) === province)
+      ),
+    [dated, company, province]
   );
+  const base = useMemo(
+    () => scoped.filter((c) => nature === "all" || c.nature === nature),
+    [scoped, nature]
+  );
+
+  // Each list is counted under the other filters but not its own, so a number
+  // beside a name is what picking it will show. The choice itself stays listed
+  // when they leave it nothing.
+  const options = useMemo(() => {
+    const ofNature = dated.filter((c) => nature === "all" || c.nature === nature);
+    const build = (
+      from: RepairCase[],
+      key: (c: RepairCase) => string,
+      chosen: string,
+      none: string,
+      name: (k: string) => string,
+      extra?: (k: string) => string
+    ) => {
+      const n = count(from, (c) => [key(c)]);
+      if (chosen && !n.has(chosen)) n.set(chosen, 0);
+      return [...n]
+        .map(([value, cases]) => ({
+          value,
+          cases,
+          label: value === UNKNOWN ? none : name(value),
+          hint: [extra?.(value), `${nf.format(cases)} เคส`].filter(Boolean).join(" · "),
+        }))
+        .sort(
+          (a, b) =>
+            Number(a.value === UNKNOWN) - Number(b.value === UNKNOWN) ||
+            b.cases - a.cases ||
+            a.label.localeCompare(b.label, "th")
+        );
+    };
+    const byId = new Map(companies.map((c) => [c.id, c]));
+    return {
+      companies: build(
+        ofNature.filter((c) => !province || provinceKey(c) === province),
+        companyKey,
+        company,
+        "ไม่ระบุลูกค้า",
+        (k) => byId.get(k)?.name ?? "—",
+        // The tag is how people say it: Shell, BCP. The list is searched by it.
+        (k) => byId.get(k)?.tags.join(", ") ?? ""
+      ),
+      provinces: build(
+        ofNature.filter((c) => !company || companyKey(c) === company),
+        provinceKey,
+        province,
+        "ไม่ระบุจังหวัด",
+        (k) => k
+      ),
+    };
+  }, [dated, nature, company, province, companies]);
+
+  // A site picked under one customer or province may not be in the next.
+  const pickCompany = (v: string) => {
+    setCompany(v);
+    setSite(null);
+  };
+  const pickProvince = (v: string) => {
+    setProvince(v);
+    setSite(null);
+  };
 
   const rank = useMemo(() => {
     const kindsOf = (c: RepairCase) =>
@@ -128,7 +206,7 @@ export function RepairsView({
     };
   }, [base, site, kind, rank]);
 
-  // The answers at the top are for the period, whatever is picked below.
+  // The answers at the top follow the filters, not what is picked below.
   const top = useMemo(
     () => ({
       sites: rank.bySite(base),
@@ -139,7 +217,7 @@ export function RepairsView({
     [base, rank]
   );
 
-  const natureCount = (v: CaseNature) => inPeriod.filter((c) => c.nature === v).length;
+  const natureCount = (v: CaseNature) => scoped.filter((c) => c.nature === v).length;
   const kindLabel = kind === NONE ? NONE_LABEL : kind;
   const picked = [site ? siteName.get(site) : null, kindLabel].filter(Boolean).join(" · ");
 
@@ -167,10 +245,40 @@ export function RepairsView({
               {n.label}
             </Chip>
           ))}
-          <Chip active={nature === "all"} count={inPeriod.length} onClick={() => setNature("all")}>
+          <Chip active={nature === "all"} count={scoped.length} onClick={() => setNature("all")}>
             ทุกงาน
           </Chip>
         </ChipRow>
+        <div className="grid grid-cols-1 gap-2 pt-1 sm:flex sm:flex-wrap sm:items-center">
+          <Combobox
+            aria-label="ลูกค้า"
+            className="min-w-0 sm:w-80"
+            value={company}
+            onChange={pickCompany}
+            placeholder="ลูกค้าทั้งหมด"
+            options={options.companies}
+          />
+          <Combobox
+            aria-label="จังหวัด"
+            className="min-w-0 sm:w-56"
+            value={province}
+            onChange={pickProvince}
+            placeholder="ทุกจังหวัด"
+            options={options.provinces}
+          />
+          {company || province ? (
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => {
+                pickCompany("");
+                pickProvince("");
+              }}
+            >
+              <X className="h-4 w-4" /> ล้างตัวกรอง
+            </Button>
+          ) : null}
+        </div>
       </div>
 
       <div className="mb-4 grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
@@ -244,7 +352,8 @@ export function RepairsView({
 
       <p className="mt-3 text-xs text-muted-foreground">
         นับเป็นจำนวนเคส เคสที่มีหลายอุปกรณ์นับให้ทุกอุปกรณ์ในเคสนั้น · ลักษณะงานอ่านจากหัวข้อเคสและประเภทของใบงาน
-        เคสที่บอกไม่ได้ชัดเจนนับเป็นแจ้งซ่อม
+        เคสที่บอกไม่ได้ชัดเจนนับเป็นแจ้งซ่อม ·
+        จังหวัดอ่านจากที่อยู่ของไซต์งาน
       </p>
     </div>
   );
