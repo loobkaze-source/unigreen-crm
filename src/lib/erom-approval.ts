@@ -142,7 +142,7 @@ export function approvalBody(a: {
   kind: ApprovalKind;
   erom: string;
   batchName: string;
-  /** `photos` go under the table, each `src` ready to stand in the email. */
+  /** `photos` go at the end of the job's row, each `src` ready to stand there. */
   items: readonly (ApprovalItem & { photos?: readonly { heading: string; src: string }[] })[];
 }): { html: string; text: string } {
   const intro = [
@@ -156,24 +156,26 @@ export function approvalBody(a: {
   const box = "border:1px solid #000;padding:4px 6px;vertical-align:top;";
   const td = (v: string, col: number) =>
     `<td style="${box}${col === 6 ? "text-align:right;white-space:nowrap;" : ""}">${esc(v).replace(/\n/g, "<br>")}</td>`;
-  const pictures = a.items
-    .map((i, n) =>
-      i.photos?.length
-        ? `<p style="margin:16px 0 4px"><b>${n + 1}. WO ${esc(i.wo_no)} ${esc(i.station_name)}</b></p><table style="border-collapse:collapse;font-size:12px"><tr>` +
-          i.photos
-            .map((p) => `<td style="${box}">${esc(p.heading)}<br><img src="${esc(p.src)}" alt="${esc(p.heading)}" width="240"></td>`)
-            .join("") +
-          `</tr></table>`
-        : ""
-    )
-    .join("");
+  // One column to a heading, at the end of the table. A job done in two visits
+  // has two photos under the same one.
+  const headings = [...new Set(a.items.flatMap((i) => (i.photos ?? []).map((p) => p.heading)))];
+  // No width given: Gmail drops it, so the photos come at the size to be shown.
+  const pictures = (n: number) =>
+    headings
+      .map((h) => {
+        const imgs = (a.items[n].photos ?? [])
+          .filter((p) => p.heading === h)
+          .map((p) => `<img src="${esc(p.src)}" alt="${esc(h)}">`);
+        return `<td style="${box}">${imgs.join("<br>")}</td>`;
+      })
+      .join("");
   const html =
     `<div style="font-family:Tahoma,Arial,sans-serif;font-size:13px;color:#000">` +
     `<p>${esc(intro[0])}</p><p>${esc(intro[1])}<br>${esc(intro[2])}</p>` +
     `<p style="text-align:center;color:#c00;font-size:16px">${esc(a.batchName)}</p>` +
     `<table style="border-collapse:collapse;font-size:12px"><tr>` +
-    HEADINGS.map((h) => `<th style="${box}background:#eee">${h}</th>`).join("") +
-    `</tr>${cells.map((r) => `<tr>${r.map(td).join("")}</tr>`).join("")}</table>${pictures}</div>`;
+    [...HEADINGS, ...headings].map((h) => `<th style="${box}background:#eee">${esc(h)}</th>`).join("") +
+    `</tr>${cells.map((r, n) => `<tr>${r.map(td).join("")}${pictures(n)}</tr>`).join("")}</table></div>`;
   const flat = (v: string) => v.replace(/\s+/g, " ");
   const text = [
     intro[0], "", intro[1], intro[2], "", a.batchName,
