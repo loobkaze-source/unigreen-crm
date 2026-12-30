@@ -83,6 +83,17 @@ export function canAcceptForTechnician(
   return isAdmin || hasRole(roles, ...ACCEPT_FOR_ROLES);
 }
 
+/** Roles that put technicians on stand by (admin always can). The database holds
+ *  the same rule: can_set_standby, migration 0091. */
+export const STANDBY_ROLES = ["Dispatcher"] as const;
+
+export function canSetStandby(
+  isAdmin: boolean,
+  roles: readonly string[] | null | undefined
+) {
+  return isAdmin || hasRole(roles, ...STANDBY_ROLES);
+}
+
 /** Roles that record a billed case as ชำระแล้ว (admin always can). */
 export const SETTLE_ROLES = ["Accounting"] as const;
 

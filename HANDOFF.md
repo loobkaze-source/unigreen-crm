@@ -238,6 +238,11 @@ Open Supabase → **SQL Editor** and run in order:
     (`lib/case-billing.ts`). Other customers have no quotation in the CRM and go straight to วางบิล.
     Applied to the live project 26 Dec 2026.
 
+91. `0091_technician_standby.sql` — Stand by (`technician_standby`): days a technician is at home but ready to go
+    to a site, set on ปฏิทินช่าง by an admin or dispatcher (`can_set_standby`). Not a kind of
+    `technician_days_off`, whose rows mean the person cannot be sent. Shown on the calendars, แนะนำช่าง and
+    the wall screen. Applied to the live project 30 Dec 2026.
+
 **Dates:** all displayed dates use `src/lib/format.ts` `fmtDate` (DD-MM-YYYY) / `fmtDateTime`
 (DD-MM-YYYY HH:mm), Gregorian year. Prefer these over date-fns/พ.ศ. for new date output.
 Date-picker values are zoneless **Bangkok** wall-clock strings: convert with

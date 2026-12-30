@@ -18,6 +18,7 @@ import {
   Filter,
   LayoutGrid,
   GraduationCap,
+  House,
   Search,
   UsersRound,
   Wrench,
@@ -34,6 +35,7 @@ import { MonthCalendar, type CalendarItem } from "@/components/app/month-calenda
 import { SERVICE_BOARDS } from "@/lib/departments";
 import { useStoredChoice, useStoredList } from "@/lib/use-stored-choice";
 import { cn } from "@/lib/utils";
+import { standbyLabel } from "@/lib/standby";
 import { techColor, textOn } from "@/lib/technician-colors";
 import {
   deleteDayOff,
@@ -42,6 +44,7 @@ import {
   type DayOffPreviewRow,
 } from "./actions";
 import { entryDays, shortName, spanDays, teamNames } from "./cal-days";
+import { StandbyDialog } from "./standby-dialog";
 import { TechCards } from "./tech-cards";
 
 /** One job, activity (meeting, course, exam) or site-duty, with everyone on it. Built by the page. */
@@ -77,6 +80,15 @@ export type DayOff = {
   end: string;
   title: string;
 };
+/** Days someone is at home but ready to go to a site. */
+export type Standby = {
+  id: string;
+  technicianId: string;
+  /** YYYY-MM-DD, first and last day. */
+  start: string;
+  end: string;
+  note: string;
+};
 export type CalTech = Tech;
 export type CalTeam = Team;
 type Tech = {
@@ -98,14 +110,17 @@ export function TechnicianCalendar({
   teams,
   entries,
   daysOff,
+  standby,
   selfId = null,
   readOnly = false,
   canEditDaysOff = false,
+  canEditStandby = false,
 }: {
   technicians: Tech[];
   teams: Team[];
   entries: CalEntry[];
   daysOff: DayOff[];
+  standby: Standby[];
   /**
    * ปฏิทินของฉัน: the one technician whose calendar this is. The team and
    * people pickers and the days-off editor go; the rest works as before.
@@ -115,6 +130,8 @@ export function TechnicianCalendar({
   readOnly?: boolean;
   /** The วันหยุด/วันลา editor, for admins; the server actions hold the same rule. */
   canEditDaysOff?: boolean;
+  /** The Stand by editor, for admins and dispatchers; held to by the server actions too. */
+  canEditStandby?: boolean;
 }) {
   const self = selfId !== null;
   // Team, people and board are what people come back to — remembered here.
@@ -138,6 +155,8 @@ export function TechnicianCalendar({
   const [showClosed, setShowClosed] = useState(true);
   const [showInactive, setShowInactive] = useState(false);
   const [showDaysOff, setShowDaysOff] = useState(true);
+  const [showStandby, setShowStandby] = useState(true);
+  const [standbyOpen, setStandbyOpen] = useState(false);
   const [daysOffOpen, setDaysOffOpen] = useState(false);
   const [pickerOpen, setPickerOpen] = useState(false);
   /** A phone keeps the filters folded away, so the calendar is on the first screen. */
@@ -202,6 +221,7 @@ export function TechnicianCalendar({
       .sort((a, b) => rank(a) - rank(b) || shortName(a).localeCompare(shortName(b), "th"));
   }, [technicians, teams, shown]);
 
+  const shownStandby = useMemo(() => (showStandby ? standby : []), [standby, showStandby]);
   const items = useMemo<CalendarItem[]>(() => {
     const out: CalendarItem[] = [];
     for (const e of visible) {
@@ -283,13 +303,31 @@ export function TechnicianCalendar({
         });
       }
     }
-    // Holidays, then leave, then work: a full cell counts the rest away, and
-    // a day off must not be the part that gets counted away. Leave is told
+    for (const s of shownStandby) {
+      const tech = techById.get(s.technicianId);
+      if (!tech || !shown.has(tech.id)) continue;
+      const days = spanDays(s.start, s.end);
+      days.forEach((date, i) =>
+        out.push({
+          id: `standby-${s.id}-${date}`,
+          date,
+          label:
+            standbyLabel(s.note) +
+            (self ? "" : ` — ${shortName(tech)}`) +
+            (days.length > 1 ? ` (วันที่ ${i + 1}/${days.length})` : ""),
+          chip: self ? undefined : "Stand by:",
+          people: self ? undefined : [{ id: tech.id, name: shortName(tech), color: techColor(tech) }],
+          tone: "success",
+        })
+      );
+    }
+    // Holidays, then leave, then stand by, then work: a full cell counts the
+    // rest away, and how someone's day is must not be the part counted away. Leave is told
     // from a holiday by its tone: it does not always carry a person's tag.
     const rank = (it: CalendarItem) =>
-      !it.id.startsWith("off-") ? 2 : it.tone === "warning" ? 1 : 0;
+      it.id.startsWith("standby-") ? 2 : !it.id.startsWith("off-") ? 3 : it.tone === "warning" ? 1 : 0;
     return out.sort((a, b) => a.date.localeCompare(b.date) || rank(a) - rank(b));
-  }, [visible, daysOff, showDaysOff, techById, shown, self]);
+  }, [visible, daysOff, showDaysOff, shownStandby, techById, shown, self]);
 
   /** Holidays for everyone, by day — shaded like Sundays. */
   const offDays = useMemo(() => {
@@ -320,6 +358,7 @@ export function TechnicianCalendar({
     showDuty ? null : "Site-Duty",
     showClosed ? null : "งานที่ปิดแล้ว",
     showDaysOff ? null : "วันหยุด/ลา",
+    showStandby ? null : "Stand by",
   ].filter(Boolean);
   const filterSummary =
     [
@@ -337,13 +376,18 @@ export function TechnicianCalendar({
       {self ? (
         <PageHeader
           title="ปฏิทินของฉัน"
-          subtitle="งาน ประชุม อบรม สอบ วันลาของฉัน และวันหยุดบริษัท ตามวันที่นัดหมาย"
+          subtitle="งาน ประชุม อบรม สอบ วันลาและ Stand by ของฉัน และวันหยุดบริษัท ตามวันที่นัดหมาย"
         />
       ) : (
         <PageHeader
           title={readOnly ? "คิวงานช่าง" : "ปฏิทินช่าง"}
           subtitle="ดูงาน ประชุม อบรม และสอบของช่างแต่ละคน หรือทั้งทีม ตามวันที่นัดหมาย"
         >
+          {canEditStandby ? (
+            <Button variant="outline" onClick={() => setStandbyOpen(true)}>
+              <House className="h-4 w-4" /> Stand by
+            </Button>
+          ) : null}
           {canEditDaysOff ? (
             <Button variant="outline" onClick={() => setDaysOffOpen(true)}>
               <CalendarOff className="h-4 w-4" /> วันหยุด/วันลา
@@ -457,6 +501,9 @@ export function TechnicianCalendar({
               <Toggle on={showDaysOff} onClick={() => setShowDaysOff((v) => !v)}>
                 <CalendarOff className="h-3.5 w-3.5" /> วันหยุด/ลา
               </Toggle>
+              <Toggle on={showStandby} onClick={() => setShowStandby((v) => !v)}>
+                <House className="h-3.5 w-3.5" /> Stand by
+              </Toggle>
             </div>
           </div>
         </div>
@@ -521,6 +568,7 @@ export function TechnicianCalendar({
           people={rowsPeople}
           entries={visible}
           daysOff={shownDaysOff}
+          standby={shownStandby}
           offDays={offDays}
           teamName={teamName}
         />
@@ -537,11 +585,16 @@ export function TechnicianCalendar({
               entries={visible}
               teamName={teamName}
               daysOff={shownDaysOff}
+              standby={shownStandby}
               self={self}
             />
           )}
         />
       )}
+
+      {standbyOpen ? (
+        <StandbyDialog onClose={() => setStandbyOpen(false)} standby={standby} technicians={technicians} />
+      ) : null}
 
       <DaysOffDialog
         open={daysOffOpen}
@@ -771,9 +824,20 @@ const TRACK_MIN_PX = 528;
 
 /**
  * Said beside a person's name in the day view, where the eye lands when
- * looking for someone to send: on leave, off for the holiday, or free.
+ * looking for someone to send: on leave, standing by, off for the holiday, or
+ * free. Standing by holds on a holiday: that is what it is for.
  */
-function DayStatus({ leave, free, holiday }: { leave: DayOff[]; free: boolean; holiday: boolean }) {
+function DayStatus({
+  leave,
+  standby,
+  free,
+  holiday,
+}: {
+  leave: DayOff[];
+  standby: Standby[];
+  free: boolean;
+  holiday: boolean;
+}) {
   if (leave.length) {
     return (
       <Badge tone="warning" className="shrink-0 px-1.5" title={leave.map((l) => l.title || "ลา").join(", ")}>
@@ -782,6 +846,13 @@ function DayStatus({ leave, free, holiday }: { leave: DayOff[]; free: boolean; h
     );
   }
   if (!free) return null;
+  if (standby.length) {
+    return (
+      <Badge tone="teal" className="shrink-0 px-1.5" title={standby.map((s) => standbyLabel(s.note)).join(", ")}>
+        Stand by
+      </Badge>
+    );
+  }
   return holiday ? (
     <Badge tone="danger" className="shrink-0 px-1.5">
       หยุด
@@ -812,6 +883,7 @@ function DayView({
   entries,
   teamName,
   daysOff,
+  standby,
   self,
 }: {
   date: string;
@@ -819,11 +891,15 @@ function DayView({
   entries: (CalEntry & { on: Tech[] })[];
   teamName: Map<string, string>;
   daysOff: DayOff[];
+  standby: Standby[];
   self: boolean;
 }) {
   const covering = daysOff.filter((d) => d.start <= date && date <= d.end);
   const holidays = covering.filter((d) => !d.technicianId);
   const leaveOf = (id: string) => covering.filter((d) => d.technicianId === id);
+  // Leave put in afterwards wins: they are not ready to go after all.
+  const standbyOf = (id: string) =>
+    leaveOf(id).length ? [] : standby.filter((s) => s.technicianId === id && s.start <= date && date <= s.end);
 
   // The track is the part of the timeline the hours are spread across. Its
   // width is what turns a bar's minimum width into minutes (below). Zero means
@@ -887,6 +963,7 @@ function DayView({
 
   const busy = rows.filter((r) => r.bars.length).length;
   const onLeave = rows.filter((r) => !r.bars.length && leaveOf(r.person.id).length).length;
+  const onStandby = rows.filter((r) => !r.bars.length && standbyOf(r.person.id).length).length;
   // On a holiday, nobody without work is "free" — they are off.
   const freeWord = holidays.length ? "หยุด" : "ว่าง";
   const now = new Date();
@@ -926,7 +1003,8 @@ function DayView({
       ) : null}
       {self ? null : (
         <div className="mb-2 text-xs text-muted-foreground">
-          มีงาน {busy} คน{onLeave ? ` · ลา ${onLeave} คน` : ""} · {freeWord} {rows.length - busy - onLeave} คน
+          มีงาน {busy} คน{onLeave ? ` · ลา ${onLeave} คน` : ""}
+          {onStandby ? ` · Stand by ${onStandby} คน` : ""} · {freeWord} {rows.length - busy - onLeave - onStandby} คน
         </div>
       )}
 
@@ -935,6 +1013,7 @@ function DayView({
         {rows.map(({ person: p, bars }) => {
           const color = techColor(p);
           const leave = leaveOf(p.id);
+          const ready = standbyOf(p.id);
           const sub = subLine(p);
           return (
             <li key={p.id} className="py-2.5">
@@ -946,7 +1025,7 @@ function DayView({
                   >
                     {shortName(p)}
                   </span>
-                  <DayStatus leave={leave} free={bars.length === 0} holiday={holidays.length > 0} />
+                  <DayStatus leave={leave} standby={ready} free={bars.length === 0} holiday={holidays.length > 0} />
                   {sub ? (
                     <div className="min-w-0 flex-1 text-xs leading-tight text-muted-foreground">{sub}</div>
                   ) : null}
@@ -962,8 +1041,18 @@ function DayView({
                   ลา · {leave.map((l) => l.title || "ลา").join(", ")}
                 </div>
               ) : null}
+              {ready.length ? (
+                <div
+                  className={cn(
+                    "break-words rounded-md bg-teal-100/70 text-teal-800 dark:bg-teal-950/40 dark:text-teal-300 px-3 py-1.5 text-xs",
+                    !self && "mt-2"
+                  )}
+                >
+                  {ready.map((s) => standbyLabel(s.note)).join(", ")}
+                </div>
+              ) : null}
               {bars.length ? (
-                <ul className={cn("space-y-1.5", (!self || leave.length > 0) && "mt-2")}>
+                <ul className={cn("space-y-1.5", (!self || leave.length > 0 || ready.length > 0) && "mt-2")}>
                   {bars.map((b) => (
                     <li key={b.key}>
                       <BarBox
@@ -992,7 +1081,7 @@ function DayView({
                     </li>
                   ))}
                 </ul>
-              ) : self && !leave.length ? (
+              ) : self && !leave.length && !ready.length ? (
                 <p className="py-2 text-center text-sm text-muted-foreground">
                   {holidays.length ? "วันหยุด — ไม่มีงาน" : "ไม่มีงานในวันนี้"}
                 </p>
@@ -1028,6 +1117,7 @@ function DayView({
           {rows.map(({ person: p, bars, lanes }) => {
             const color = techColor(p);
             const leave = leaveOf(p.id);
+            const ready = standbyOf(p.id);
             return (
               <div key={p.id} className={cn("grid border-b border-border last:border-b-0", cols)}>
                 {self ? null : (
@@ -1042,7 +1132,7 @@ function DayView({
                     >
                       {shortName(p)}
                     </span>
-                    <DayStatus leave={leave} free={bars.length === 0} holiday={holidays.length > 0} />
+                    <DayStatus leave={leave} standby={ready} free={bars.length === 0} holiday={holidays.length > 0} />
                     {/* Dropped with the narrow name column: there is no room
                         for it there, and the nickname's tooltip has the name. */}
                     <div className="hidden min-w-0 text-[11px] leading-tight text-muted-foreground @4xl:block">
@@ -1063,6 +1153,11 @@ function DayView({
                     // work they are still booked on (worth a second look).
                     <div className="absolute inset-0 flex items-center bg-amber-100/70 px-2 text-xs text-amber-800 dark:bg-amber-950/40 dark:text-amber-300">
                       <span className="truncate">ลา · {leave.map((l) => l.title || "ลา").join(", ")}</span>
+                    </div>
+                  ) : null}
+                  {ready.length ? (
+                    <div className="absolute inset-0 flex items-center bg-teal-100/70 text-teal-800 dark:bg-teal-950/40 dark:text-teal-300 px-2 text-xs">
+                      <span className="truncate">{ready.map((s) => standbyLabel(s.note)).join(", ")}</span>
                     </div>
                   ) : null}
                   {isToday && nowMin >= startH * 60 && nowMin <= endH * 60 ? (

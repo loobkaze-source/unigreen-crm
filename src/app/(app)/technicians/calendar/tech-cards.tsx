@@ -10,12 +10,13 @@ import { Button } from "@/components/ui/button";
 import { Chip } from "@/components/ui/chip";
 import { Input } from "@/components/ui/input";
 import { bangkokDay } from "@/lib/format";
+import { standbyLabel } from "@/lib/standby";
 import { techColor } from "@/lib/technician-colors";
 import { cn } from "@/lib/utils";
 import { entryDays, shortName, spanDays, teamNames } from "./cal-days";
-import type { CalEntry, CalTech, DayOff } from "./technician-calendar";
+import type { CalEntry, CalTech, DayOff, Standby } from "./technician-calendar";
 
-type Kind = CalEntry["kind"] | "leave";
+type Kind = CalEntry["kind"] | "leave" | "standby";
 
 /** What a dot stands for. The legend above the cards is drawn from this. */
 const KINDS: Record<Kind, { label: string; dot: string }> = {
@@ -23,11 +24,13 @@ const KINDS: Record<Kind, { label: string; dot: string }> = {
   activity: { label: "ประชุม/อบรม/สอบ", dot: "bg-violet-500" },
   duty: { label: "Site-Duty", dot: "bg-red-500" },
   leave: { label: "ลา", dot: "bg-amber-500" },
+  standby: { label: "Stand by", dot: "bg-teal-500" },
 };
 /** How someone's today looks: the badge on their card, and what the cards are filtered by. */
-type Status = "free" | "busy" | "leave" | "off";
-const STATUS: Record<Status, { label: string; tone: "success" | "primary" | "warning" | "danger" }> = {
+type Status = "free" | "standby" | "busy" | "leave" | "off";
+const STATUS: Record<Status, { label: string; tone: "success" | "teal" | "primary" | "warning" | "danger" }> = {
   free: { label: "ว่าง", tone: "success" },
+  standby: { label: "Stand by", tone: "teal" },
   busy: { label: "มีงาน", tone: "primary" },
   leave: { label: "ลา", tone: "warning" },
   off: { label: "หยุด", tone: "danger" },
@@ -61,12 +64,14 @@ export function TechCards({
   people,
   entries,
   daysOff,
+  standby,
   offDays,
   teamName,
 }: {
   people: CalTech[];
   entries: (CalEntry & { on: CalTech[] })[];
   daysOff: DayOff[];
+  standby: Standby[];
   /** Company holidays, YYYY-MM-DD. */
   offDays: Set<string>;
   teamName: Map<string, string>;
@@ -109,10 +114,22 @@ export function TechCards({
         closed: false,
       });
     }
+    for (const s of standby) {
+      add(s.technicianId, {
+        id: `standby-${s.id}`,
+        kind: "standby",
+        days: spanDays(s.start, s.end),
+        time: null,
+        label: standbyLabel(s.note),
+        sub: "",
+        href: null,
+        closed: false,
+      });
+    }
     for (const list of map.values())
       list.sort((a, b) => a.days[0].localeCompare(b.days[0]) || (a.time ?? "").localeCompare(b.time ?? ""));
     return map;
-  }, [entries, daysOff]);
+  }, [entries, daysOff, standby]);
 
   // --- Which cards: by name, and by how their today looks --------------------
   const [q, setQ] = useState("");
@@ -121,7 +138,9 @@ export function TechCards({
   const statusOf = (id: string): Status => {
     const now = (rowsOf.get(id) ?? []).filter((r) => r.days.includes(today));
     if (now.some((r) => r.kind === "leave")) return "leave";
-    return now.length ? "busy" : holiday ? "off" : "free";
+    if (now.some((r) => r.kind !== "standby")) return "busy";
+    // Ready to go even on a holiday.
+    return now.length ? "standby" : holiday ? "off" : "free";
   };
   const word = q.trim().toLowerCase();
   const found = people
@@ -129,7 +148,7 @@ export function TechCards({
     .map((p) => ({ person: p, status: statusOf(p.id) }));
   const shown = found.filter((f) => !status || f.status === status);
   // On a holiday nobody is "free", and on any other day nobody is "off".
-  const choices: Status[] = [holiday ? "off" : "free", "busy", "leave"];
+  const choices: Status[] = [holiday ? "off" : "free", "standby", "busy", "leave"];
 
   return (
     <div>
@@ -259,7 +278,7 @@ function TechCard({
             {[person.nickname ? person.name : null, team, person.active ? null : "พักงาน"].filter(Boolean).join(" · ")}
           </p>
         </div>
-        <Badge tone={STATUS[status].tone}>วันนี้{STATUS[status].label}</Badge>
+        <Badge tone={STATUS[status].tone}>วันนี้{status === "standby" ? " " : ""}{STATUS[status].label}</Badge>
       </div>
 
       <div className="mt-3 grid grid-cols-7 gap-0.5 text-center">

@@ -4,7 +4,7 @@ import { ASSIGNABLE_TYPES, assignableLabel } from "@/lib/activity-types";
 import { bangkokDay, fmtTime } from "@/lib/format";
 import { siteDutyLabel, type Stay } from "@/lib/site-duty";
 import { statusMeta, woCode } from "../../work-orders/constants";
-import type { CalEntry, CalTech, CalTeam, DayOff } from "./technician-calendar";
+import type { CalEntry, CalTech, CalTeam, DayOff, Standby } from "./technician-calendar";
 
 /** A to-one embed comes back as an object; the generated types say array. */
 const embeddedName = (v: unknown): string | null => {
@@ -17,6 +17,7 @@ export type CalendarData = {
   teams: CalTeam[];
   entries: CalEntry[];
   daysOff: DayOff[];
+  standby: Standby[];
 };
 
 /**
@@ -30,7 +31,7 @@ export type CalendarData = {
  * whole of it is a few hundred rows and every filter change would otherwise
  * be a round trip.
  *
- * With `selfId` — ปฏิทินของฉัน — only that technician's own work, leave and
+ * With `selfId` — ปฏิทินของฉัน — only that technician's own work, leave, stand by and
  * the company holidays are read, so nobody else's bookings reach the phone.
  */
 export async function loadCalendarData(
@@ -87,6 +88,14 @@ export async function loadCalendarData(
   // Holidays (no technician) are everyone's; leave is only one's own.
   if (selfId) offQuery = offQuery.or(`technician_id.is.null,technician_id.eq.${selfId}`);
 
+  let standbyQuery = supabase
+    .from("technician_standby")
+    .select("id, technician_id, start_date, end_date, note")
+    .eq("org_id", orgId)
+    .order("start_date", { ascending: false })
+    .limit(1000);
+  if (selfId) standbyQuery = standbyQuery.eq("technician_id", selfId);
+
   // For one person the join is an inner one: only the duties they are on, and
   // of those only their own row, so nobody else's booking reaches the phone.
   let dutyQuery = supabase
@@ -101,7 +110,7 @@ export async function loadCalendarData(
     .limit(1000);
   if (selfId) dutyQuery = dutyQuery.eq("site_duty_technicians.technician_id", selfId);
 
-  const [techRes, teamsRes, woRes, crewRes, activityRes, attendeesRes, offRes, dutyRes] = await Promise.all([
+  const [techRes, teamsRes, woRes, crewRes, activityRes, attendeesRes, offRes, dutyRes, standbyRes] = await Promise.all([
     techQuery,
     supabase
       .from("technician_teams")
@@ -125,6 +134,7 @@ export async function loadCalendarData(
     attendeeQuery,
     offQuery,
     dutyQuery,
+    standbyQuery,
   ]);
   // Days off are extra: if they cannot be read (say, before their table
   // exists) the calendar still opens, just without them.
@@ -135,6 +145,16 @@ export async function loadCalendarData(
     start: d.start_date as string,
     end: d.end_date as string,
     title: (d.title as string) ?? "",
+  }));
+
+  // Read like the days off: without its table the rest still opens.
+  if (standbyRes.error) console.error("[technicians/calendar] stand by:", standbyRes.error.message);
+  const standby: Standby[] = (standbyRes.error ? [] : standbyRes.data ?? []).map((s) => ({
+    id: s.id as string,
+    technicianId: s.technician_id as string,
+    start: s.start_date as string,
+    end: s.end_date as string,
+    note: (s.note as string) ?? "",
   }));
 
   const crewOf = new Map<string, Set<string>>();
@@ -250,5 +270,6 @@ export async function loadCalendarData(
     teams: rows(teamsRes).map((t) => ({ id: t.id as string, name: t.name as string })),
     entries,
     daysOff,
+    standby,
   };
 }

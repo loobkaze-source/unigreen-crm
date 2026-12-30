@@ -67,6 +67,8 @@ export type SuggestData = {
   /** Leave, meetings, courses and exams. */
   away: (Booked & { technicianId: string })[];
   duties: (Booked & { technicianId: string })[];
+  /** At home but ready to go: said beside the name, and never in the way. */
+  standby: { technicianId: string; days: Days }[];
   holidays: Booked[];
   /** Technicians who have turned this job down: left off the list. */
   declined: string[];
@@ -110,6 +112,8 @@ export type Suggestion = SuggestTech & {
   booked: string[];
   /** Why they cannot go at all; empty when they can. */
   out: string[];
+  /** Standing by on one of those days, and nothing keeping them from going. */
+  standby: boolean;
   group: "free" | "booked" | "out";
 };
 
@@ -137,6 +141,7 @@ export function suggestTechnicians(data: SuggestData, filter: SuggestFilter): Su
         open: mine.length,
         booked,
         out: [...new Set(out)],
+        standby: !out.length && data.standby.some((s) => s.technicianId === t.id && overlap(s.days, days)),
         group: out.length ? "out" : booked.length ? "booked" : "free",
       };
     });

@@ -9,6 +9,7 @@ type Tone =
   | "danger"
   | "info"
   | "violet"
+  | "teal"
   | "muted";
 
 const tones: Record<Tone, string> = {
@@ -19,6 +20,7 @@ const tones: Record<Tone, string> = {
   danger: "bg-red-100 text-red-700 dark:bg-red-950/60 dark:text-red-400",
   info: "bg-sky-100 text-sky-700 dark:bg-sky-950/60 dark:text-sky-400",
   violet: "bg-violet-100 text-violet-700 dark:bg-violet-950/60 dark:text-violet-400",
+  teal: "bg-teal-100 text-teal-700 dark:bg-teal-950/60 dark:text-teal-400",
   muted: "bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400",
 };
 

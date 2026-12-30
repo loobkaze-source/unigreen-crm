@@ -297,6 +297,7 @@ function Row({
           {s.nickname ? <span className="text-muted-foreground"> {s.name}</span> : null}
         </span>
         <span className="mt-0.5 flex flex-wrap gap-x-3 gap-y-0.5 text-xs text-muted-foreground">
+          {s.standby ? <span className="font-medium text-teal-700 dark:text-teal-400">Stand by</span> : null}
           <span>{s.zones.join(", ") || "ยังไม่ระบุเขต"}</span>
           {s.has.map((h) => (
             <span

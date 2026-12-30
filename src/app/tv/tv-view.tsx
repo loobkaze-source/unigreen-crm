@@ -254,6 +254,7 @@ function buildSlides(d: TvData, now: number): Slide[] {
   // Sorted before it is cut into pages, so the free ones are on the first.
   const techs = [...d.techs].sort((a, b) => TECH_STATE[a.state].rank - TECH_STATE[b.state].rank);
   const free = d.techs.filter((t) => t.state === "free").length;
+  const ready = d.techs.filter((t) => t.state === "standby").length;
   return [
     { key: "overview", title: "ภาพรวมงานบริการ", body: <Overview d={d} overdue={overdue} now={now} /> },
     ...paged(d.sla, SLA_ROWS).map((p, i) => ({
@@ -277,7 +278,7 @@ function buildSlides(d: TvData, now: number): Slide[] {
     ...paged(techs, TECH_CELLS).map((p, i) => ({
       key: `techs-${i}`,
       title: "ช่างที่ว่างและคิววันนี้",
-      note: note(`${d.techs.length} คน`, `ว่าง ${free}`, p.note),
+      note: note(`${d.techs.length} คน`, `ว่าง ${free}`, ready ? `Stand by ${ready}` : "", p.note),
       body: <TechGrid rows={p.rows} />,
     })),
   ];
@@ -580,6 +581,7 @@ const TECH_STATE: Record<TvTechState, { label: string; chip: string; rank: numbe
   activity: { label: "ประชุม/อบรม", chip: "bg-[#6a4ce2] text-white", rank: 5 },
   done: { label: "เสร็จแล้ววันนี้", chip: "bg-[#15803d] text-white", rank: 1 },
   free: { label: "ว่าง", chip: "bg-white text-black", rank: 0 },
+  standby: { label: "Stand by", chip: "bg-[#0f766e] text-white", rank: 0.5 },
   off: { label: "หยุด/ลา", chip: "bg-muted text-muted-foreground", rank: 6 },
 };
 

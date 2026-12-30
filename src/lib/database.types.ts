@@ -204,6 +204,19 @@ export interface TechnicianDayOff {
   created_by: string | null;
 }
 
+/** Days a technician is at home but ready to go to a site (0091). */
+export interface TechnicianStandby {
+  id: string;
+  org_id: string;
+  technician_id: string;
+  /** YYYY-MM-DD, both days included. */
+  start_date: string;
+  end_date: string;
+  note: string;
+  created_at: string;
+  created_by: string | null;
+}
+
 /** A stretch on a project site that locks its technicians' queue (0079). */
 export interface SiteDuty {
   id: string;

@@ -50,7 +50,7 @@ export type TvSeek = {
 
 export type TvRank = TvPerson & { rank: number; n: number };
 
-export type TvTechState = "working" | "duty" | "off" | "activity" | "booked" | "done" | "free";
+export type TvTechState = "working" | "duty" | "off" | "activity" | "booked" | "done" | "standby" | "free";
 export type TvTech = TvPerson & { state: TvTechState; detail: string | null };
 
 export type TvData = {
@@ -130,7 +130,7 @@ export async function loadTv(
   const monthStart = `${today.slice(0, 7)}-01`;
 
 
-  const [caseRows, openJobs, finishedJobs, techRes, offRes, dutyRes, activityRes] = await Promise.all([
+  const [caseRows, openJobs, finishedJobs, techRes, offRes, standbyRes, dutyRes, activityRes] = await Promise.all([
     fetchAll<CaseRow>(
       () =>
         supabase
@@ -173,6 +173,12 @@ export async function loadTv(
     supabase
       .from("technician_days_off")
       .select("technician_id, title")
+      .eq("org_id", orgId)
+      .lte("start_date", today)
+      .gte("end_date", today),
+    supabase
+      .from("technician_standby")
+      .select("technician_id, note")
       .eq("org_id", orgId)
       .lte("start_date", today)
       .gte("end_date", today),
@@ -324,6 +330,8 @@ export async function loadTv(
     "booked"
   );
   putAll(finishedToday, "done");
+  // Last, so it only stands in for ว่าง, or for หยุด on a company holiday.
+  for (const s of extra("stand by", standbyRes)) put(s.technician_id as string, "standby", (s.note as string) || null);
   const holiday = off.find((o) => !o.technician_id);
 
   return {

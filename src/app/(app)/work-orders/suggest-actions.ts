@@ -64,7 +64,7 @@ export async function loadSuggestions(
   // The save is held against the appointment's own days, gone by or not.
   const since = jobDays && jobDays.from < today ? jobDays.from : today;
 
-  const [techRes, doneRes, openRes, actRes, offRes, dutyRes, answerRes, engineers] = await Promise.all([
+  const [techRes, doneRes, openRes, actRes, offRes, dutyRes, answerRes, standbyRes, engineers] = await Promise.all([
     supabase
       .from("technicians")
       .select("id, name, nickname, color, skills, certifications, zones")
@@ -117,11 +117,20 @@ export async function loadSuggestions(
       .eq("org_id", org.id)
       .eq("work_order_id", workOrderId)
       .order("created_at", { ascending: false }),
+    supabase
+      .from("technician_standby")
+      .select("technician_id, start_date, end_date")
+      .eq("org_id", org.id)
+      .gte("end_date", today)
+      .order("start_date")
+      .limit(1000),
     projectEngineerIds(supabase, org.id),
   ]);
   for (const r of [techRes, openRes, actRes, offRes, dutyRes, answerRes]) {
     if (r.error) return { ok: false, error: r.error.message };
   }
+  // Only a word beside the name, so the list opens without it.
+  if (standbyRes.error) console.error("[work-orders/suggest] stand by:", standbyRes.error.message);
   // Experience only orders the list, so the list opens without it.
   if (doneRes.error) console.error("[work-orders/suggest] jobs done:", doneRes.error.message);
   const done = new Map(
@@ -205,6 +214,10 @@ export async function loadSuggestions(
         technicianId: d.technician_id as string,
         days: { from: d.start_date as string, to: d.end_date as string },
         label: `${siteDutyLabel(one<{ project_code: unknown; sites?: unknown }>(d.site_duties) ?? { project_code: "" })} (${dutyRange(d.start_date as string, d.end_date as string)})`,
+      })),
+      standby: (standbyRes.data ?? []).map((s) => ({
+        technicianId: s.technician_id as string,
+        days: { from: s.start_date as string, to: s.end_date as string },
       })),
       holidays: off
         .filter((d) => !d.technicianId)
