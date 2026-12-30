@@ -453,9 +453,16 @@ function ApprovalCard({
             <p role="status" className="text-muted-foreground">
               {copied === "failed"
                 ? "คัดลอกไม่สำเร็จ — เบราว์เซอร์ไม่อนุญาต ลองกดอีกครั้ง"
-                : "วางเนื้อหาใน Gmail แนบใบเสนอราคา ตรวจผู้รับแล้วกดส่ง จากนั้นกด “ส่งแล้ว”"}
+                : "วางเนื้อหาใน Gmail แนบใบเสนอราคา ตรวจผู้รับแล้วกดส่ง จากนั้นกด “ส่งแล้ว” เคสจะเปลี่ยนเป็น “ขออนุมัติใบเสนอราคา”"}
             </p>
           </div>
+        ) : null}
+        {a.status === "approved" ? (
+          <p className="text-muted-foreground">อนุมัติแล้ว — เปลี่ยนเคสเป็น “วางบิล” ได้ที่หน้าเคส</p>
+        ) : a.status === "rejected" ? (
+          <p className="text-muted-foreground">
+            เคสกลับเป็น “ทำใบเสนอราคา” แล้ว — ลบชุดนี้ก่อนจึงจะขออนุมัติใหม่ได้
+          </p>
         ) : null}
         <div className="flex flex-wrap gap-2">
           {NEXT_STATUS[a.status].map((to) => (

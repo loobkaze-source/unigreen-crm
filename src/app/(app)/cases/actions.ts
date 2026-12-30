@@ -143,7 +143,7 @@ async function nextStatus(
       .neq("status", "cancelled");
     if (error) return { error: "ตรวจสอบค่าซ่อมของเคสไม่สำเร็จ: " + error.message };
     if (count) {
-      if (was === "quoting")
+      if (was === "quoting" || was === "quote_approval")
         return {
           error:
             "เคสนี้มีใบงานที่ระบุว่ามีค่าซ่อม จึงต้องทำใบเสนอราคาแล้วเปลี่ยนเป็นวางบิล — ถ้าไม่มีค่าซ่อม ให้แก้ที่ใบงานก่อน",

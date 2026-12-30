@@ -113,7 +113,9 @@ export async function createApproval(input: ApprovalInput): Promise<ActionResult
 }
 
 /** Moves an email along, from the status the person was looking at: two people
- *  pressing at once must not undo each other. */
+ *  pressing at once must not undo each other. The database moves the cases with
+ *  it: sent puts them at ขออนุมัติใบเสนอราคา, undone or refused puts them back
+ *  (migration 0093). */
 export async function setApprovalStatus(
   id: string,
   from: ApprovalStatus,
@@ -138,7 +140,7 @@ export async function setApprovalStatus(
     .select("id");
   if (error) return fail(error.message);
   if (!data?.length) return fail("สถานะถูกเปลี่ยนไปแล้ว — ลองโหลดหน้าใหม่");
-  revalidatePath(PATH);
+  revalidatePath("/cases", "layout");
   return ok();
 }
 

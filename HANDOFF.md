@@ -249,6 +249,11 @@ Open Supabase → **SQL Editor** and run in order:
     blocks no billing. The people are data: `scripts/import-erom-contacts.mjs` after the migration.
     Applied to the live project 30 Dec 2026, with the people and their stations.
 
+93. `0093_case_quote_approval.sql` — case status `quote_approval` (ขออนุมัติใบเสนอราคา) between `quoting` and
+    `billing`. A trigger on `erom_approvals` moves the cases: sent puts them there, undone or refused puts
+    them back at `quoting`, approved leaves them for a person to bill. Applied to the live project
+    30 Dec 2026.
+
 **Dates:** all displayed dates use `src/lib/format.ts` `fmtDate` (DD-MM-YYYY) / `fmtDateTime`
 (DD-MM-YYYY HH:mm), Gregorian year. Prefer these over date-fns/พ.ศ. for new date output.
 Date-picker values are zoneless **Bangkok** wall-clock strings: convert with

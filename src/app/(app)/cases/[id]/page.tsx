@@ -228,7 +228,7 @@ export default async function CaseDetailPage({
             quotations={rows(quotesRes)}
             canEdit={canQuote(isAdmin, appRoles)}
             chargeable={billing === "paid"}
-            due={caseRow.status === "quoting" || caseRow.status === "billing"}
+            due={["quoting", "quote_approval", "billing"].includes(caseRow.status)}
           />
         ) : null
       }

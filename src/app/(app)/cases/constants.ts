@@ -18,6 +18,9 @@ export const CASE_STATUS: {
   // A Shell case closed with a job marked มีค่าซ่อม and no quotation yet. It
   // cannot go on to วางบิล without one.
   { value: "quoting", label: "ทำใบเสนอราคา", tone: "warning" },
+  // Its quotation has been sent to the EROM. Marking the email sent on
+  // ขออนุมัติ EROM lands it here by itself (migration 0093).
+  { value: "quote_approval", label: "ขออนุมัติใบเสนอราคา", tone: "info" },
   // Closed with a job marked มีค่าซ่อม: the customer has yet to pay. Closing
   // such a case lands here by itself, once it has any quotation it needs.
   { value: "billing", label: "วางบิล", tone: "warning" },
