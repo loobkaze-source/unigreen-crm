@@ -42,6 +42,7 @@ import { ThemeToggle } from "@/components/app/theme-toggle";
 import { NotificationBell } from "@/components/app/notification-bell";
 import { LinkPending } from "@/components/ui/link-pending";
 import { OpenRecordsInTabs } from "@/components/app/open-records-in-tabs";
+import { Kobu } from "@/components/kobu/kobu";
 import { LoadingScreen } from "@/components/ui/spinner";
 import { BearPlate, bearFontVar } from "@/components/skins/bear";
 import { MechaPlate, mechaFontVar } from "@/components/skins/mecha";
@@ -791,6 +792,8 @@ export function AppShell({
             // Room for the fixed tab bar (3.5rem + the home indicator) and a
             // gap above it, so the last row is never covered.
             "pb-[calc(4.5rem+env(safe-area-inset-bottom))] desk:pb-6",
+            // And room to scroll the last row clear of KOBU, while he is out.
+            "desk:[body:has([data-kobu=out])_&]:pb-44",
             // desk: is emitted after print:, so on a sheet wide enough to match
             // it the paddings above would come back without the second class.
             "print:p-0 desk:print:p-0"
@@ -803,6 +806,8 @@ export function AppShell({
           </div>
         </main>
       </div>
+
+      <Kobu />
 
       {/* Tab bar — everyone, below desk:. Exactly 3.5rem tall plus the home
           indicator: pages place their own bottom bars against that number.

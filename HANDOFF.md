@@ -452,6 +452,14 @@ service-role key signs every TV out. That door reads with the service-role key, 
 `src/app/tv/load.ts` must keep its `org_id` filter. Wrong guesses only cost 1.5 s each, there is no
 lockout, so use a long random value. Set it in Netlify, then redeploy.
 
+**`ANTHROPIC_API_KEY`** (optional, server-only): lets KOBU, the mascot at the bottom right, answer
+how-to questions (`src/app/api/kobu/route.ts`, Claude Sonnet 5.6). Unset = he is there but says he is
+not connected. Set it in `.env.local` and in Netlify, then redeploy; keys made in the Claude Console
+expire after 30 days unless another period is chosen. He answers only from `docs/manual-th.html`,
+which `npm run build` turns into `src/lib/kobu/manual.ts`: to teach him something, edit the manual.
+He is on the `desk:` layout only. His model is `public/kobu/kobu.json`, made from the KOBU viewer
+page by `scripts/build-kobu-model.mjs`; `src/components/kobu/` draws and moves him without a 3D library.
+
 **`SUPABASE_SERVICE_ROLE_KEY` is now REQUIRED** for in-app admin user management (create user + set
 password, reset password — `src/lib/supabase/admin.ts`, used only by server actions). Get it from
 Supabase → Project Settings → API → `service_role` `secret`. Set it in **both** `.env.local` AND
