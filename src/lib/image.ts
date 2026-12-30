@@ -52,3 +52,28 @@ export async function shrinkImage(
     return file;
   }
 }
+
+/**
+ * A stored photo as a small JPEG written out in the address itself, turned
+ * `turns` quarters clockwise, to be pasted into an email. Throws when the photo
+ * cannot be read: an email must not go out quietly missing one.
+ */
+export async function photoDataUrl(url: string, turns = 0, maxEdge = 1000): Promise<string> {
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(`photo ${res.status}`);
+  const bitmap = await createImageBitmap(await res.blob(), { imageOrientation: "from-image" });
+  const scale = Math.min(1, maxEdge / Math.max(bitmap.width, bitmap.height));
+  const w = Math.round(bitmap.width * scale);
+  const h = Math.round(bitmap.height * scale);
+  const canvas = document.createElement("canvas");
+  canvas.width = turns % 2 ? h : w;
+  canvas.height = turns % 2 ? w : h;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) throw new Error("no canvas");
+  ctx.imageSmoothingQuality = "high";
+  ctx.translate(canvas.width / 2, canvas.height / 2);
+  ctx.rotate((turns * Math.PI) / 2);
+  ctx.drawImage(bitmap, -w / 2, -h / 2, w, h);
+  bitmap.close();
+  return canvas.toDataURL("image/jpeg", 0.8);
+}

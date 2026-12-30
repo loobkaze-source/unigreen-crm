@@ -3,10 +3,12 @@ import { redirect } from "next/navigation";
 import { fetchAll, rows } from "@/lib/data";
 import {
   eromOf,
+  firstPerHeading,
   orderText,
   warrantyKind,
   type ApprovalItem,
   type ApprovalKind,
+  type ApprovalPhoto,
   type ApprovalStatus,
   type EromContact,
 } from "@/lib/erom-approval";
@@ -14,6 +16,7 @@ import { bangkokDay } from "@/lib/format";
 import { requireFullAccess } from "@/lib/page-access";
 import { quoteTotals, SHELL_TAX_ID, type QuoteLine } from "@/lib/quotation";
 import { canQuote } from "@/lib/roles";
+import { SUPABASE_URL } from "@/lib/supabase/env";
 import { EromApprovalView, type Approval, type Candidate } from "./erom-approval-view";
 
 export const metadata: Metadata = { title: "ขออนุมัติ EROM (CE07)" };
@@ -43,7 +46,12 @@ type ApprovalRow = {
   status: ApprovalStatus;
   sent_at: string | null;
   decided_at: string | null;
-  erom_approval_items: (ApprovalItem & { position: number; quotation_id: string | null })[];
+  erom_approval_items: (ApprovalItem & { position: number; quotation_id: string | null; quotations: { case_id: string } | null })[];
+};
+
+type JobRow = {
+  case_id: string;
+  work_order_photos: { path: string; section: string | null; rotation: number | null }[];
 };
 
 export default async function EromApprovalPage() {
@@ -65,7 +73,7 @@ export default async function EromApprovalPage() {
         supabase
           .from("erom_approvals")
           .select(
-            "id, erom_id, kind, batch_name, subject, cc, status, sent_at, decided_at, erom_approval_items(quotation_id, position, gsd_id, wo_no, station_name, description, amount, reason)"
+            "id, erom_id, kind, batch_name, subject, cc, status, sent_at, decided_at, erom_approval_items(quotation_id, quotations(case_id), position, gsd_id, wo_no, station_name, description, amount, reason)"
           )
           .eq("org_id", org.id)
           .order("created_at", { ascending: false })
@@ -88,6 +96,40 @@ export default async function EromApprovalPage() {
     ),
   ]);
   const contacts = rows<EromContact>(contactsRes as never);
+
+  // Only an email still to be sent needs its photos.
+  const caseIds = [
+    ...new Set(
+      approvals
+        .filter((a) => a.status === "draft")
+        .flatMap((a) => a.erom_approval_items.map((i) => i.quotations?.case_id ?? ""))
+        .filter(Boolean)
+    ),
+  ];
+  const jobs = caseIds.length
+    ? await fetchAll<JobRow>(
+        () =>
+          supabase
+            .from("work_orders")
+            .select("case_id, work_order_photos(path, section, rotation)")
+            .eq("org_id", org.id)
+            .in("case_id", caseIds)
+            .not("status", "in", "(cancelled,declined)")
+            .order("created_at")
+            .order("id")
+            .order("position", { referencedTable: "work_order_photos" })
+            .order("created_at", { referencedTable: "work_order_photos" }) as never
+      )
+    : [];
+  const photosOf = (caseId: string | undefined): ApprovalPhoto[] =>
+    jobs
+      .filter((j) => j.case_id === caseId)
+      .flatMap((j) => firstPerHeading(j.work_order_photos))
+      .map((p) => ({
+        heading: p.section!.trim(),
+        url: `${SUPABASE_URL}/storage/v1/object/public/wo-photos/${p.path}`,
+        turns: p.rotation ?? 0,
+      }));
 
   const byId = new Map(contacts.map((c) => [c.id, c]));
   const byStation = new Map(sites.map((s) => [s.gsd_id, byId.get(s.erom_id) ?? null]));
@@ -131,7 +173,11 @@ export default async function EromApprovalPage() {
           ...a,
           items: items
             .sort((x, y) => x.position - y.position)
-            .map((i) => ({ ...i, amount: Number(i.amount) })),
+            .map(({ quotations: q, ...i }) => ({
+              ...i,
+              amount: Number(i.amount),
+              photos: photosOf(q?.case_id),
+            })),
         })
       )}
       today={bangkokDay(new Date())}

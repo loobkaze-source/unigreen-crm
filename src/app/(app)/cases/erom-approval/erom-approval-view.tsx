@@ -15,11 +15,13 @@ import {
   nextBatchName,
   type ApprovalItem,
   type ApprovalKind,
+  type ApprovalPhoto,
   type ApprovalStatus,
   type EromContact,
   type EromSource,
 } from "@/lib/erom-approval";
 import { fmtDateTime } from "@/lib/format";
+import { photoDataUrl } from "@/lib/image";
 import { formatPrice } from "@/lib/utils";
 import { SiteName } from "@/components/app/site-name";
 import { Badge } from "@/components/ui/badge";
@@ -29,6 +31,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
+import { UprightImg } from "@/components/ui/upright-img";
 import { createApproval, deleteApproval, saveEromEmail, setApprovalStatus } from "./actions";
 
 export type Candidate = {
@@ -58,7 +61,7 @@ export type Approval = {
   status: ApprovalStatus;
   sent_at: string | null;
   decided_at: string | null;
-  items: ApprovalItem[];
+  items: (ApprovalItem & { photos: ApprovalPhoto[] })[];
 };
 
 const PRESS: Record<ApprovalStatus, string> = {
@@ -384,21 +387,28 @@ function ApprovalCard({
   pending: boolean;
   run: Run;
 }) {
-  const [copied, setCopied] = useState<"" | "yes" | "failed">("");
+  const [copied, setCopied] = useState<"" | "busy" | "yes" | "failed">("");
   const [deleting, setDeleting] = useState(false);
 
   async function copy() {
-    const { html, text } = approvalBody({
-      kind: a.kind,
-      erom: erom?.name ?? "",
-      batchName: a.batch_name,
-      items: a.items,
-    });
+    setCopied("busy");
+    const body = Promise.all(
+      a.items.map(async (i) => ({
+        ...i,
+        photos: await Promise.all(
+          i.photos.map(async (p) => ({ heading: p.heading, src: await photoDataUrl(p.url, p.turns) }))
+        ),
+      }))
+    ).then((items) =>
+      approvalBody({ kind: a.kind, erom: erom?.name ?? "", batchName: a.batch_name, items })
+    );
     try {
+      // Handed over as promises: the browser allows a copy only right after the
+      // press, and the photos take longer than that to load.
       await navigator.clipboard.write([
         new ClipboardItem({
-          "text/html": new Blob([html], { type: "text/html" }),
-          "text/plain": new Blob([text], { type: "text/plain" }),
+          "text/html": body.then((b) => new Blob([b.html], { type: "text/html" })),
+          "text/plain": body.then((b) => new Blob([b.text], { type: "text/plain" })),
         }),
       ]);
       setCopied("yes");
@@ -441,10 +451,32 @@ function ApprovalCard({
         </details>
         {a.status === "draft" ? (
           <div className="space-y-2">
+            {a.items.map((i, n) => (
+              <div key={n}>
+                <p className="text-muted-foreground">
+                  รูปในอีเมล · WO {i.wo_no}
+                  {i.photos.length ? "" : " — ไม่มีรูปที่อยู่ใต้หัวข้อในใบงาน"}
+                </p>
+                <div className="mt-1 flex flex-wrap gap-2">
+                  {i.photos.map((p) => (
+                    <a key={p.url} href={p.url} target="_blank" rel="noopener noreferrer" className="w-28 text-xs">
+                      <UprightImg
+                        src={p.url}
+                        turns={p.turns}
+                        maxEdge={400}
+                        alt={p.heading}
+                        className="h-24 w-28 rounded-md object-cover"
+                      />
+                      {p.heading}
+                    </a>
+                  ))}
+                </div>
+              </div>
+            ))}
             <div className="flex flex-wrap gap-2">
-              <Button size="sm" variant="secondary" onClick={copy}>
+              <Button size="sm" variant="secondary" onClick={copy} disabled={copied === "busy"}>
                 {copied === "yes" ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
-                1. คัดลอกเนื้อหา
+                {copied === "busy" ? "กำลังเตรียมรูป…" : "1. คัดลอกเนื้อหาและรูป"}
               </Button>
               {erom?.email ? (
                 <a
@@ -461,7 +493,7 @@ function ApprovalCard({
             </div>
             <p role="status" className="text-muted-foreground">
               {copied === "failed"
-                ? "คัดลอกไม่สำเร็จ — เบราว์เซอร์ไม่อนุญาต ลองกดอีกครั้ง"
+                ? "คัดลอกไม่สำเร็จ — โหลดรูปไม่ได้หรือเบราว์เซอร์ไม่อนุญาต ลองกดอีกครั้ง"
                 : "วางเนื้อหาใน Gmail แนบใบเสนอราคา ตรวจผู้รับแล้วกดส่ง จากนั้นกด “ส่งแล้ว” เคสจะเปลี่ยนเป็น “ขออนุมัติใบเสนอราคา”"}
             </p>
           </div>

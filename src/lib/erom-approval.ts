@@ -35,6 +35,21 @@ export type ApprovalItem = {
   reason: string;
 };
 
+/** A site photo in the email: the heading it stands under and where to read it. */
+export type ApprovalPhoto = { heading: string; url: string; turns: number };
+
+/** The first photo under each heading, headings in the order the job has them.
+ *  Photos under none are left out: nothing says what they show. */
+export function firstPerHeading<T extends { section: string | null }>(photos: readonly T[]): T[] {
+  const seen = new Set<string>();
+  return photos.filter((p) => {
+    const heading = p.section?.trim();
+    if (!heading || seen.has(heading)) return false;
+    seen.add(heading);
+    return true;
+  });
+}
+
 /** How the engineers' office writes our name. */
 const CONTRACTOR = "UNW";
 
@@ -127,7 +142,8 @@ export function approvalBody(a: {
   kind: ApprovalKind;
   erom: string;
   batchName: string;
-  items: readonly ApprovalItem[];
+  /** `photos` go under the table, each `src` ready to stand in the email. */
+  items: readonly (ApprovalItem & { photos?: readonly { heading: string; src: string }[] })[];
 }): { html: string; text: string } {
   const intro = [
     `เรียน คุณ ${a.erom}`,
@@ -140,13 +156,24 @@ export function approvalBody(a: {
   const box = "border:1px solid #000;padding:4px 6px;vertical-align:top;";
   const td = (v: string, col: number) =>
     `<td style="${box}${col === 6 ? "text-align:right;white-space:nowrap;" : ""}">${esc(v).replace(/\n/g, "<br>")}</td>`;
+  const pictures = a.items
+    .map((i, n) =>
+      i.photos?.length
+        ? `<p style="margin:16px 0 4px"><b>${n + 1}. WO ${esc(i.wo_no)} ${esc(i.station_name)}</b></p><table style="border-collapse:collapse;font-size:12px"><tr>` +
+          i.photos
+            .map((p) => `<td style="${box}">${esc(p.heading)}<br><img src="${esc(p.src)}" alt="${esc(p.heading)}" width="240"></td>`)
+            .join("") +
+          `</tr></table>`
+        : ""
+    )
+    .join("");
   const html =
     `<div style="font-family:Tahoma,Arial,sans-serif;font-size:13px;color:#000">` +
     `<p>${esc(intro[0])}</p><p>${esc(intro[1])}<br>${esc(intro[2])}</p>` +
     `<p style="text-align:center;color:#c00;font-size:16px">${esc(a.batchName)}</p>` +
     `<table style="border-collapse:collapse;font-size:12px"><tr>` +
     HEADINGS.map((h) => `<th style="${box}background:#eee">${h}</th>`).join("") +
-    `</tr>${cells.map((r) => `<tr>${r.map(td).join("")}</tr>`).join("")}</table></div>`;
+    `</tr>${cells.map((r) => `<tr>${r.map(td).join("")}</tr>`).join("")}</table>${pictures}</div>`;
   const flat = (v: string) => v.replace(/\s+/g, " ");
   const text = [
     intro[0], "", intro[1], intro[2], "", a.batchName,
