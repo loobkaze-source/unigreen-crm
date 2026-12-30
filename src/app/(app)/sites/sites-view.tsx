@@ -29,6 +29,7 @@ import {
   type ColumnDef,
 } from "@/components/ui/data-table";
 import { saveSite, deleteSite } from "./actions";
+import { SitesTabs } from "./sites-tabs";
 
 type Option = { id: string; name: string };
 
@@ -203,6 +204,8 @@ export function SitesView({
           <Plus className="h-4 w-4" /> เพิ่มไซต์
         </Button>
       </PageHeader>
+
+      <SitesTabs current="list" />
 
       {/* What the list measures itself against: cards while it is narrow or
           under a thumb, the table otherwise. It ends before the dialog, which

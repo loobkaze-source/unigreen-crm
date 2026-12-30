@@ -9,7 +9,8 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Chip, ChipRow } from "@/components/ui/chip";
 import { Select } from "@/components/ui/select";
 import { SERVICE_BOARDS } from "@/lib/departments";
-import { addMonths, dmy, monthOf, periodDays } from "@/lib/report-period";
+import { PERIODS, periodRange, type PeriodKey } from "@/lib/overview-period";
+import { addMonths, dmy, periodDays } from "@/lib/report-period";
 import { REGIONS, regionLabel, regionOf, type Region } from "@/lib/thai-region";
 import { cn } from "@/lib/utils";
 import { WO_TYPES } from "../../work-orders/constants";
@@ -24,23 +25,6 @@ import type { OverviewCase, OverviewJob, OverviewTech } from "./load";
  */
 const DONE = "bg-[#257de0] dark:bg-[#338ced]";
 const OPEN = "bg-[#f47230] dark:bg-[#e76624]";
-
-const PERIODS = [
-  { value: "month", label: "เดือนนี้" },
-  { value: "last", label: "เดือนก่อน" },
-  { value: "3m", label: "3 เดือน" },
-  { value: "12m", label: "12 เดือน" },
-  { value: "all", label: "ทั้งหมด" },
-] as const;
-type PeriodKey = (typeof PERIODS)[number]["value"];
-
-/** Whole months, so a column on the trend is never part of one. */
-function range(p: PeriodKey, today: string): { from: string; to: string } | null {
-  if (p === "all") return null;
-  if (p === "last") return monthOf(addMonths(monthOf(today).from, -1));
-  const { from, to } = monthOf(today);
-  return { from: p === "month" ? from : addMonths(from, p === "3m" ? -2 : -11), to };
-}
 
 /** A site whose address names no province. Kept in view, never dropped. */
 const UNKNOWN = "unknown";
@@ -97,7 +81,7 @@ export function OverviewView({
   const [allProvinces, setAllProvinces] = useState(false);
   const [busiestFirst, setBusiestFirst] = useState(true);
 
-  const span = useMemo(() => range(period, today), [period, today]);
+  const span = useMemo(() => periodRange(period, today), [period, today]);
   const filtered = board !== "all" || region !== "all" || province !== "all" || type !== "all";
 
   const pickRegion = (r: RegionKey | "all") => {
