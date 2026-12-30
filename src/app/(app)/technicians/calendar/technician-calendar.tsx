@@ -229,7 +229,7 @@ export function TechnicianCalendar({
       // On ปฏิทินของฉัน everything is the reader's own: their name on every
       // job says nothing, so it is left out of the line under the label too.
       const names = self ? "" : people.map(shortName).join(", ");
-      const sub = [e.statusLabel, names, e.site].filter(Boolean).join(" · ");
+      const sub = [e.statusLabel, names].filter(Boolean).join(" · ");
       const days = entryDays(e);
       days.forEach((date, i) =>
         out.push({
@@ -261,6 +261,7 @@ export function TechnicianCalendar({
           // it nor the week view draws `chip`: on one's own calendar this
           // line is where they say when, in the day view's own words.
           sub: self ? [barFor(e, date).time, sub].filter(Boolean).join(" · ") : sub,
+          site: e.site ?? undefined,
           tone: e.tone,
         })
       );

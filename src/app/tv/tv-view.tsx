@@ -16,7 +16,7 @@ import { bangkokDay, fmtTime } from "@/lib/format";
 import { slaMeta, slaState } from "@/lib/sla";
 import { textOn } from "@/lib/technician-colors";
 import { useNowSeconds } from "@/lib/use-now";
-import { splitSiteName } from "@/lib/site-name";
+import { siteParts, splitSiteName } from "@/lib/site-name";
 import { cn } from "@/lib/utils";
 import type { TvData, TvPerson, TvRank, TvSeek, TvSla, TvTech, TvTechState } from "./load";
 
@@ -346,13 +346,6 @@ function Focus({
       </ul>
     </section>
   );
-}
-
-/** GSD ID and name, for a line that runs them together. */
-function siteParts(site: string | null): string[] {
-  if (!site) return [];
-  const { gsdId, name } = splitSiteName(site);
-  return [gsdId && `GSD ${gsdId}`, name];
 }
 
 /** The site with its GSD ID above it, or `other` when the row has no site. A

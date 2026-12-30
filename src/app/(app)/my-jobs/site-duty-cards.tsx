@@ -1,6 +1,7 @@
 import { Construction, Navigation } from "lucide-react";
 import { bangkokDay } from "@/lib/format";
 import { staysLabel, type Stay } from "@/lib/site-duty";
+import { SiteName } from "@/components/app/site-name";
 import { Badge } from "@/components/ui/badge";
 
 export type MyDuty = {
@@ -34,7 +35,11 @@ export function SiteDutyCards({ duties }: { duties: MyDuty[] }) {
                 {first(d) <= today ? "อยู่ระหว่างปฏิบัติงาน" : "กำลังจะถึง"}
               </Badge>
             </div>
-            <div className="break-words text-sm">{d.sites?.name}</div>
+            {d.sites ? (
+              <div className="text-sm">
+                <SiteName stored={d.sites.name} />
+              </div>
+            ) : null}
             <div className="text-sm text-muted-foreground">เข้า–ออก {staysLabel(d.site_duty_technicians)}</div>
             {d.sites?.address ? (
               <div className="break-words text-xs text-muted-foreground">{d.sites.address}</div>

@@ -1,4 +1,5 @@
 import { bangkokDay, fmtDate } from "@/lib/format";
+import { siteParts } from "@/lib/site-name";
 import type { SessionContext } from "@/lib/data";
 
 /**
@@ -15,9 +16,9 @@ type Db = SessionContext["supabase"];
 /** A to-one embed comes back as an object; the generated types say array. */
 const one = <T,>(v: unknown): T | null => ((Array.isArray(v) ? v[0] : v) as T | undefined) ?? null;
 
-/** "Site-Duty P-001 · โรงงาน A" */
+/** "Site-Duty P-001 · GSD 10042221 · โรงงาน A" */
 export function siteDutyLabel(d: { project_code: unknown; sites?: unknown }): string {
-  return [`Site-Duty ${d.project_code}`, one<{ name: string }>(d.sites)?.name].filter(Boolean).join(" · ");
+  return [`Site-Duty ${d.project_code}`, ...siteParts(one<{ name: string }>(d.sites)?.name)].filter(Boolean).join(" · ");
 }
 
 /** "24-12-2026 – 30-12-2026", or the one day. */

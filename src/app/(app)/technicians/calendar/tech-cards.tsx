@@ -13,6 +13,7 @@ import { bangkokDay } from "@/lib/format";
 import { standbyLabel } from "@/lib/standby";
 import { techColor } from "@/lib/technician-colors";
 import { cn } from "@/lib/utils";
+import { SiteName } from "@/components/app/site-name";
 import { entryDays, shortName, spanDays, teamNames } from "./cal-days";
 import type { CalEntry, CalTech, DayOff, Standby } from "./technician-calendar";
 
@@ -49,6 +50,7 @@ type Row = {
   time: string | null;
   label: string;
   sub: string;
+  site?: string | null;
   href: string | null;
   closed: boolean;
 };
@@ -95,7 +97,8 @@ export function TechCards({
         days: entryDays(e),
         time: e.startTime ? [e.startTime, e.endTime].filter(Boolean).join("–") : null,
         label: e.label,
-        sub: [e.statusLabel, e.site].filter(Boolean).join(" · "),
+        sub: e.statusLabel,
+        site: e.site,
         href: e.href,
         closed: e.closed,
       };
@@ -370,6 +373,11 @@ function TechCard({
                   </span>
                   <span className="line-clamp-2 break-words text-sm">{r.label}</span>
                   {r.sub ? <span className="block truncate text-xs text-muted-foreground">{r.sub}</span> : null}
+                  {r.site ? (
+                    <span className="block text-xs text-muted-foreground">
+                      <SiteName stored={r.site} className="truncate" />
+                    </span>
+                  ) : null}
                 </span>
               </RowBox>
             </li>

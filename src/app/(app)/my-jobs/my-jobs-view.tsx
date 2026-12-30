@@ -28,6 +28,7 @@ import { Chip, ChipRow } from "@/components/ui/chip";
 import { EmptyState } from "@/components/ui/empty-state";
 import { LinkPending } from "@/components/ui/link-pending";
 import { cn } from "@/lib/utils";
+import { SiteName } from "@/components/app/site-name";
 import { fmtDateTime } from "@/lib/format";
 import { statusMeta, priorityMeta, typeLabel, woCode, jobClassesShort } from "../work-orders/constants";
 import { createClient } from "@/lib/supabase/client";
@@ -579,8 +580,7 @@ function JobCard({
               <MapPin className="mt-0.5 h-4 w-4 shrink-0" />
               <span className="min-w-0 break-words">
                 {job.company ? <span className="text-foreground">{job.company}</span> : null}
-                {job.company && job.siteName ? " · " : ""}
-                {job.siteName}
+                {job.siteName ? <SiteName stored={job.siteName} /> : null}
                 {/* Read on site, in daylight: body size, held to two lines so
                     a long address does not push the buttons off the screen. */}
                 {job.address ? <span className="line-clamp-2">{job.address}</span> : null}

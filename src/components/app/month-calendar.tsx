@@ -17,7 +17,9 @@ import {
 } from "date-fns";
 import { th } from "date-fns/locale";
 import { CalendarDays, ChevronDown, ChevronLeft, ChevronRight } from "lucide-react";
+import { siteParts } from "@/lib/site-name";
 import { cn } from "@/lib/utils";
+import { SiteName } from "@/components/app/site-name";
 import { fmtDate } from "@/lib/format";
 import { textOn } from "@/lib/technician-colors";
 import { useStoredChoice } from "@/lib/use-stored-choice";
@@ -38,8 +40,13 @@ export type CalendarItem = {
    *  and the tone moves to a stripe down the left edge. */
   people?: { id: string; name: string; color: string }[];
   sub?: string;
+  /** The site's stored name; it goes under `sub`, its GSD ID above it. */
+  site?: string;
   tone: "danger" | "info" | "warning" | "success" | "primary" | "muted" | "default";
 };
+
+const tooltip = (it: CalendarItem) =>
+  [it.label, [it.sub, ...siteParts(it.site)].filter(Boolean).join(" · ")].filter(Boolean).join(" — ");
 
 /** The left-edge stripe that carries an item's tone when its body is name tags. */
 const TONE_STRIPE: Partial<Record<CalendarItem["tone"], string>> = {
@@ -822,7 +829,7 @@ export function MonthCalendar({
                     <ItemLink
                       key={it.id}
                       href={it.href}
-                      title={[it.label, it.sub].filter(Boolean).join(" — ")}
+                      title={tooltip(it)}
                       className={cn(
                         "flex flex-col justify-center rounded border-l-[3px] bg-muted/50 px-2.5 py-1.5 text-sm leading-tight md:px-1.5 md:py-1 md:text-[11px]",
                         // A full-height row in the agenda and on a tablet's columns.
@@ -841,6 +848,16 @@ export function MonthCalendar({
                           )}
                         >
                           {it.sub}
+                        </div>
+                      ) : null}
+                      {it.site ? (
+                        <div
+                          className={cn(
+                            "mt-0.5 text-muted-foreground max-md:text-xs",
+                            it.people?.length && "md:hidden"
+                          )}
+                        >
+                          <SiteName stored={it.site} className="md:truncate" />
                         </div>
                       ) : null}
                       {it.people?.length ? (
@@ -941,7 +958,7 @@ export function MonthCalendar({
                       it.people?.length ? (
                         <div
                           key={it.id}
-                          title={[it.label, it.sub].filter(Boolean).join(" — ")}
+                          title={tooltip(it)}
                           className={cn(
                             "flex flex-wrap items-center gap-0.5 rounded border-l-[3px] bg-muted/50 py-0.5 pl-1 pr-0.5 text-[11px] leading-tight",
                             TONE_STRIPE[it.tone] ?? TONE_STRIPE.info
@@ -957,7 +974,7 @@ export function MonthCalendar({
                       ) : (
                       <div
                         key={it.id}
-                        title={[it.label, it.sub].filter(Boolean).join(" — ")}
+                        title={tooltip(it)}
                         className={cn(
                           "truncate rounded px-1 py-0.5 text-[11px] leading-tight",
                           it.tone === "danger"
@@ -1028,6 +1045,11 @@ export function MonthCalendar({
                       {it.sub ? (
                         <div className="break-words text-xs text-muted-foreground sm:truncate">
                           {it.sub}
+                        </div>
+                      ) : null}
+                      {it.site ? (
+                        <div className="text-xs text-muted-foreground">
+                          <SiteName stored={it.site} className="sm:truncate" />
                         </div>
                       ) : null}
                       {it.people?.length ? (

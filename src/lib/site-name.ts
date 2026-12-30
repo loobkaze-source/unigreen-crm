@@ -15,3 +15,10 @@ export function splitSiteName(stored: string): { gsdId: string; name: string } {
 export function joinSiteName(gsdId: string, name: string): string {
   return gsdId ? `${gsdId}_${splitSiteName(name).name}` : name;
 }
+
+/** GSD ID and name, for a line that runs them together. */
+export function siteParts(stored: string | null | undefined): string[] {
+  if (!stored) return [];
+  const { gsdId, name } = splitSiteName(stored);
+  return gsdId ? [`GSD ${gsdId}`, name] : [name];
+}
