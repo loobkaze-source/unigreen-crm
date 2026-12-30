@@ -66,6 +66,8 @@ type CaseWorkOrder = {
   title: string;
   status: string;
   job_class: string | null;
+  /** Marked มีค่าซ่อม. */
+  chargeable: boolean;
   accepted_at: string | null;
   /** รับงาน was pressed for the technician by an admin or dispatcher. */
   accepted_for: boolean;
@@ -716,7 +718,10 @@ export function CaseDetail({
                         <span className="min-w-0 truncate font-mono text-xs text-muted-foreground">
                           {woCode(w)}
                         </span>
-                        <span className="flex shrink-0 gap-1">
+                        <span className="flex shrink-0 flex-wrap justify-end gap-1">
+                          {w.chargeable ? (
+                            <Badge tone={billingMeta("paid")!.tone}>{billingBadgeText("paid")}</Badge>
+                          ) : null}
                           <Badge tone={s.tone}>{s.label}</Badge>
                           {seekingTech(w) ? (
                             <Badge tone={SEEKING.tone}>{SEEKING.label}</Badge>

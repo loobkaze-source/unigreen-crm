@@ -198,6 +198,8 @@ export default async function CaseDetailPage({
         title: w.title,
         status: w.status,
         job_class: w.job_class,
+        // A cancelled job charges nothing.
+        chargeable: w.billing === "paid" && w.status !== "cancelled",
         accepted_at: w.accepted_at,
         accepted_for: acceptedForTech(w, w.technicians?.user_id),
         scheduled_start: w.scheduled_start,
