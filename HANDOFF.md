@@ -222,7 +222,7 @@ Open Supabase → **SQL Editor** and run in order:
 
 86. `0086_quotations.sql` — ใบเสนอราคา of a Shell case (`quotations`, `products.list_code`), written on
     `/cases/[id]/quotations/…` and printed in the form Shell is always sent. Shell's contract prices are
-    products of that one customer, loaded by `scripts/import-shell-pricelist.mjs` from `import-data/`
+    products of that one customer, loaded by `scripts/import-pricelist.mjs shell` from `import-data/` (PTTOR's the same way, `pttor`)
     (this repo is public: no prices, discounts or people's numbers in code). A new quotation takes the
     addressee, discount, terms and signatures from the last one. Numbers run
     `UNCL-YYYYMM-XXXX`, from 0001 each month. Travel is `lib/travel-km.ts`.

@@ -1,8 +1,8 @@
 /**
- * Puts Shell's contract price list into the products catalogue.
+ * Puts one customer's agreed price list into the products catalogue.
  *
- *   node scripts/import-shell-pricelist.mjs            what it would do
- *   node scripts/import-shell-pricelist.mjs --apply    do it
+ *   node scripts/import-pricelist.mjs shell|pttor            what it would do
+ *   node scripts/import-pricelist.mjs shell|pttor --apply    do it
  *
  * The prices are in import-data/ (gitignored), never here: this repository is
  * public. Safe to re-run: an item is known by its source file and its number on
@@ -11,8 +11,14 @@
 import { readFileSync } from "node:fs";
 import { connect } from "./crm-connect.mjs";
 
-const FILE = new URL("../import-data/shell quotation/shell-pricelist.json", import.meta.url);
-const SHELL_TAX_ID = "0100515042462";
+const LISTS = {
+  shell: { file: "shell quotation/shell-pricelist.json", taxId: "0100515042462" },
+  pttor: { file: "pttor quotation/pttor-pricelist.json", taxId: "0107561000013" },
+};
+const which = process.argv[2] ?? "";
+if (!Object.hasOwn(LISTS, which)) throw new Error(`ระบุลูกค้า: ${Object.keys(LISTS).join(" | ")}`);
+const list = LISTS[which];
+const FILE = new URL(`../import-data/${list.file}`, import.meta.url);
 const apply = process.argv.includes("--apply");
 
 const { sb, org } = await connect();
@@ -21,10 +27,10 @@ const must = ({ data, error }) => {
   return data;
 };
 
-const shell = must(
-  await sb.from("companies").select("id, name").eq("org_id", org.id).eq("tax_id", SHELL_TAX_ID)
+const customer = must(
+  await sb.from("companies").select("id, name").eq("org_id", org.id).eq("tax_id", list.taxId)
 );
-if (shell.length !== 1) throw new Error(`พบบริษัท Shell ${shell.length} ราย — ต้องมี 1 ราย`);
+if (customer.length !== 1) throw new Error(`พบบริษัท ${which} ${customer.length} ราย — ต้องมี 1 ราย`);
 
 const items = JSON.parse(readFileSync(FILE, "utf8"));
 const key = (p) => `${p.source}|${p.list_code}`;
@@ -36,14 +42,14 @@ const have = new Map(
       .from("products")
       .select("id, source, list_code")
       .eq("org_id", org.id)
-      .eq("company_id", shell[0].id)
+      .eq("company_id", customer[0].id)
       .not("list_code", "is", null)
   ).map((p) => [key(p), p.id])
 );
-const row = (p) => ({ ...p, org_id: org.id, company_id: shell[0].id });
+const row = (p) => ({ ...p, org_id: org.id, company_id: customer[0].id });
 const fresh = items.filter((p) => !have.has(key(p)));
 const known = items.filter((p) => have.has(key(p)));
-console.log(`${shell[0].name}: เพิ่ม ${fresh.length} · ปรับ ${known.length}`);
+console.log(`${customer[0].name}: เพิ่ม ${fresh.length} · ปรับ ${known.length}`);
 
 if (!apply) {
   console.log("ยังไม่ได้บันทึก — ใส่ --apply เพื่อบันทึก");
