@@ -52,6 +52,7 @@ import { LinkPending } from "@/components/ui/link-pending";
 import { flattenGroups, groupPhotos } from "../photo-groups";
 import { createClient } from "@/lib/supabase/client";
 import { cn, formatCurrency } from "@/lib/utils";
+import { SiteName } from "@/components/app/site-name";
 import { shrinkImage } from "@/lib/image";
 import { SignaturePad } from "@/components/app/signature-pad";
 import { DeclineDialog } from "@/components/app/decline-dialog";
@@ -941,10 +942,10 @@ export function WorkOrderDetail({
                         FOCUS_RING
                       )}
                     >
-                      {site.name}
+                      <SiteName stored={site.name} />
                     </Link>
                   ) : (
-                    site.name
+                    <SiteName stored={site.name} />
                   )}
                 </div>
               ) : null}

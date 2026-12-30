@@ -16,6 +16,7 @@ import { bangkokDay, fmtTime } from "@/lib/format";
 import { slaMeta, slaState } from "@/lib/sla";
 import { textOn } from "@/lib/technician-colors";
 import { useNowSeconds } from "@/lib/use-now";
+import { splitSiteName } from "@/lib/site-name";
 import { cn } from "@/lib/utils";
 import type { TvData, TvPerson, TvRank, TvSeek, TvSla, TvTech, TvTechState } from "./load";
 
@@ -212,7 +213,7 @@ export function TvView({ initial, seconds }: { initial: TvData; seconds: number 
             <BellRing className="h-12 w-12 shrink-0" />
             <p className="min-w-0 flex-1 truncate text-4xl font-semibold">
               {alert.length === 1
-                ? `เคสใหม่ ${[alert[0].code, alert[0].site].filter(Boolean).join(" · ")}`
+                ? `เคสใหม่ ${[alert[0].code, ...siteParts(alert[0].site)].filter(Boolean).join(" · ")}`
                 : `เคสใหม่ ${alert.length} เคส: ${alert.map((c) => c.code).join(", ")}`}
             </p>
           </div>
@@ -347,11 +348,32 @@ function Focus({
   );
 }
 
-function FocusRow({ title, sub, children }: { title: string; sub: string; children: React.ReactNode }) {
+/** GSD ID and name, for a line that runs them together. */
+function siteParts(site: string | null): string[] {
+  if (!site) return [];
+  const { gsdId, name } = splitSiteName(site);
+  return [gsdId && `GSD ${gsdId}`, name];
+}
+
+/** The site with its GSD ID above it, or `other` when the row has no site. A
+ *  row has about 100px: these two lines and one more of text-2xl fill it. */
+function SiteTitle({ site, other }: { site: string | null; other: string }) {
+  const { gsdId, name } = site ? splitSiteName(site) : { gsdId: "", name: other };
+  return (
+    <>
+      {gsdId ? (
+        <p className="truncate text-xl font-medium leading-6 tabular-nums text-muted-foreground">GSD {gsdId}</p>
+      ) : null}
+      <p className="truncate text-3xl font-semibold leading-snug">{name}</p>
+    </>
+  );
+}
+
+function FocusRow({ title, sub, children }: { title: React.ReactNode; sub: string; children: React.ReactNode }) {
   return (
     <li className="flex min-h-0 items-center gap-5 border-b border-border last:border-0">
       <div className="min-w-0 flex-1">
-        <p className="truncate text-3xl font-semibold leading-snug">{title}</p>
+        {title}
         <p className="truncate text-xl text-muted-foreground">{sub}</p>
       </div>
       {children}
@@ -375,7 +397,7 @@ function Overview({ d, overdue, now }: { d: TvData; overdue: number; now: number
           {d.sla.slice(0, TOP_ROWS).map((r) => (
             <FocusRow
               key={r.id}
-              title={r.site ?? r.subject}
+              title={<SiteTitle site={r.site} other={r.subject} />}
               sub={[slaMeta(r.priority)?.short, r.code, names(r.people) || "ยังไม่มีช่าง"].join(" · ")}
             >
               <SlaClock row={r} now={now} small />
@@ -392,7 +414,7 @@ function Overview({ d, overdue, now }: { d: TvData; overdue: number; now: number
           {d.seeking.slice(0, TOP_ROWS).map((r) => (
             <FocusRow
               key={r.id}
-              title={r.site ?? r.title}
+              title={<SiteTitle site={r.site} other={r.title} />}
               sub={[r.code, r.declined ? "ช่างปฏิเสธ" : r.people.length ? `รอ ${names(r.people)} รับงาน` : "ยังไม่มีช่าง"].join(" · ")}
             >
               <SeekDay row={r} today={d.today} small />
@@ -476,7 +498,7 @@ function SeekList({ rows, today }: { rows: TvSeek[]; today: string }) {
         <li key={r.id} className={ROW} style={{ animationDelay: `${i * 60}ms` }}>
           <SeekDay row={r} today={today} />
           <div className="min-w-0 flex-1">
-            <p className="truncate text-3xl font-semibold leading-snug">{r.site ?? r.title}</p>
+            <SiteTitle site={r.site} other={r.title} />
             <p className="truncate text-2xl text-muted-foreground">
               {r.code}
               {r.site ? ` · ${r.title}` : ""}
@@ -557,7 +579,7 @@ function SlaList({ rows, now }: { rows: TvSla[]; now: number }) {
               {slaMeta(r.priority)?.short}
             </span>
             <div className="min-w-0 flex-1">
-              <p className="truncate text-3xl font-semibold leading-snug">{r.site ?? r.subject}</p>
+              <SiteTitle site={r.site} other={r.subject} />
               <p className="truncate text-2xl text-muted-foreground">
                 {r.code}
                 {r.site ? ` · ${r.subject}` : ""}
@@ -599,6 +621,9 @@ function TechGrid({ rows }: { rows: TvTech[] }) {
             <span className="h-14 w-2 shrink-0 rounded-full" style={{ background: t.color }} />
             <div className="min-w-0 flex-1">
               <p className="truncate text-3xl font-semibold leading-snug">{t.name}</p>
+              {t.gsdId ? (
+                <p className="truncate text-xl leading-6 tabular-nums text-muted-foreground">GSD {t.gsdId}</p>
+              ) : null}
               {t.detail ? <p className="truncate text-xl text-muted-foreground">{t.detail}</p> : null}
             </div>
             <span className={cn("shrink-0 whitespace-nowrap rounded-full px-4 py-1 text-xl font-semibold", s.chip)}>

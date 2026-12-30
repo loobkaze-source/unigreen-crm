@@ -23,6 +23,7 @@ import type {
   EquipmentCategory,
   Site,
 } from "@/lib/database.types";
+import { splitSiteName } from "@/lib/site-name";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -351,6 +352,7 @@ export function SiteDetail({
 
   const isProject = form.asset_type === "project";
 
+  const stationName = splitSiteName(site.name);
   const mapHref =
     site.map_url ||
     (site.address
@@ -369,7 +371,14 @@ export function SiteDetail({
       </Link>
 
       <div className="mb-5">
-        <h1 className="break-words text-xl font-bold tracking-tight">{site.name}</h1>
+        {stationName.gsdId ? (
+          <div className="font-mono text-sm text-muted-foreground">
+            GSD ID {stationName.gsdId}
+          </div>
+        ) : null}
+        <h1 className="break-words text-xl font-bold tracking-tight">
+          {stationName.name}
+        </h1>
         <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted-foreground">
           <span className="inline-flex min-w-0 items-start gap-1">
             <Building2 className="mt-[3px] h-3.5 w-3.5 shrink-0" />

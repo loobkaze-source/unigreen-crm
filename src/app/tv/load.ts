@@ -3,6 +3,7 @@ import { SERVICE_BOARDS } from "@/lib/departments";
 import { bangkokDay, fmtTime } from "@/lib/format";
 import { ASSIGNABLE_TYPES, activityDays, assignableLabel } from "@/lib/activity-types";
 import { SLA_JOB_COLUMNS, runningSla, type SlaJob } from "@/lib/sla";
+import { splitSiteName } from "@/lib/site-name";
 import { techColor } from "@/lib/technician-colors";
 import type { SlaPriority, WorkOrderStatus } from "@/lib/database.types";
 import { WORK_DONE, seekingTech, woCode } from "../(app)/work-orders/constants";
@@ -51,7 +52,7 @@ export type TvSeek = {
 export type TvRank = TvPerson & { rank: number; n: number };
 
 export type TvTechState = "working" | "duty" | "off" | "activity" | "booked" | "done" | "standby" | "free";
-export type TvTech = TvPerson & { state: TvTechState; detail: string | null };
+export type TvTech = TvPerson & { state: TvTechState; detail: string | null; /** Of the site in `detail`. */ gsdId?: string };
 
 export type TvData = {
   /** When this was read, ISO. */
@@ -301,19 +302,24 @@ export async function loadTv(
     if (res.error) console.error(`[tv] ${what}:`, res.error.message);
     return (res.error ? [] : (res.data ?? [])) as Record<string, unknown>[];
   };
-  const state = new Map<string, { state: TvTechState; detail: string | null }>();
+  const state = new Map<string, Pick<TvTech, "state" | "detail" | "gsdId">>();
   // First one in wins, so these run from the strongest claim to the weakest.
-  const put = (id: string, s: TvTechState, detail: string | null) => {
-    if (!state.has(id)) state.set(id, { state: s, detail });
+  const put = (id: string, s: TvTechState, detail: string | null, gsdId?: string) => {
+    if (!state.has(id)) state.set(id, { state: s, detail, gsdId });
   };
   const putAll = (list: JobRow[], s: TvTechState) => {
-    for (const j of list) for (const p of on(j)) put(p.id, s, siteName(j.sites) ?? j.title);
+    for (const j of list) {
+      const stored = siteName(j.sites);
+      const site = stored ? splitSiteName(stored) : null;
+      for (const p of on(j)) put(p.id, s, site?.name ?? j.title, site?.gsdId);
+    }
   };
   putAll(openJobs.filter((j) => j.status === "in_progress"), "working");
   for (const d of extra("site-duty", dutyRes)) {
-    const label = [d.project_code, siteName(d.sites)].filter(Boolean).join(" · ");
+    const site = splitSiteName(siteName(d.sites) ?? "");
+    const label = [d.project_code, site.name].filter(Boolean).join(" · ");
     for (const s of (d.site_duty_technicians ?? []) as { technician_id: string; start_date?: string; end_date?: string }[]) {
-      if ((s.start_date ?? today) <= today && (s.end_date ?? today) >= today) put(s.technician_id, "duty", label);
+      if ((s.start_date ?? today) <= today && (s.end_date ?? today) >= today) put(s.technician_id, "duty", label, site.gsdId);
     }
   }
   const off = extra("days off", offRes);

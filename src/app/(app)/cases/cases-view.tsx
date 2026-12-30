@@ -50,6 +50,7 @@ import {
   type ColumnDef,
 } from "@/components/ui/data-table";
 import { cn } from "@/lib/utils";
+import { SiteName } from "@/components/app/site-name";
 import { bangkokInputToIso, fmtDate, fmtDateTime, isoToBangkokInput } from "@/lib/format";
 import {
   CASE_DEPTS,
@@ -747,9 +748,9 @@ export function CasesView({
             <div className={listCardsClass}>
               {table.rows.map((c) => {
                 const meta = statusMeta(c.status);
+                const site = siteName(c.site_id);
                 const where = [
                   companyName(c.company_id),
-                  siteName(c.site_id),
                   c.case_type ? typeLabel(c.case_type) : null,
                   c.employee,
                 ]
@@ -776,6 +777,11 @@ export function CasesView({
                     }
                     meta={
                       <>
+                        {site ? (
+                          <span className="min-w-0">
+                            <SiteName stored={site} className="truncate" />
+                          </span>
+                        ) : null}
                         {where ? <span className="line-clamp-2">{where}</span> : null}
                         {c.case_date || c.sla_due_at ? (
                           <span className="flex flex-wrap gap-x-2">
@@ -929,7 +935,7 @@ export function CasesView({
                       </td>
                       <td className="px-4 py-3 text-muted-foreground">{c.employee || "—"}</td>
                       <td className="px-4 py-3 text-muted-foreground">
-                        {siteName(c.site_id) || "—"}
+                        {siteName(c.site_id) ? <SiteName stored={siteName(c.site_id)!} /> : "—"}
                       </td>
                       <td className="whitespace-nowrap px-4 py-3 text-muted-foreground">
                         {c.case_date ? fmtDate(c.case_date) : "—"}

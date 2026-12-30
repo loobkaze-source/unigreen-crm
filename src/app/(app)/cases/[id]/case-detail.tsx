@@ -35,6 +35,7 @@ import { Label } from "@/components/ui/label";
 import { Select } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
+import { SiteName } from "@/components/app/site-name";
 import { bangkokInputToIso, fmtDate, fmtDateTime, isoToBangkokInput } from "@/lib/format";
 import { createClient } from "@/lib/supabase/client";
 import { shrinkImage } from "@/lib/image";
@@ -409,7 +410,7 @@ export function CaseDetail({
                     href={`/sites/${site.id}`}
                     className="break-words rounded text-primary hover:underline active:opacity-70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:-my-3 pointer-coarse:inline-block pointer-coarse:py-3"
                   >
-                    {site.name}
+                    <SiteName stored={site.name} />
                   </Link>
                 ) : (
                   "—"

@@ -3,11 +3,14 @@
 import { revalidatePath } from "next/cache";
 import { getSessionContext } from "@/lib/data";
 import { type ActionResult, ok, fail } from "@/lib/action-result";
+import { GSD_ID, joinSiteName } from "@/lib/site-name";
 import type { AssetType, EquipmentCategory } from "@/lib/database.types";
 
 export type SiteInput = {
   id?: string;
   name: string;
+  /** Kept at the front of the stored name — see lib/site-name. */
+  gsd_id?: string;
   company_id?: string | null;
   address?: string;
   map_url?: string;
@@ -19,10 +22,12 @@ export async function saveSite(input: SiteInput): Promise<ActionResult> {
   const { supabase, org } = await getSessionContext();
   const name = input.name?.trim();
   if (!name) return fail("กรุณากรอกชื่อไซต์");
+  const gsdId = input.gsd_id?.trim() ?? "";
+  if (gsdId && !GSD_ID.test(gsdId)) return fail("GSD ID ต้องเป็นตัวเลข 8 หลัก");
 
   const payload = {
     org_id: org.id,
-    name,
+    name: joinSiteName(gsdId, name),
     company_id: input.company_id || null,
     address: input.address?.trim() || null,
     map_url: input.map_url?.trim() || null,

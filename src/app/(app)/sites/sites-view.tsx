@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Building2, Cpu, MapPin, Pencil, Plus, Search, Trash2 } from "lucide-react";
 import type { Site } from "@/lib/database.types";
+import { splitSiteName } from "@/lib/site-name";
 import { cn } from "@/lib/utils";
 import { PageHeader } from "@/components/app/page-header";
 import { Button } from "@/components/ui/button";
@@ -55,6 +56,7 @@ type SiteRow = Site & {
 };
 
 const EMPTY = {
+  gsd_id: "",
   name: "",
   company_id: "",
   address: "",
@@ -162,8 +164,10 @@ export function SitesView({
   }
   function openEdit(s: Site) {
     setEditing(s);
+    const { gsdId, name } = splitSiteName(s.name);
     setForm({
-      name: s.name,
+      gsd_id: gsdId,
+      name,
       company_id: s.company_id || "",
       address: s.address || "",
       map_url: s.map_url || "",
@@ -222,7 +226,7 @@ export function SitesView({
               <Input
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                placeholder="ค้นหาไซต์…"
+                placeholder="ค้นหาชื่อไซต์, GSD ID…"
                 aria-label="ค้นหาไซต์"
                 enterKeyHint="search"
                 className="pl-9"
@@ -276,7 +280,8 @@ export function SitesView({
                 <ListCard
                   key={s.id}
                   href={`/sites/${s.id}`}
-                  title={s.name}
+                  code={splitSiteName(s.name).gsdId || undefined}
+                  title={splitSiteName(s.name).name}
                   meta={
                     <>
                       {s.address ? <span className="line-clamp-2">{s.address}</span> : null}
@@ -343,8 +348,13 @@ export function SitesView({
                         href={`/sites/${s.id}`}
                         className="group/name block min-w-[12rem] rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:-my-3 pointer-coarse:py-3"
                       >
+                        {splitSiteName(s.name).gsdId ? (
+                          <div className="font-mono text-xs text-muted-foreground">
+                            {splitSiteName(s.name).gsdId}
+                          </div>
+                        ) : null}
                         <div className="break-words font-medium group-hover/name:text-primary">
-                          {s.name}
+                          {splitSiteName(s.name).name}
                         </div>
                         {s.address ? (
                           <div className="break-words text-xs text-muted-foreground">
@@ -405,6 +415,20 @@ export function SitesView({
         title={editing ? "แก้ไขไซต์" : "เพิ่มไซต์"}
       >
         <form onSubmit={submit} className="space-y-4">
+          <div>
+            <Label htmlFor="gsd_id">GSD ID</Label>
+            <Input
+              id="gsd_id"
+              inputMode="numeric"
+              autoComplete="off"
+              maxLength={8}
+              pattern="[0-9]{8}"
+              title="ตัวเลข 8 หลัก"
+              value={form.gsd_id}
+              onChange={(e) => setForm({ ...form, gsd_id: e.target.value.trim() })}
+              placeholder="ตัวเลข 8 หลัก — เว้นว่างได้ถ้าไม่มี"
+            />
+          </div>
           <div>
             <Label htmlFor="name">ชื่อไซต์ *</Label>
             <Input

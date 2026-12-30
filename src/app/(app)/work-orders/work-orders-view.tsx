@@ -36,6 +36,7 @@ import {
   type ColumnDef,
 } from "@/components/ui/data-table";
 import { cn } from "@/lib/utils";
+import { SiteName } from "@/components/app/site-name";
 import { bangkokDay, fmtDate, fmtDateTime, fmtTime } from "@/lib/format";
 import {
   WO_STATUSES,
@@ -713,7 +714,7 @@ function WorkOrderRow({
       </td>
       <td className="px-4 py-3">
         <div className={cn("break-words", siteName ? "font-medium" : "text-muted-foreground")}>
-          {siteName || "—"}
+          {siteName ? <SiteName stored={siteName} /> : "—"}
         </div>
         {companyName ? (
           <div className="break-words text-xs text-muted-foreground">{companyName}</div>
@@ -888,7 +889,11 @@ function JobCard({
           ) : null}
           {/* The site, then whose it is, as in the table. Each gets a line to
               itself: at the end of the line below it would be the first cut. */}
-          {siteName ? <span className="truncate">{siteName}</span> : null}
+          {siteName ? (
+            <span className="min-w-0">
+              <SiteName stored={siteName} className="truncate" />
+            </span>
+          ) : null}
           {companyName ? <span className="truncate">{companyName}</span> : null}
           {/* What the table's ประเภท column holds: the system, CM / PM, and
               who pays — in words: status and priority are the card's badges. */}
