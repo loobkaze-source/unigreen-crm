@@ -21,6 +21,7 @@ import {
 } from "@/lib/erom-approval";
 import { fmtDateTime } from "@/lib/format";
 import { formatPrice } from "@/lib/utils";
+import { SiteName } from "@/components/app/site-name";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -254,9 +255,14 @@ function NewApproval({
                           onChange={() => toggle(c.quotationId)}
                         />
                         <span className="min-w-0 flex-1">
-                          <span className="font-medium">{c.station || "ไม่ระบุสถานี"}</span>
+                          <SiteName
+                            stored={c.station || "ไม่ระบุสถานี"}
+                            code={c.gsdId}
+                            className="font-medium"
+                          />
                           <span className="block text-muted-foreground">
-                            {c.quoteNo} · GSD {c.gsdId || "—"} · WO {c.woNo || "—"}
+                            {c.quoteNo} · WO {c.woNo || "—"}
+                            {c.gsdId.trim() ? "" : " · ไม่มี GSD ID"}
                           </span>
                           <span className="mt-1 flex flex-wrap gap-1">
                             {c.kind ? <Badge>{c.kind}</Badge> : null}
@@ -422,10 +428,13 @@ function ApprovalCard({
         </p>
         <details>
           <summary className="cursor-pointer text-primary">ดูรายการ</summary>
-          <ul className="mt-2 space-y-1">
+          <ul className="mt-2 space-y-2">
             {a.items.map((i, n) => (
               <li key={n}>
-                WO {i.wo_no} · {i.station_name} · {formatPrice(i.amount)} — {i.reason}
+                <SiteName stored={i.station_name} code={i.gsd_id} className="font-medium" />
+                <span className="block break-words text-muted-foreground">
+                  WO {i.wo_no} · {formatPrice(i.amount)} — {i.reason}
+                </span>
               </li>
             ))}
           </ul>
