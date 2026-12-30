@@ -58,7 +58,7 @@ export async function shrinkImage(
  * `turns` quarters clockwise, to be pasted into an email. Throws when the photo
  * cannot be read: an email must not go out quietly missing one.
  */
-export async function photoDataUrl(url: string, turns = 0, maxEdge = 200): Promise<string> {
+export async function photoDataUrl(url: string, turns = 0, maxEdge = 100): Promise<string> {
   const res = await fetch(url);
   if (!res.ok) throw new Error(`photo ${res.status}`);
   const bitmap = await createImageBitmap(await res.blob(), { imageOrientation: "from-image" });
