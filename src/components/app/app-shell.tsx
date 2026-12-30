@@ -20,6 +20,7 @@ import {
   LifeBuoy,
   ListChecks,
   LogOut,
+  MailCheck,
   MapPin,
   Menu,
   Package,
@@ -62,6 +63,7 @@ import {
 } from "@/lib/nav-access";
 import {
   canAssignSiteDuty,
+  canQuote,
   canSeeTeamQueue,
   canUseDeals,
   hasRole,
@@ -111,6 +113,8 @@ const NAV_SECTIONS: { label: string | null; items: NavItem[] }[] = [
     items: [
       { href: "/service-board", label: "Service Board", tab: "บอร์ด", icon: ClipboardList },
       { href: "/cases", label: "เคส (แจ้งซ่อม, งานโครงการ)", tab: "เคส", icon: LifeBuoy },
+      // Whoever writes quotations: one email to a district engineer for several jobs.
+      { href: "/cases/erom-approval", label: "ขออนุมัติ EROM (CE07)", icon: MailCheck },
       { href: "/work-orders", label: "ใบงาน (แจกงานซ่อม/บริการ)", tab: "ใบงาน", icon: Wrench },
       // Project Managers only: takes technicians for a project site.
       { href: "/site-duty", label: "มอบหมาย Site-Duty", tab: "Site-Duty", icon: Construction },
@@ -272,6 +276,7 @@ export function AppShell({
     // Deals / the sales pipeline are for Sales only.
     if (item.href === "/deals" && !dealsAllowed) return false;
     if (item.href === "/site-duty" && !siteDutyAllowed) return false;
+    if (item.href === "/cases/erom-approval" && !canQuote(isAdmin, appRoles)) return false;
     return !isTechnician || TECH_ROUTES.some((r) => routeMatches(item.href, r));
   };
   // A section none of whose rows this user may see is dropped, heading and all.

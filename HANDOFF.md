@@ -243,6 +243,12 @@ Open Supabase → **SQL Editor** and run in order:
     `technician_days_off`, whose rows mean the person cannot be sent. Shown on the calendars, แนะนำช่าง and
     the wall screen. Applied to the live project 30 Dec 2026.
 
+92. `0092_erom_approvals.sql` — ขออนุมัติ EROM (`/cases/erom-approval`, `lib/erom-approval.ts`): one email to a
+    district engineer for the quotations of several Shell jobs, laid out as their office asked. The CRM
+    does not send it: the body is copied and pasted into Gmail, and the status is pressed by hand. It
+    blocks no billing. The people are data: `scripts/import-erom-contacts.mjs` after the migration.
+    Applied to the live project 30 Dec 2026, with the people and their stations.
+
 **Dates:** all displayed dates use `src/lib/format.ts` `fmtDate` (DD-MM-YYYY) / `fmtDateTime`
 (DD-MM-YYYY HH:mm), Gregorian year. Prefer these over date-fns/พ.ศ. for new date output.
 Date-picker values are zoneless **Bangkok** wall-clock strings: convert with
