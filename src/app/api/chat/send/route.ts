@@ -1,10 +1,11 @@
 import { createClient } from "@/lib/supabase/server";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { pushToUsers } from "@/lib/push";
 import {
   MAX_BODY,
   chatTag,
   chatUrl,
-  fileWords,
+  saidWords,
   type ChatMessage,
   type SendRequest,
 } from "@/lib/chat";
@@ -41,6 +42,9 @@ export async function POST(request: Request) {
     p_file_path: req.file?.path ?? null,
     p_file_name: req.file?.name ?? null,
     p_file_type: req.file?.type ?? null,
+    p_sticker: req.sticker ?? null,
+    p_gif: req.gif ?? null,
+    p_reply: req.reply ?? null,
   });
   if (error) return Response.json({ error: error.message }, { status: 400 });
 
@@ -59,11 +63,17 @@ async function notify(
   try {
     const [room, members, sender] = await Promise.all([
       supabase.from("chat_rooms").select("kind, name").eq("id", m.room_id).single(),
-      supabase.from("chat_members").select("user_id").eq("room_id", m.room_id).neq("user_id", me),
+      // The service key: who has muted the room is hidden from the others.
+      createAdminClient()
+        .from("chat_members")
+        .select("user_id")
+        .eq("room_id", m.room_id)
+        .eq("muted", false)
+        .neq("user_id", me),
       supabase.from("profiles").select("full_name").eq("id", me).maybeSingle(),
     ]);
     const who = sender.data?.full_name || "เพื่อนร่วมงาน";
-    const said = m.body || fileWords(m.file_type);
+    const said = saidWords(m);
     const group = room.data?.kind === "group";
     // No orgId: the bell is for the work's own notices; chat has its own badge.
     await pushToUsers((members.data ?? []).map((x) => x.user_id as string), {

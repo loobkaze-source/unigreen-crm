@@ -2,7 +2,7 @@
 
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { ArrowLeft, FileText, Info, Paperclip, RotateCw, SendHorizontal, Trash2, X } from "lucide-react";
+import { ArrowLeft, Bell, BellOff, FileText, Info, MoreHorizontal, Pin, PinOff, RotateCw, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { createClient } from "@/lib/supabase/client";
 import { bangkokDay, fmtDate, fmtTime } from "@/lib/format";
@@ -14,19 +14,26 @@ import { useChat } from "@/components/chat/chat-context";
 import {
   CHAT_BUCKET,
   GONE,
-  MAX_BODY,
   PAGE,
   chatTag,
   isImage,
+  saidWords,
   type ChatMessage,
   type ChatPerson,
+  type ChatReaction,
   type ChatRoom,
 } from "@/lib/chat";
+import { gifUrl } from "@/lib/giphy";
+import { stickerUrl, stickerWords } from "@/lib/stickers";
 import { GroupModal } from "./chat-modals";
-import { RoomAvatar, roomFace, type Outgoing } from "./chat-view";
+import { RoomAvatar, roomFace, type Outgoing, type Parcel } from "./chat-view";
+import { Composer } from "./composer";
+import { MessageMenu } from "./message-menu";
 
 /** Long enough for a page left open through a working day. */
 const LINK_SECONDS = 12 * 60 * 60;
+
+const COLUMNS = "*, chat_reactions(message_id, user_id, emoji)";
 
 type Arrived = (m: ChatMessage) => void;
 
@@ -35,9 +42,28 @@ const byTime = (a: ChatMessage, b: ChatMessage) => (a.created_at < b.created_at 
 
 function merge(have: ChatMessage[], more: ChatMessage[]) {
   const map = new Map(have.map((m) => [m.id, m]));
-  for (const m of more) map.set(m.id, m);
+  // A live event has no reactions with it: keep the ones already here.
+  for (const m of more) map.set(m.id, { ...map.get(m.id), ...m });
   return [...map.values()].sort(byTime);
 }
+
+/** The same messages, with one person's mark changed. */
+function marked(xs: ChatMessage[], r: ChatReaction) {
+  return xs.map((m) =>
+    m.id === r.message_id
+      ? { ...m, chat_reactions: [...(m.chat_reactions ?? []).filter((x) => x.user_id !== r.user_id), r] }
+      : m
+  );
+}
+
+/** One to three emoji and nothing else are shown large. */
+const FEW_EMOJI = (() => {
+  try {
+    return new RegExp("^\\p{RGI_Emoji}{1,3}$", "v");
+  } catch {
+    return /^\p{Extended_Pictographic}$/u; // a browser from before 2023
+  }
+})();
 
 function clearNotice(room: string) {
   void navigator.serviceWorker
@@ -53,6 +79,7 @@ export function RoomPanel({
   people,
   outbox,
   draft,
+  giphyKey,
   onDraft,
   onSend,
   onRetry,
@@ -64,13 +91,14 @@ export function RoomPanel({
   people: Map<string, ChatPerson>;
   outbox: Outgoing[];
   draft: string;
+  giphyKey: string | null;
   onDraft: (text: string) => void;
-  onSend: (body: string, files: File[], arrived: Arrived) => void;
+  onSend: (parcel: Parcel, arrived: Arrived) => void;
   onRetry: (item: Outgoing, arrived: Arrived) => void;
   onDiscard: (id: string) => void;
   onClose: () => void;
 }) {
-  const { reload, listen } = useChat();
+  const { reload, listen, pulse } = useChat();
   const [supabase] = useState(createClient);
   const [messages, setMessages] = useState<ChatMessage[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -79,6 +107,9 @@ export function RoomPanel({
   const [info, setInfo] = useState(false);
   const [photo, setPhoto] = useState<number | null>(null);
   const [links, setLinks] = useState<Record<string, string>>({});
+  const [quoted, setQuoted] = useState<Record<string, ChatMessage>>({});
+  const [menu, setMenu] = useState<{ id: string; x: number; y: number; touch?: boolean } | null>(null);
+  const [replyTo, setReplyTo] = useState<string | null>(null);
   const scroller = useRef<HTMLDivElement>(null);
   const face = roomFace(room, me, people);
 
@@ -86,29 +117,33 @@ export function RoomPanel({
 
   useEffect(
     () =>
-      listen((m) => {
-        if (m.room_id === room.id) arrived(m);
+      listen((e) => {
+        if ("reaction" in e) setMessages((xs) => xs && marked(xs, e.reaction));
+        else if (e.message.room_id === room.id) arrived(e.message);
       }),
     [listen, arrived, room.id]
   );
 
   // The newest page: on opening, and whenever the list says there is something
-  // newer than what is here (the connection slept, or a reply was lost).
+  // newer than what is here (the connection slept, or a reply was lost). After a
+  // sleep also without that: a reaction may have been missed.
   const newest = messages?.at(-1)?.created_at ?? "";
   const behind = messages === null || (room.last_at ?? "") > newest;
+  const beat = useRef(pulse);
   useEffect(() => {
-    if (!behind) return;
+    if (!behind && beat.current === pulse) return;
     let gone = false;
     (async () => {
       const { data, error } = await supabase
         .from("chat_messages")
-        .select("*")
+        .select(COLUMNS)
         .eq("room_id", room.id)
         .order("created_at", { ascending: false })
         .limit(PAGE);
       if (gone) return;
       setError(error ? error.message : null);
       if (!data) return;
+      beat.current = pulse;
       const page = data as ChatMessage[];
       setMessages((xs) => {
         // Nothing in common with a full page: more was missed than it holds, and
@@ -123,7 +158,7 @@ export function RoomPanel({
     };
     // `messages` only tells a first load from a later one.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [supabase, room.id, room.last_at, behind]);
+  }, [supabase, room.id, room.last_at, behind, pulse]);
 
   async function loadOlder() {
     const oldest = messages?.[0];
@@ -131,7 +166,7 @@ export function RoomPanel({
     setLoadingOlder(true);
     const { data, error } = await supabase
       .from("chat_messages")
-      .select("*")
+      .select(COLUMNS)
       .eq("room_id", room.id)
       .lt("created_at", oldest.created_at)
       .order("created_at", { ascending: false })
@@ -183,6 +218,26 @@ export function RoomPanel({
     };
   }, [supabase, messages, links]);
 
+  // What is being answered may be further back than what is loaded.
+  useEffect(() => {
+    const here = new Set((messages ?? []).map((m) => m.id));
+    const need = [
+      ...new Set((messages ?? []).flatMap((m) => (m.reply_to && !here.has(m.reply_to) && !quoted[m.reply_to] ? [m.reply_to] : []))),
+    ];
+    if (!need.length) return;
+    let gone = false;
+    void supabase
+      .from("chat_messages")
+      .select("*")
+      .in("id", need)
+      .then(({ data }) => {
+        if (!gone && data?.length) setQuoted((q) => ({ ...q, ...Object.fromEntries(data.map((m) => [m.id, m as ChatMessage])) }));
+      });
+    return () => {
+      gone = true;
+    };
+  }, [supabase, messages, quoted]);
+
   const photos = useMemo(
     () =>
       (messages ?? []).flatMap((m) =>
@@ -212,12 +267,96 @@ export function RoomPanel({
       const reply = (await res?.json().catch(() => null)) as { error?: string } | null;
       return setError(reply?.error ?? "ลบข้อความไม่สำเร็จ");
     }
-    arrived({ ...m, body: "", file_path: null, file_name: null, file_type: null, deleted_at: new Date().toISOString() });
+    arrived({
+      ...m,
+      body: "",
+      file_path: null,
+      file_name: null,
+      file_type: null,
+      sticker: null,
+      gif: null,
+      reply_to: null,
+      deleted_at: new Date().toISOString(),
+    });
   }
 
-  function submit(body: string, files: File[]) {
-    onSend(body, files, arrived);
-    onDraft("");
+  async function react(m: ChatMessage, emoji: string) {
+    const before = m.chat_reactions?.find((r) => r.user_id === me)?.emoji ?? "";
+    const mark = (e: string) => setMessages((xs) => xs && marked(xs, { message_id: m.id, user_id: me, emoji: e }));
+    mark(emoji);
+    const { error } = await supabase.rpc("chat_react", { p_message: m.id, p_emoji: emoji });
+    if (!error) return;
+    mark(before);
+    setError(`แสดงความรู้สึกไม่สำเร็จ: ${error.message}`);
+  }
+
+  async function setRoom(change: { p_muted?: boolean; p_pinned?: boolean }) {
+    const { error } = await supabase.rpc("chat_set_room", { p_room: room.id, p_muted: null, p_pinned: null, ...change });
+    if (error) setError(`บันทึกไม่สำเร็จ: ${error.message}`);
+    else await reload();
+  }
+
+  const nameOf = (id: string | null) => (id === me ? "คุณ" : ((id && people.get(id)?.name) ?? GONE));
+
+  // A long press opens the menu. Android and a mouse's right button report one
+  // themselves (contextmenu); an iPhone does not, so it is timed.
+  const press = useRef<{ timer: ReturnType<typeof setTimeout>; x: number; y: number } | null>(null);
+  const held = useRef(false);
+  const letGo = () => {
+    if (press.current) clearTimeout(press.current.timer);
+    press.current = null;
+  };
+  const pressing = (m: ChatMessage) => {
+    const show = (x: number, y: number, touch: boolean) => {
+      held.current = touch;
+      setMenu({ id: m.id, x, y, touch });
+    };
+    return {
+      onContextMenu: (e: React.MouseEvent) => {
+        // A link keeps the browser's own menu.
+        if ((e.target as Element).closest("a")) return;
+        e.preventDefault();
+        const touch = !!press.current || held.current;
+        letGo();
+        show(e.clientX, e.clientY, touch);
+      },
+      onPointerDown: (e: React.PointerEvent) => {
+        held.current = false;
+        if (e.pointerType !== "touch") return;
+        const { clientX: x, clientY: y } = e;
+        letGo();
+        press.current = {
+          x,
+          y,
+          timer: setTimeout(() => show(x, y, true), 450),
+        };
+      },
+      onPointerMove: (e: React.PointerEvent) => {
+        const p = press.current;
+        if (p && Math.hypot(e.clientX - p.x, e.clientY - p.y) > 10) letGo();
+      },
+      onPointerUp: letGo,
+      onPointerCancel: letGo,
+      // Letting go of a long press is not a tap on what is under it.
+      onClickCapture: (e: React.MouseEvent) => {
+        if (!held.current) return;
+        held.current = false;
+        e.preventDefault();
+        e.stopPropagation();
+      },
+    };
+  };
+
+  const find = (id: string | null) => (id ? (messages?.find((m) => m.id === id) ?? quoted[id]) : undefined);
+  const answered = find(replyTo);
+  const reply = answered && !answered.deleted_at ? { message: answered, name: nameOf(answered.sender_id) } : null;
+  const chosen = find(menu?.id ?? null);
+
+  function submit(parcel: Parcel) {
+    onSend({ ...parcel, reply: reply?.message }, arrived);
+    setReplyTo(null);
+    // A sticker goes on its own; what was being typed stays.
+    if (parcel.body) onDraft("");
     // The list is upside down (see below): 0 is the newest message.
     scroller.current?.scrollTo({ top: 0 });
   }
@@ -231,13 +370,33 @@ export function RoomPanel({
         <Button variant="ghost" size="icon" className="md:hidden" onClick={onClose} aria-label="กลับไปรายการแชท">
           <ArrowLeft className="h-5 w-5" />
         </Button>
-        <RoomAvatar name={face.name} person={face.person} />
+        <span className="hidden md:block">
+          <RoomAvatar name={face.name} person={face.person} />
+        </span>
         <div className="min-w-0 flex-1">
           <h2 className="truncate text-sm font-semibold">{face.name}</h2>
           <p className="truncate text-xs text-muted-foreground">
             {room.kind === "group" ? `สมาชิก ${room.members.length} คน` : face.person?.roles}
           </p>
         </div>
+        <Button
+          variant="ghost"
+          size="icon"
+          onClick={() => void setRoom({ p_pinned: !room.pinned })}
+          aria-label={room.pinned ? "เลิกปักหมุด" : "ปักหมุดไว้บนสุด"}
+          title={room.pinned ? "เลิกปักหมุด" : "ปักหมุดไว้บนสุด"}
+        >
+          {room.pinned ? <PinOff className="h-5 w-5" /> : <Pin className="h-5 w-5" />}
+        </Button>
+        <Button
+          variant="ghost"
+          size="icon"
+          onClick={() => void setRoom({ p_muted: !room.muted })}
+          aria-label={room.muted ? "เปิดแจ้งเตือนห้องนี้" : "ปิดแจ้งเตือนห้องนี้"}
+          title={room.muted ? "ปิดแจ้งเตือนอยู่ กดเพื่อเปิด" : "ปิดแจ้งเตือนห้องนี้"}
+        >
+          {room.muted ? <BellOff className="h-5 w-5" /> : <Bell className="h-5 w-5" />}
+        </Button>
         {room.kind === "group" ? (
           <Button variant="ghost" size="icon" onClick={() => setInfo(true)} aria-label="ข้อมูลกลุ่ม" title="ข้อมูลกลุ่ม">
             <Info className="h-5 w-5" />
@@ -263,7 +422,7 @@ export function RoomPanel({
           const el = e.currentTarget;
           if (el.scrollHeight - el.clientHeight + el.scrollTop < 200) void loadOlder();
         }}
-        className="flex min-h-0 flex-1 flex-col-reverse overflow-y-auto overscroll-contain bg-background"
+        className="flex min-h-0 flex-1 flex-col-reverse overflow-y-auto overscroll-contain bg-[#9bb5d6] dark:bg-[#18212d]"
       >
         <div role="log" aria-label="ข้อความ" className="px-3 py-3 md:px-4">
           {messages === null ? (
@@ -282,17 +441,18 @@ export function RoomPanel({
                 </div>
               ) : null}
               {messages.length === 0 && !waiting.length ? (
-                <p className="py-8 text-center text-sm text-muted-foreground">ยังไม่มีข้อความ เริ่มทักได้เลย</p>
+                <p className="py-8 text-center text-sm text-slate-900 dark:text-slate-300">ยังไม่มีข้อความ เริ่มทักได้เลย</p>
               ) : null}
               {messages.map((m, i) => {
                 const prev = messages[i - 1];
                 const next = messages[i + 1];
                 const newDay = !prev || bangkokDay(prev.created_at) !== bangkokDay(m.created_at);
                 const mine = m.sender_id === me;
-                const first = newDay || prev.sender_id !== m.sender_id;
+                const first = newDay || prev.sender_id !== m.sender_id || !!prev.deleted_at;
                 // The time and who has read it, once per run of messages.
                 const last =
                   !next ||
+                  !!next.deleted_at ||
                   next.sender_id !== m.sender_id ||
                   fmtTime(next.created_at) !== fmtTime(m.created_at) ||
                   bangkokDay(next.created_at) !== bangkokDay(m.created_at);
@@ -300,81 +460,91 @@ export function RoomPanel({
                 const readers = mine
                   ? room.members.filter((x) => x.id !== me && Date.parse(x.read) >= Date.parse(m.created_at)).length
                   : 0;
-                const src = m.file_path ? links[m.file_path] : undefined;
+                const day = newDay ? (
+                  <Pill>{bangkokDay(m.created_at) === bangkokDay(new Date()) ? "วันนี้" : fmtDate(m.created_at)}</Pill>
+                ) : null;
+                if (m.deleted_at)
+                  return (
+                    <Fragment key={m.id}>
+                      {day}
+                      <Pill>{nameOf(m.sender_id)} ลบข้อความแล้ว</Pill>
+                    </Fragment>
+                  );
+                const marks = (m.chat_reactions ?? []).filter((r) => r.emoji);
+                const original = find(m.reply_to);
                 return (
                   <Fragment key={m.id}>
-                    {newDay ? (
-                      <div className="my-3 text-center text-xs text-muted-foreground">
-                        {bangkokDay(m.created_at) === bangkokDay(new Date()) ? "วันนี้" : fmtDate(m.created_at)}
-                      </div>
-                    ) : null}
-                    <div className={cn("group flex items-end gap-2", first ? "mt-3" : "mt-0.5", mine && "flex-row-reverse")}>
+                    {day}
+                    <div id={`m-${m.id}`} className={cn("group flex items-end gap-1.5", first ? "mt-3" : "mt-1", mine && "flex-row-reverse")}>
                       {mine ? null : first ? (
-                        <Avatar name={who?.name ?? GONE} src={who?.avatar} className="h-8 w-8 self-start" />
+                        <Avatar name={who?.name ?? GONE} src={who?.avatar} className="h-9 w-9 self-start" />
                       ) : (
-                        <span className="w-8 shrink-0" />
+                        <span className="w-9 shrink-0" />
                       )}
-                      <div className={cn("flex min-w-0 max-w-[78%] flex-col md:max-w-[65%]", mine ? "items-end" : "items-start")}>
-                        {!mine && first && room.kind === "group" ? (
-                          <span className="mb-0.5 max-w-full truncate text-xs text-muted-foreground">{who?.name ?? GONE}</span>
-                        ) : null}
-                        {m.deleted_at ? (
-                          <Bubble quiet>ลบข้อความแล้ว</Bubble>
-                        ) : (
-                          <>
-                            {m.file_path && isImage(m.file_type) ? (
-                              <button
-                                type="button"
-                                disabled={!src}
-                                onClick={() => setPhoto(photos.findIndex((p) => p.id === m.id))}
-                                aria-label={`เปิดรูป ${m.file_name ?? ""}`}
-                                className="flex min-h-24 min-w-24 items-center justify-center overflow-hidden rounded-xl border border-border bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                              >
-                                {src ? (
-                                  // eslint-disable-next-line @next/next/no-img-element -- a private, signed link
-                                  <img src={src} alt={m.file_name ?? "รูปภาพ"} className="max-h-72 max-w-full object-contain" />
-                                ) : (
-                                  <Spinner />
-                                )}
-                              </button>
-                            ) : m.file_path ? (
-                              <button
-                                type="button"
-                                onClick={() => void openFile(m)}
-                                className="flex max-w-full items-center gap-2 rounded-xl border border-border bg-card px-3 py-2.5 text-left text-sm hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                              >
-                                <FileText className="h-5 w-5 shrink-0 text-primary" />
-                                <span className="truncate">{m.file_name ?? "ไฟล์แนบ"}</span>
-                              </button>
-                            ) : null}
-                            {m.body ? (
-                              <Bubble mine={mine}>
-                                <Words text={m.body} />
-                              </Bubble>
-                            ) : null}
-                          </>
+                      <div
+                        {...pressing(m)}
+                        className={cn(
+                          "flex min-w-0 max-w-[72%] flex-col md:max-w-[65%]",
+                          // Under a thumb a long press is for the menu, not for selecting.
+                          "pointer-coarse:select-none pointer-coarse:[-webkit-touch-callout:none]",
+                          mine ? "items-end" : "items-start"
                         )}
+                      >
+                        {!mine && first && room.kind === "group" ? (
+                          <span className="mb-0.5 max-w-full truncate text-xs text-slate-900 dark:text-slate-300">{who?.name ?? GONE}</span>
+                        ) : null}
+                        {m.reply_to ? (
+                          <button
+                            type="button"
+                            onClick={() => document.getElementById(`m-${m.reply_to}`)?.scrollIntoView({ block: "center", behavior: "smooth" })}
+                            className="mb-0.5 max-w-full rounded-xl bg-white/60 px-3 py-1.5 text-left text-xs text-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring dark:bg-white/10 dark:text-slate-300"
+                          >
+                            <span className="block truncate font-semibold">{original ? nameOf(original.sender_id) : "…"}</span>
+                            <span className="line-clamp-2 [overflow-wrap:anywhere]">
+                              {!original ? "…" : original.deleted_at ? "ข้อความถูกลบแล้ว" : saidWords(original)}
+                            </span>
+                          </button>
+                        ) : null}
+                        <Content
+                          m={m}
+                          mine={mine}
+                          tail={first}
+                          src={m.file_path ? links[m.file_path] : undefined}
+                          onPhoto={() => setPhoto(photos.findIndex((p) => p.id === m.id))}
+                          onFile={() => void openFile(m)}
+                        />
+                        {marks.length ? (
+                          <button
+                            type="button"
+                            onClick={(e) => setMenu({ id: m.id, x: e.clientX, y: e.clientY })}
+                            aria-label={`ความรู้สึก ${marks.length} คน: ${marks.map((r) => `${nameOf(r.user_id)} ${r.emoji}`).join(", ")}`}
+                            className="relative z-10 -mt-1.5 flex items-center gap-0.5 rounded-full border border-border bg-card px-1.5 py-0.5 text-sm leading-none shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                          >
+                            {[...new Set(marks.map((r) => r.emoji))].join("")}
+                            {marks.length > 1 ? <span className="text-xs tabular-nums">{marks.length}</span> : null}
+                          </button>
+                        ) : null}
                       </div>
-                      <span className={cn("flex shrink-0 items-end gap-1 pb-0.5 text-[11px] leading-tight tabular-nums text-muted-foreground", mine && "flex-row-reverse text-right")}>
+                      <span className={cn("flex shrink-0 items-end gap-1 pb-0.5 text-[11px] leading-tight tabular-nums text-slate-900 dark:text-slate-300", mine && "flex-row-reverse text-right")}>
                         {last ? (
                           <span>
-                            {readers && !m.deleted_at ? (
-                              <span className="block">อ่านแล้ว{room.kind === "group" ? ` ${readers}` : ""}</span>
-                            ) : null}
+                            {readers ? <span className="block">อ่านแล้ว{room.kind === "group" ? ` ${readers}` : ""}</span> : null}
                             {fmtTime(m.created_at)}
                           </span>
                         ) : null}
-                        {mine && !m.deleted_at ? (
-                          <button
-                            type="button"
-                            onClick={() => void unsend(m)}
-                            aria-label="ลบข้อความ"
-                            title="ลบข้อความ"
-                            className="rounded p-1 opacity-50 hover:text-destructive focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring can-hover:opacity-0 can-hover:group-hover:opacity-100"
-                          >
-                            <Trash2 className="h-3.5 w-3.5" />
-                          </button>
-                        ) : null}
+                        {/* The way in for a mouse, a keyboard and a screen reader. */}
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            const r = e.currentTarget.getBoundingClientRect();
+                            setMenu({ id: m.id, x: r.x + r.width / 2, y: r.bottom });
+                          }}
+                          aria-label="ตัวเลือกข้อความ"
+                          aria-haspopup="dialog"
+                          className="sr-only rounded-full p-1 hover:bg-black/10 focus-visible:not-sr-only focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring can-hover:not-sr-only can-hover:p-1 can-hover:opacity-0 can-hover:focus-visible:opacity-100 can-hover:group-hover:opacity-100"
+                        >
+                          <MoreHorizontal className="h-4 w-4" />
+                        </button>
                       </span>
                     </div>
                   </Fragment>
@@ -382,11 +552,11 @@ export function RoomPanel({
               })}
               {waiting.map((o) => (
                 <div key={o.id} className="mt-1 flex flex-col items-end">
-                  <div className={cn("max-w-[78%] md:max-w-[65%]", !o.error && "opacity-60")}>
-                    <Bubble mine>{o.file ? o.file.name : o.body}</Bubble>
+                  <div className={cn("flex max-w-[72%] flex-col items-end md:max-w-[65%]", !o.error && "opacity-60")}>
+                    {o.sticker || o.gif ? <Picture sticker={o.sticker} gif={o.gif} /> : <Bubble mine>{o.file ? o.file.name : o.body}</Bubble>}
                   </div>
                   {o.error ? (
-                    <div className="mt-1 flex flex-wrap items-center justify-end gap-1 text-xs text-destructive">
+                    <div className="mt-1 flex flex-wrap items-center justify-end gap-1 rounded-lg bg-card px-2 py-1 text-xs text-destructive">
                       <span>{o.error}</span>
                       <Button variant="ghost" size="sm" onClick={() => onRetry(o, arrived)}>
                         <RotateCw className="h-3.5 w-3.5" /> ลองใหม่
@@ -396,7 +566,7 @@ export function RoomPanel({
                       </Button>
                     </div>
                   ) : (
-                    <span className="text-[11px] text-muted-foreground">กำลังส่ง…</span>
+                    <span className="text-[11px] text-slate-900 dark:text-slate-300">กำลังส่ง…</span>
                   )}
                 </div>
               ))}
@@ -405,7 +575,26 @@ export function RoomPanel({
         </div>
       </div>
 
-      <Composer draft={draft} onDraft={onDraft} onSubmit={submit} />
+      <Composer
+        draft={draft}
+        giphyKey={giphyKey}
+        reply={reply}
+        onDraft={onDraft}
+        onNoReply={() => setReplyTo(null)}
+        onSend={submit}
+      />
+      {menu && chosen && !chosen.deleted_at ? (
+        <MessageMenu
+          message={chosen}
+          at={menu}
+          me={me}
+          people={people}
+          onReact={(emoji) => void react(chosen, emoji)}
+          onReply={() => setReplyTo(chosen.id)}
+          onUnsend={() => void unsend(chosen)}
+          onClose={() => setMenu(null)}
+        />
+      ) : null}
 
       <PhotoViewer photos={photos} index={photo} onClose={() => setPhoto(null)} onIndexChange={setPhoto} />
       {info ? (
@@ -422,19 +611,93 @@ export function RoomPanel({
   );
 }
 
-function Bubble({ mine, quiet, children }: { mine?: boolean; quiet?: boolean; children: React.ReactNode }) {
+/** A note in the middle: the day, or that something was taken back. */
+function Pill({ children }: { children: React.ReactNode }) {
+  return (
+    <div className="my-3 text-center">
+      <span className="inline-block max-w-full truncate rounded-full bg-slate-900/60 px-3 py-0.5 text-xs text-white">{children}</span>
+    </div>
+  );
+}
+
+function Picture({ sticker, gif }: { sticker: string | null; gif: string | null }) {
+  return sticker ? (
+    // eslint-disable-next-line @next/next/no-img-element -- moving, which the optimizer would stop
+    <img src={stickerUrl(sticker)} alt={`สติกเกอร์ ${stickerWords(sticker)}`} width={150} height={150} draggable={false} className="h-[150px] w-[150px]" />
+  ) : gif ? (
+    // eslint-disable-next-line @next/next/no-img-element -- GIPHY wants its own address used
+    <img src={gifUrl(gif)} alt="GIF" width={200} draggable={false} className="min-h-20 max-w-full rounded-2xl bg-white/40" />
+  ) : null;
+}
+
+function Content({
+  m,
+  mine,
+  tail,
+  src,
+  onPhoto,
+  onFile,
+}: {
+  m: ChatMessage;
+  mine: boolean;
+  tail: boolean;
+  src: string | undefined;
+  onPhoto: () => void;
+  onFile: () => void;
+}) {
+  if (m.sticker || m.gif) return <Picture sticker={m.sticker} gif={m.gif} />;
+  return (
+    <>
+      {m.file_path && isImage(m.file_type) ? (
+        <button
+          type="button"
+          disabled={!src}
+          onClick={onPhoto}
+          aria-label={`เปิดรูป ${m.file_name ?? ""}`}
+          className="flex min-h-24 min-w-24 items-center justify-center overflow-hidden rounded-2xl bg-white/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          {src ? (
+            // eslint-disable-next-line @next/next/no-img-element -- a private, signed link
+            <img src={src} alt={m.file_name ?? "รูปภาพ"} draggable={false} className="max-h-72 max-w-full object-contain" />
+          ) : (
+            <Spinner />
+          )}
+        </button>
+      ) : m.file_path ? (
+        <button
+          type="button"
+          onClick={onFile}
+          className="flex max-w-full items-center gap-2 rounded-2xl bg-card px-3 py-2.5 text-left text-sm hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          <FileText className="h-5 w-5 shrink-0 text-primary" />
+          <span className="truncate">{m.file_name ?? "ไฟล์แนบ"}</span>
+        </button>
+      ) : null}
+      {!m.body ? null : FEW_EMOJI.test(m.body) ? (
+        <span className="text-5xl leading-tight">{m.body}</span>
+      ) : (
+        <Bubble mine={mine} tail={tail}>
+          <Words text={m.body} />
+        </Bubble>
+      )}
+    </>
+  );
+}
+
+function Bubble({ mine, tail, children }: { mine?: boolean; tail?: boolean; children: React.ReactNode }) {
   return (
     <div
       className={cn(
-        "max-w-full whitespace-pre-wrap rounded-2xl px-3.5 py-2 text-sm [overflow-wrap:anywhere]",
-        quiet
-          ? "border border-dashed border-border italic text-muted-foreground"
-          : mine
-            ? "bg-primary text-primary-foreground"
-            : "border border-border bg-card"
+        "relative max-w-full whitespace-pre-wrap rounded-2xl px-3 py-2 text-sm [overflow-wrap:anywhere]",
+        mine
+          ? "bg-[#8de36f] text-black dark:bg-[#5fb653]"
+          : "bg-white text-black dark:bg-[#2e3947] dark:text-white",
+        tail && "before:absolute before:top-2 before:h-3 before:w-3 before:rotate-45 before:rounded-[2px] before:bg-inherit",
+        tail && (mine ? "before:-right-1" : "before:-left-1")
       )}
     >
-      {children}
+      {/* Above the tail, which is a corner of a square behind it. */}
+      <span className="relative">{children}</span>
     </div>
   );
 }
@@ -460,95 +723,4 @@ function Words({ text }: { text: string }) {
       </Fragment>
     );
   });
-}
-
-function Composer({
-  draft,
-  onDraft,
-  onSubmit,
-}: {
-  draft: string;
-  onDraft: (text: string) => void;
-  onSubmit: (body: string, files: File[]) => void;
-}) {
-  const [files, setFiles] = useState<File[]>([]);
-  const picker = useRef<HTMLInputElement>(null);
-  const body = draft.trim();
-  const ready = !!body || files.length > 0;
-
-  function submit() {
-    if (!ready) return;
-    onSubmit(body, files);
-    setFiles([]);
-  }
-
-  return (
-    <form
-      onSubmit={(e) => {
-        e.preventDefault();
-        submit();
-      }}
-      className="shrink-0 border-t border-border p-2 md:p-3"
-    >
-      {files.length ? (
-        <ul className="mb-2 flex flex-wrap gap-1.5">
-          {files.map((f, i) => (
-            <li key={i} className="flex max-w-full items-center gap-1 rounded-md bg-muted py-1 pl-2 pr-1 text-xs">
-              <span className="max-w-48 truncate">{f.name}</span>
-              <button
-                type="button"
-                onClick={() => setFiles((xs) => xs.filter((_, n) => n !== i))}
-                aria-label={`เอา ${f.name} ออก`}
-                className="rounded p-1 hover:bg-border"
-              >
-                <X className="h-3.5 w-3.5" />
-              </button>
-            </li>
-          ))}
-        </ul>
-      ) : null}
-      <div className="flex items-end gap-2">
-        <input
-          ref={picker}
-          type="file"
-          multiple
-          hidden
-          onChange={(e) => {
-            const chosen = Array.from(e.target.files ?? []);
-            e.target.value = "";
-            setFiles((xs) => [...xs, ...chosen]);
-          }}
-        />
-        <Button type="button" variant="ghost" size="icon" onClick={() => picker.current?.click()} aria-label="แนบรูปหรือไฟล์" title="แนบรูปหรือไฟล์">
-          <Paperclip className="h-5 w-5" />
-        </Button>
-        {/* field-sizing grows it with the text; where a browser lacks that, it scrolls. */}
-        <textarea
-          rows={1}
-          value={draft}
-          maxLength={MAX_BODY}
-          onChange={(e) => onDraft(e.target.value)}
-          onPaste={(e) => {
-            const pasted = Array.from(e.clipboardData.files);
-            if (!pasted.length) return;
-            e.preventDefault();
-            setFiles((xs) => [...xs, ...pasted]);
-          }}
-          onKeyDown={(e) => {
-            // Enter sends from a keyboard; under a thumb it is a new line.
-            if (e.key !== "Enter" || e.shiftKey || e.nativeEvent.isComposing) return;
-            if (window.matchMedia("(pointer: coarse)").matches) return;
-            e.preventDefault();
-            submit();
-          }}
-          placeholder="พิมพ์ข้อความ"
-          aria-label="ข้อความ"
-          className="field-sizing-content max-h-36 min-h-(--control-h) w-full min-w-0 resize-none rounded-md border border-input bg-card px-3 py-1.5 text-sm leading-6 shadow-sm placeholder:text-muted-foreground focus-visible:border-ring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:py-2.5 pointer-coarse:text-base"
-        />
-        <Button type="submit" size="icon" disabled={!ready} aria-label="ส่ง" title="ส่ง">
-          <SendHorizontal className="h-5 w-5" />
-        </Button>
-      </div>
-    </form>
-  );
 }

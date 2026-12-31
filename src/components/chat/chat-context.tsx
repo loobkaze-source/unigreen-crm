@@ -6,9 +6,10 @@ import { usePathname } from "next/navigation";
 import { MessageCircle } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { createClient } from "@/lib/supabase/client";
-import type { ChatMessage, ChatRoom } from "@/lib/chat";
+import type { ChatMessage, ChatReaction, ChatRoom } from "@/lib/chat";
 
-type Listener = (m: ChatMessage) => void;
+type ChatEvent = { message: ChatMessage } | { reaction: ChatReaction };
+type Listener = (e: ChatEvent) => void;
 
 type Chat = {
   /** The signed-in user; null until the browser has read the session. */
@@ -17,7 +18,9 @@ type Chat = {
   rooms: ChatRoom[] | null;
   error: string | null;
   reload: () => Promise<void>;
-  /** Calls back for each message that arrives or is taken back, in any room. */
+  /** Goes up when live events may have been missed: ask again for what is shown. */
+  pulse: number;
+  /** Calls back for each message or reaction that is new or changed, in any room. */
   listen: (fn: Listener) => () => void;
 };
 
@@ -39,6 +42,7 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
   const [me, setMe] = useState<string | null>(null);
   const [rooms, setRooms] = useState<ChatRoom[] | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [pulse, setPulse] = useState(0);
   const listeners = useRef(new Set<Listener>());
 
   // Only the latest request counts: a slow early reply must not undo a later one.
@@ -60,10 +64,12 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
       if (timer) clearTimeout(timer);
       timer = setTimeout(() => void reload(), 250);
     };
+    const tell = (e: ChatEvent) => listeners.current.forEach((fn) => fn(e));
     const onMessage = (p: { new: unknown }) => {
-      listeners.current.forEach((fn) => fn(p.new as ChatMessage));
+      tell({ message: p.new as ChatMessage });
       soon();
     };
+    const onReaction = (p: { new: unknown }) => tell({ reaction: p.new as ChatReaction });
     (async () => {
       const { data } = await supabase.auth.getSession();
       const uid = data.session?.user.id;
@@ -75,16 +81,22 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
         .channel(`chat:${uid}`)
         .on("postgres_changes", { event: "INSERT", schema: "public", table: "chat_messages" }, onMessage)
         .on("postgres_changes", { event: "UPDATE", schema: "public", table: "chat_messages" }, onMessage)
+        .on("postgres_changes", { event: "INSERT", schema: "public", table: "chat_reactions" }, onReaction)
+        .on("postgres_changes", { event: "UPDATE", schema: "public", table: "chat_reactions" }, onReaction)
         // Someone read, or was added to a group.
         .on("postgres_changes", { event: "INSERT", schema: "public", table: "chat_members" }, soon)
         .on("postgres_changes", { event: "UPDATE", schema: "public", table: "chat_members" }, soon)
         .subscribe((status) => {
           // Also after a dropped connection comes back: fetch what was missed.
-          if (status === "SUBSCRIBED") soon();
+          if (status !== "SUBSCRIBED") return;
+          soon();
+          setPulse((n) => n + 1);
         });
     })();
     const onVisible = () => {
-      if (document.visibilityState === "visible") void reload();
+      if (document.visibilityState !== "visible") return;
+      void reload();
+      setPulse((n) => n + 1);
     };
     document.addEventListener("visibilitychange", onVisible);
     return () => {
@@ -100,7 +112,7 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
     return () => void listeners.current.delete(fn);
   }, []);
 
-  const value = useMemo(() => ({ me, rooms, error, reload, listen }), [me, rooms, error, reload, listen]);
+  const value = useMemo(() => ({ me, rooms, error, reload, pulse, listen }), [me, rooms, error, reload, pulse, listen]);
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
 

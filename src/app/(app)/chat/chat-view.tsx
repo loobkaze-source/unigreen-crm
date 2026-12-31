@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { MessageCircle, SquarePen, Users } from "lucide-react";
+import { BellOff, MessageCircle, Pin, SquarePen, Users } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { createClient } from "@/lib/supabase/client";
 import { shrinkImage } from "@/lib/image";
@@ -34,9 +34,15 @@ export type Outgoing = {
   file: File | null;
   /** Set once the file is up, so a retry does not send it again. */
   uploaded: SendRequest["file"];
+  sticker: string | null;
+  gif: string | null;
+  reply: ChatMessage | null;
   at: string;
   error: string | null;
 };
+
+/** What can be sent in one go. */
+export type Parcel = { body?: string; files?: File[]; sticker?: string; gif?: string; reply?: ChatMessage | null };
 
 /** What a room is called and looks like to this user. */
 export function roomFace(room: ChatRoom, me: string | null, people: Map<string, ChatPerson>) {
@@ -78,7 +84,7 @@ function useKeyboardInset(ref: React.RefObject<HTMLDivElement | null>) {
   }, [ref]);
 }
 
-export function ChatView({ people: list }: { people: ChatPerson[] }) {
+export function ChatView({ people: list, giphyKey }: { people: ChatPerson[]; giphyKey: string | null }) {
   const { me, rooms, error, reload } = useChat();
   const people = useMemo(() => new Map(list.map((p) => [p.id, p])), [list]);
   const openId = useSearchParams().get("room");
@@ -121,7 +127,15 @@ export function ChatView({ people: list }: { people: ChatPerson[] }) {
             file = await upload(item.room, item.file);
             setOutbox((xs) => xs.map((x) => (x.id === item.id ? { ...x, uploaded: file } : x)));
           }
-          const body: SendRequest = { id: item.id, room: item.room.id, body: item.body, file };
+          const body: SendRequest = {
+            id: item.id,
+            room: item.room.id,
+            body: item.body,
+            file,
+            sticker: item.sticker,
+            gif: item.gif,
+            reply: item.reply?.id,
+          };
           const res = await fetch("/api/chat/send", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
@@ -143,17 +157,28 @@ export function ChatView({ people: list }: { people: ChatPerson[] }) {
     }
   }, []);
 
-  function send(to: ChatRoom, body: string, files: File[], arrived: (m: ChatMessage) => void) {
-    const make = (text: string, file: File | null): Outgoing => ({
+  function send(to: ChatRoom, parcel: Parcel, arrived: (m: ChatMessage) => void) {
+    const make = (part: Partial<Outgoing>): Outgoing => ({
       id: crypto.randomUUID(),
       room: to,
-      body: text,
-      file,
+      body: "",
+      file: null,
       uploaded: null,
+      sticker: null,
+      gif: null,
+      reply: null,
       at: new Date().toISOString(),
       error: null,
+      ...part,
     });
-    const items = [...(body ? [make(body, null)] : []), ...files.map((f) => make("", f))];
+    const { body, files = [], sticker, gif, reply = null } = parcel;
+    const items = [
+      ...(body ? [make({ body })] : []),
+      ...files.map((file) => make({ file })),
+      ...(sticker ? [make({ sticker })] : []),
+      ...(gif ? [make({ gif })] : []),
+    ];
+    if (items[0]) items[0].reply = reply;
     setOutbox((xs) => [...xs, ...items]);
     deliver(items, arrived);
   }
@@ -229,10 +254,14 @@ export function ChatView({ people: list }: { people: ChatPerson[] }) {
                     r.id === openId && "bg-accent hover:bg-accent"
                   )}
                 >
-                  <RoomAvatar name={name} person={person} className="h-10 w-10" />
+                  <RoomAvatar name={name} person={person} className="h-12 w-12" />
                   <span className="min-w-0 flex-1">
                     <span className="flex items-baseline justify-between gap-2">
-                      <span className={cn("truncate text-sm", r.unread ? "font-semibold" : "font-medium")}>{name}</span>
+                      <span className="flex min-w-0 items-center gap-1">
+                        <span className={cn("truncate text-sm", r.unread ? "font-semibold" : "font-medium")}>{name}</span>
+                        {r.pinned ? <Pin aria-label="ปักหมุด" className="h-3 w-3 shrink-0 fill-current text-muted-foreground" /> : null}
+                        {r.muted ? <BellOff aria-label="ปิดแจ้งเตือน" className="h-3 w-3 shrink-0 text-muted-foreground" /> : null}
+                      </span>
                       {r.last_at ? (
                         <span className="shrink-0 text-[11px] tabular-nums text-muted-foreground">{shortWhen(r.last_at)}</span>
                       ) : null}
@@ -244,7 +273,7 @@ export function ChatView({ people: list }: { people: ChatPerson[] }) {
                       {r.unread ? (
                         <span
                           aria-label={`ยังไม่อ่าน ${r.unread} ข้อความ`}
-                          className="flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-destructive px-1.5 text-[11px] font-semibold text-white tabular-nums"
+                          className="flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-[#06c755] px-1.5 text-[11px] font-bold text-black tabular-nums"
                         >
                           {r.unread > 99 ? "99+" : r.unread}
                         </span>
@@ -267,7 +296,8 @@ export function ChatView({ people: list }: { people: ChatPerson[] }) {
           outbox={outbox.filter((o) => o.room.id === room.id)}
           draft={drafts[room.id] ?? ""}
           onDraft={(text) => setDrafts((d) => ({ ...d, [room.id]: text }))}
-          onSend={(body, files, arrived) => send(room, body, files, arrived)}
+          giphyKey={giphyKey}
+          onSend={(parcel, arrived) => send(room, parcel, arrived)}
           onRetry={retry}
           onDiscard={(id) => setOutbox((xs) => xs.filter((x) => x.id !== id))}
           onClose={() => go(null)}
@@ -308,6 +338,8 @@ function preview(r: ChatRoom, me: string | null, people: Map<string, ChatPerson>
         ? `${(r.last_sender && people.get(r.last_sender)?.name) || GONE}: `
         : "";
   if (r.last_deleted) return `${who}ลบข้อความแล้ว`;
+  if (r.last_sticker) return `${who}ส่งสติกเกอร์`;
+  if (r.last_gif) return `${who}ส่ง GIF`;
   return who + (r.last_body || fileWords(r.last_file_type));
 }
 

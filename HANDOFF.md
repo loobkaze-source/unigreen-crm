@@ -257,6 +257,9 @@ Open Supabase → **SQL Editor** and run in order:
 94. `0094_chat.sql` — แชทภายใน (`/chat`): `chat_rooms`, `chat_members`, `chat_messages`, bucket
     `chat-files`. New objects only. See §5 for how it works. Applied to the live
     project 31 Dec 2026.
+95. `0095_chat_like_line.sql` — stickers, GIPHY ids, replies, `chat_reactions`, and one's own pin and
+    mute per room. `chat_send` and `chat_inbox` are replaced; the version of the app before it keeps
+    working. Run it before the deploy. Not yet applied to the live project.
 
 **Dates:** all displayed dates use `src/lib/format.ts` `fmtDate` (DD-MM-YYYY) / `fmtDateTime`
 (DD-MM-YYYY HH:mm), Gregorian year. Prefer these over date-fns/พ.ศ. for new date output.
@@ -352,7 +355,11 @@ Rooms are private to their members, admins included, so the chat tables have **n
 One realtime connection for the whole app (`src/components/chat/chat-context.tsx`) feeds the badge
 beside the bell and the page. Sending goes through `/api/chat/send`, which also pushes to phones;
 chat notices are not kept under the bell. Files: private bucket `chat-files`, `<org>/<room>/<file>`.
-0094 must be applied before the deploy, or the page shows an error and the badge stays empty.
+0094 and 0095 must be applied before the deploy, or the page shows an error and nothing can be sent.
+Stickers are KOBU, rendered by `scripts/build-kobu-stickers.mjs` into `public/stickers/kobu` and listed
+in `src/lib/stickers.ts`; a number once sent must keep its picture. GIF search needs `GIPHY_API_KEY` in
+the environment (a browser key by GIPHY's design, handed to the page). Its rules: call it from the
+browser, keep no copies, show "Powered By GIPHY". Without the key the tab offers GIFs from the device.
 
 Nav lives in `src/components/app/app-shell.tsx`.
 

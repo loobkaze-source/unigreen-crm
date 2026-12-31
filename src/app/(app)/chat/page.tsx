@@ -35,5 +35,5 @@ export default async function ChatPage() {
     }))
     .sort((a, b) => a.name.localeCompare(b.name, "th"));
 
-  return <ChatView people={people} />;
+  return <ChatView people={people} giphyKey={process.env.GIPHY_API_KEY || null} />;
 }

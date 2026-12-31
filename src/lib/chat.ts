@@ -1,6 +1,7 @@
 import { bangkokDay, fmtDate, fmtTime } from "@/lib/format";
+import { stickerWords } from "@/lib/stickers";
 
-/** แชทภายใน (migration 0094): what the page, the badge and /api/chat agree on. */
+/** แชทภายใน (migrations 0094 and 0095): what the page, the badge and /api/chat agree on. */
 
 export const CHAT_BUCKET = "chat-files";
 export const MAX_BODY = 4000;
@@ -19,12 +20,17 @@ export type ChatRoom = {
   created_at: string;
   members: { id: string; read: string }[];
   unread: number;
+  /** This user's own settings for the room. */
+  muted: boolean;
+  pinned: boolean;
   last_at: string | null;
   last_sender: string | null;
   last_body: string | null;
   /** The type of the last message's file, "" if unknown, null if it has none. */
   last_file_type: string | null;
   last_deleted: boolean | null;
+  last_sticker: boolean | null;
+  last_gif: boolean | null;
 };
 
 export type ChatMessage = {
@@ -35,15 +41,30 @@ export type ChatMessage = {
   file_path: string | null;
   file_name: string | null;
   file_type: string | null;
+  /** A slug of src/lib/stickers.ts. */
+  sticker: string | null;
+  /** A GIPHY id. */
+  gif: string | null;
+  reply_to: string | null;
   created_at: string;
   deleted_at: string | null;
+  /** Read with the message; a live event about the message comes without it. */
+  chat_reactions?: ChatReaction[];
 };
+
+/** One person's mark on a message; an empty one was taken back. */
+export type ChatReaction = { message_id: string; user_id: string; emoji: string };
+
+export const REACTIONS = ["👍", "❤️", "😆", "😮", "😢", "🙏"];
 
 export type SendRequest = {
   id: string;
   room: string;
   body: string;
   file?: { path: string; name: string; type: string } | null;
+  sticker?: string | null;
+  gif?: string | null;
+  reply?: string | null;
 };
 
 /** Someone whose account has gone, or who has left the company. */
@@ -59,6 +80,14 @@ export const isImage = (type: string | null | undefined) =>
 
 export function fileWords(type: string | null | undefined) {
   return isImage(type) ? "ส่งรูปภาพ" : "ส่งไฟล์";
+}
+
+/** A message in one line: for a phone's notice, or quoted in an answer to it. */
+export function saidWords(m: Pick<ChatMessage, "body" | "file_type" | "sticker" | "gif">) {
+  if (m.body) return m.body;
+  if (m.sticker) return `ส่งสติกเกอร์ “${stickerWords(m.sticker)}”`;
+  if (m.gif) return "ส่ง GIF";
+  return fileWords(m.file_type);
 }
 
 /** Today's messages by the clock, older ones by the day. */
