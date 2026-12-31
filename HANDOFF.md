@@ -355,6 +355,8 @@ Rooms are private to their members, admins included, so the chat tables have **n
 One realtime connection for the whole app (`src/components/chat/chat-context.tsx`) feeds the badge
 beside the bell and the page. Sending goes through `/api/chat/send`, which also pushes to phones;
 chat notices are not kept under the bell. Files: private bucket `chat-files`, `<org>/<room>/<file>`.
+Below `md` an open room covers the whole screen, both bars included, and "back" always leads to the
+list, also from a phone's notice (`chat-view.tsx`). A voice message is an ordinary `audio/*` file.
 0094 and 0095 must be applied before the deploy, or the page shows an error and nothing can be sent.
 Stickers are KOBU, rendered by `scripts/build-kobu-stickers.mjs` into `public/stickers/kobu` and listed
 in `src/lib/stickers.ts`; a number once sent must keep its picture. GIF search needs `GIPHY_API_KEY` in

@@ -2,7 +2,7 @@
 
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { ArrowLeft, Bell, BellOff, FileText, Info, MoreHorizontal, Pin, PinOff, RotateCw, X } from "lucide-react";
+import { Bell, BellOff, ChevronLeft, FileText, Info, Menu, MoreHorizontal, Pin, PinOff, RotateCw, Search, Share2, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { createClient } from "@/lib/supabase/client";
 import { bangkokDay, fmtDate, fmtTime } from "@/lib/format";
@@ -16,6 +16,7 @@ import {
   GONE,
   PAGE,
   chatTag,
+  isAudio,
   isImage,
   saidWords,
   type ChatMessage,
@@ -29,6 +30,7 @@ import { GroupModal } from "./chat-modals";
 import { RoomAvatar, roomFace, type Outgoing, type Parcel } from "./chat-view";
 import { Composer } from "./composer";
 import { MessageMenu } from "./message-menu";
+import { RoomSearch } from "./room-search";
 
 /** Long enough for a page left open through a working day. */
 const LINK_SECONDS = 12 * 60 * 60;
@@ -105,6 +107,9 @@ export function RoomPanel({
   const [more, setMore] = useState(false);
   const [loadingOlder, setLoadingOlder] = useState(false);
   const [info, setInfo] = useState(false);
+  const [options, setOptions] = useState(false);
+  const [finding, setFinding] = useState(false);
+  const [target, setTarget] = useState<string | null>(null);
   const [photo, setPhoto] = useState<number | null>(null);
   const [links, setLinks] = useState<Record<string, string>>({});
   const [quoted, setQuoted] = useState<Record<string, ChatMessage>>({});
@@ -177,6 +182,40 @@ export function RoomPanel({
     setMessages((xs) => merge(xs ?? [], data as ChatMessage[]));
   }
 
+  /** Goes to a message found by searching, fetching all from it to what is here. */
+  async function jump(m: ChatMessage) {
+    setFinding(false);
+    let oldest = messages?.[0]?.created_at;
+    const got: ChatMessage[] = [];
+    while (oldest && m.created_at < oldest) {
+      const { data, error } = await supabase
+        .from("chat_messages")
+        .select(COLUMNS)
+        .eq("room_id", room.id)
+        .gte("created_at", m.created_at)
+        .lt("created_at", oldest)
+        .order("created_at", { ascending: false })
+        .limit(1000);
+      if (error) return setError(error.message);
+      if (!data.length) break;
+      got.push(...(data as ChatMessage[]));
+      oldest = got.at(-1)!.created_at;
+    }
+    if (got.length) {
+      setMore(true);
+      setMessages((xs) => merge(xs ?? [], got));
+    }
+    setTarget(m.id);
+  }
+
+  // Once it is drawn: bring it to the middle, and mark it for a moment.
+  useEffect(() => {
+    if (!target) return;
+    document.getElementById(`m-${target}`)?.scrollIntoView({ block: "center" });
+    const timer = setTimeout(() => setTarget(null), 2500);
+    return () => clearTimeout(timer);
+  }, [target]);
+
   // Read: only while it is really on screen. `room` is new after every reload,
   // coming back to the tab included, so this looks again then.
   useEffect(() => {
@@ -199,10 +238,10 @@ export function RoomPanel({
     return () => sw.removeEventListener("message", onShown);
   }, [room.id]);
 
-  // Pictures sit in a private bucket: ask for links to the ones not yet had.
+  // Pictures and voices sit in a private bucket: ask for links to the ones not yet had.
   useEffect(() => {
     const need = (messages ?? []).flatMap((m) =>
-      m.file_path && isImage(m.file_type) && !links[m.file_path] ? [m.file_path] : []
+      m.file_path && (isImage(m.file_type) || isAudio(m.file_type)) && !links[m.file_path] ? [m.file_path] : []
     );
     if (!need.length) return;
     let gone = false;
@@ -241,7 +280,7 @@ export function RoomPanel({
   const photos = useMemo(
     () =>
       (messages ?? []).flatMap((m) =>
-        m.file_path && links[m.file_path] ? [{ id: m.id, url: links[m.file_path], caption: m.file_name }] : []
+        m.file_path && isImage(m.file_type) && links[m.file_path] ? [{ id: m.id, url: links[m.file_path], caption: m.file_name }] : []
       ),
     [messages, links]
   );
@@ -254,6 +293,21 @@ export function RoomPanel({
     if (error) return setError(`เปิดไฟล์ไม่สำเร็จ: ${error.message}`);
     // Added here, not by the library: it encodes a Thai name twice.
     window.location.assign(`${data.signedUrl}&download=${encodeURIComponent(m.file_name ?? "")}`);
+  }
+
+  /** Hands a picture to the phone's own share sheet; without one, saves it. */
+  async function share(m: ChatMessage) {
+    const src = m.file_path && links[m.file_path];
+    if (!src) return;
+    try {
+      const blob = await (await fetch(src)).blob();
+      const files = [new File([blob], m.file_name ?? "รูปภาพ", { type: m.file_type ?? blob.type })];
+      if (!navigator.canShare?.({ files })) return void openFile(m);
+      await navigator.share({ files });
+    } catch (e) {
+      // Closed without choosing.
+      if ((e as DOMException).name !== "AbortError") void openFile(m);
+    }
   }
 
   async function unsend(m: ChatMessage) {
@@ -365,44 +419,48 @@ export function RoomPanel({
   const waiting = outbox.filter((o) => !here.has(o.id));
 
   return (
-    <section aria-label={`แชท ${face.name}`} className="flex min-w-0 flex-1 flex-col">
-      <header className="flex h-14 shrink-0 items-center gap-2 border-b border-border px-2 md:px-4">
+    <section aria-label={`แชท ${face.name}`} className="relative flex min-w-0 flex-1 flex-col">
+      <header className="flex h-14 shrink-0 items-center gap-1 px-1 dark:bg-[#1a1a1a] md:gap-2 md:px-4">
         <Button variant="ghost" size="icon" className="md:hidden" onClick={onClose} aria-label="กลับไปรายการแชท">
-          <ArrowLeft className="h-5 w-5" />
+          <ChevronLeft className="h-7 w-7" />
         </Button>
         <span className="hidden md:block">
           <RoomAvatar name={face.name} person={face.person} />
         </span>
         <div className="min-w-0 flex-1">
-          <h2 className="truncate text-sm font-semibold">{face.name}</h2>
-          <p className="truncate text-xs text-muted-foreground">
-            {room.kind === "group" ? `สมาชิก ${room.members.length} คน` : face.person?.roles}
-          </p>
+          <h2 className="flex items-center gap-1.5 text-lg font-medium md:text-base md:font-semibold">
+            <span className="truncate">{face.name}</span>
+            {room.kind === "group" ? <span className="shrink-0">({room.members.length})</span> : null}
+            {room.muted ? <BellOff aria-label="ปิดแจ้งเตือนอยู่" className="h-4 w-4 shrink-0 text-muted-foreground" /> : null}
+          </h2>
+          {face.person?.roles ? <p className="hidden truncate text-xs text-muted-foreground md:block">{face.person.roles}</p> : null}
         </div>
-        <Button
-          variant="ghost"
-          size="icon"
-          onClick={() => void setRoom({ p_pinned: !room.pinned })}
-          aria-label={room.pinned ? "เลิกปักหมุด" : "ปักหมุดไว้บนสุด"}
-          title={room.pinned ? "เลิกปักหมุด" : "ปักหมุดไว้บนสุด"}
-        >
-          {room.pinned ? <PinOff className="h-5 w-5" /> : <Pin className="h-5 w-5" />}
+        <Button variant="ghost" size="icon" onClick={() => setFinding((v) => !v)} aria-expanded={finding} aria-label="ค้นหาข้อความ" title="ค้นหาข้อความ">
+          <Search className="h-5.5 w-5.5" />
         </Button>
-        <Button
-          variant="ghost"
-          size="icon"
-          onClick={() => void setRoom({ p_muted: !room.muted })}
-          aria-label={room.muted ? "เปิดแจ้งเตือนห้องนี้" : "ปิดแจ้งเตือนห้องนี้"}
-          title={room.muted ? "ปิดแจ้งเตือนอยู่ กดเพื่อเปิด" : "ปิดแจ้งเตือนห้องนี้"}
-        >
-          {room.muted ? <BellOff className="h-5 w-5" /> : <Bell className="h-5 w-5" />}
+        <Button variant="ghost" size="icon" onClick={() => setOptions(true)} aria-expanded={options} aria-label="เมนูห้องแชท" title="เมนูห้องแชท">
+          <Menu className="h-6 w-6" />
         </Button>
-        {room.kind === "group" ? (
-          <Button variant="ghost" size="icon" onClick={() => setInfo(true)} aria-label="ข้อมูลกลุ่ม" title="ข้อมูลกลุ่ม">
-            <Info className="h-5 w-5" />
-          </Button>
-        ) : null}
       </header>
+      {options ? (
+        <RoomOptions
+          onClose={() => setOptions(false)}
+          items={[
+            {
+              icon: room.pinned ? PinOff : Pin,
+              text: room.pinned ? "เลิกปักหมุด" : "ปักหมุดไว้บนสุด",
+              run: () => void setRoom({ p_pinned: !room.pinned }),
+            },
+            {
+              icon: room.muted ? Bell : BellOff,
+              text: room.muted ? "เปิดแจ้งเตือนห้องนี้" : "ปิดแจ้งเตือนห้องนี้",
+              run: () => void setRoom({ p_muted: !room.muted }),
+            },
+            ...(room.kind === "group" ? [{ icon: Info, text: "ข้อมูลกลุ่ม", run: () => setInfo(true) }] : []),
+          ]}
+        />
+      ) : null}
+      {finding ? <RoomSearch room={room.id} nameOf={nameOf} onPick={(m) => void jump(m)} onClose={() => setFinding(false)} /> : null}
 
       {error ? (
         <p role="alert" className="flex shrink-0 items-center gap-2 bg-destructive/10 px-4 py-2 text-sm text-destructive">
@@ -422,7 +480,7 @@ export function RoomPanel({
           const el = e.currentTarget;
           if (el.scrollHeight - el.clientHeight + el.scrollTop < 200) void loadOlder();
         }}
-        className="flex min-h-0 flex-1 flex-col-reverse overflow-y-auto overscroll-contain bg-[#9bb5d6] dark:bg-[#18212d]"
+        className="flex min-h-0 flex-1 flex-col-reverse overflow-y-auto overscroll-contain bg-[#9bb5d6] dark:bg-[#1a1a1a]"
       >
         <div role="log" aria-label="ข้อความ" className="px-3 py-3 md:px-4">
           {messages === null ? (
@@ -475,7 +533,12 @@ export function RoomPanel({
                 return (
                   <Fragment key={m.id}>
                     {day}
-                    <div id={`m-${m.id}`} className={cn("group flex items-end gap-1.5", first ? "mt-3" : "mt-1", mine && "flex-row-reverse")}>
+                    <div id={`m-${m.id}`} className={cn(
+                        "group -mx-1 flex items-end gap-1.5 rounded-2xl px-1 transition-colors duration-500",
+                        first ? "mt-3" : "mt-1",
+                        mine && "flex-row-reverse",
+                        target === m.id && "bg-yellow-300/50 dark:bg-yellow-300/20"
+                      )}>
                       {mine ? null : first ? (
                         <Avatar name={who?.name ?? GONE} src={who?.avatar} className="h-9 w-9 self-start" />
                       ) : (
@@ -525,11 +588,22 @@ export function RoomPanel({
                           </button>
                         ) : null}
                       </div>
-                      <span className={cn("flex shrink-0 items-end gap-1 pb-0.5 text-[11px] leading-tight tabular-nums text-slate-900 dark:text-slate-300", mine && "flex-row-reverse text-right")}>
+                      <span className={cn("flex shrink-0 gap-0.5 pb-0.5 text-[11px] leading-tight tabular-nums text-slate-900 dark:text-slate-300", isImage(m.file_type) ? cn("flex-col", mine ? "items-end text-right" : "items-start") : cn("items-end", mine && "flex-row-reverse text-right"))}>
+                        {isImage(m.file_type) ? (
+                          <button
+                            type="button"
+                            onClick={() => void share(m)}
+                            aria-label={`แชร์รูป ${m.file_name ?? ""}`}
+                            title="แชร์รูป"
+                            className="mb-1 flex h-10 w-10 items-center justify-center self-center rounded-full bg-black/15 hover:bg-black/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring dark:bg-black/40 dark:text-white"
+                          >
+                            <Share2 className="h-4.5 w-4.5" />
+                          </button>
+                        ) : null}
                         {last ? (
                           <span>
                             {readers ? <span className="block">อ่านแล้ว{room.kind === "group" ? ` ${readers}` : ""}</span> : null}
-                            {fmtTime(m.created_at)}
+                            {fmtTime(m.created_at)} น.
                           </span>
                         ) : null}
                         {/* The way in for a mouse, a keyboard and a screen reader. */}
@@ -611,11 +685,44 @@ export function RoomPanel({
   );
 }
 
+/** What can be done with the room, under the ☰ button. */
+function RoomOptions({
+  items,
+  onClose,
+}: {
+  items: { icon: typeof Pin; text: string; run: () => void }[];
+  onClose: () => void;
+}) {
+  return (
+    <div
+      className="absolute inset-0 z-20"
+      onClick={onClose}
+      onKeyDown={(e) => {
+        if (e.key === "Escape") onClose();
+      }}
+    >
+      <div role="group" aria-label="ตัวเลือกห้องแชท" className="absolute right-2 top-13 w-60 overflow-hidden rounded-xl border border-border bg-card shadow-xl">
+        {items.map(({ icon: Icon, text, run }, i) => (
+          <button
+            key={text}
+            type="button"
+            autoFocus={i === 0}
+            onClick={run}
+            className="flex h-12 w-full items-center gap-3 px-4 text-left text-sm hover:bg-muted focus-visible:bg-muted focus-visible:outline-none"
+          >
+            <Icon className="h-5 w-5" /> {text}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 /** A note in the middle: the day, or that something was taken back. */
 function Pill({ children }: { children: React.ReactNode }) {
   return (
     <div className="my-3 text-center">
-      <span className="inline-block max-w-full truncate rounded-full bg-slate-900/60 px-3 py-0.5 text-xs text-white">{children}</span>
+      <span className="inline-block max-w-full truncate rounded-full bg-slate-900/40 px-3.5 py-1 text-xs text-white dark:bg-black/40">{children}</span>
     </div>
   );
 }
@@ -663,6 +770,16 @@ function Content({
             <Spinner />
           )}
         </button>
+      ) : m.file_path && isAudio(m.file_type) ? (
+        <audio
+          controls
+          preload="metadata"
+          src={src}
+          aria-label="ข้อความเสียง"
+          className="h-11 w-64 max-w-full"
+          // Its own buttons: holding one is not a long press on the message.
+          onPointerDown={(e) => e.stopPropagation()}
+        />
       ) : m.file_path ? (
         <button
           type="button"
@@ -691,7 +808,7 @@ function Bubble({ mine, tail, children }: { mine?: boolean; tail?: boolean; chil
         "relative max-w-full whitespace-pre-wrap rounded-2xl px-3 py-2 text-sm [overflow-wrap:anywhere]",
         mine
           ? "bg-[#8de36f] text-black dark:bg-[#5fb653]"
-          : "bg-white text-black dark:bg-[#2e3947] dark:text-white",
+          : "bg-white text-black dark:bg-[#2c2c2e] dark:text-white",
         tail && "before:absolute before:top-2 before:h-3 before:w-3 before:rotate-45 before:rounded-[2px] before:bg-inherit",
         tail && (mine ? "before:-right-1" : "before:-left-1")
       )}

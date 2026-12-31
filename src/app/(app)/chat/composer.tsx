@@ -1,12 +1,13 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Camera, ChevronRight, Image as ImageIcon, Paperclip, SendHorizontal, Smile, X } from "lucide-react";
+import { Camera, ChevronRight, Image as ImageIcon, Mic, Plus, SendHorizontal, Smile, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { MAX_BODY, saidWords, type ChatMessage } from "@/lib/chat";
 import type { Parcel } from "./chat-view";
 import { StickerPanel } from "./sticker-panel";
+import { VoiceRecorder, canRecord } from "./voice-recorder";
 
 export function Composer({
   draft,
@@ -26,6 +27,7 @@ export function Composer({
 }) {
   const [files, setFiles] = useState<File[]>([]);
   const [panel, setPanel] = useState(false);
+  const [recording, setRecording] = useState(false);
   // On a phone the buttons make way for the text, until asked for again.
   const [tools, setTools] = useState(false);
   const file = useRef<HTMLInputElement>(null);
@@ -73,7 +75,7 @@ export function Composer({
           e.preventDefault();
           submit();
         }}
-        className="shrink-0 border-t border-border p-2"
+        className={cn("shrink-0 p-2 dark:bg-[#1a1a1a]", !panel && "max-md:pb-[calc(0.5rem+max(0px,env(safe-area-inset-bottom)-var(--keyboard,0px)))]")}
       >
         {reply ? (
           <div className="mb-2 flex items-center gap-2 border-l-4 border-[#06c755] pl-2">
@@ -107,7 +109,15 @@ export function Composer({
         <input ref={picture} type="file" accept="image/*" multiple hidden onChange={chosen} />
         <input ref={camera} type="file" accept="image/*" capture="environment" hidden onChange={chosen} />
         <input ref={gif} type="file" accept="image/gif" hidden onChange={chosen} />
-        <div className="flex items-end gap-0.5">
+        {recording ? (
+          <VoiceRecorder
+            onDone={(voice) => {
+              setRecording(false);
+              if (voice) onSend({ files: [voice] });
+            }}
+          />
+        ) : null}
+        <div className={cn("flex items-end gap-0.5", recording && "hidden")}>
           {tucked ? (
             <Button type="button" variant="ghost" size="icon" className="md:hidden" onClick={() => setTools(true)} aria-label="แสดงปุ่มแนบ">
               <ChevronRight className="h-5 w-5" />
@@ -115,7 +125,7 @@ export function Composer({
           ) : null}
           <div className={cn("shrink-0", tucked ? "hidden md:flex" : "flex")}>
             <Button type="button" variant="ghost" size="icon" onClick={() => file.current?.click()} aria-label="แนบไฟล์" title="แนบไฟล์">
-              <Paperclip className="h-5 w-5" />
+              <Plus className="h-6 w-6" />
             </Button>
             <Button
               type="button"
@@ -126,13 +136,13 @@ export function Composer({
               aria-label="ถ่ายรูป"
               title="ถ่ายรูป"
             >
-              <Camera className="h-5 w-5" />
+              <Camera className="h-5.5 w-5.5" />
             </Button>
             <Button type="button" variant="ghost" size="icon" onClick={() => picture.current?.click()} aria-label="ส่งรูป" title="ส่งรูป">
-              <ImageIcon className="h-5 w-5" />
+              <ImageIcon className="h-5.5 w-5.5" />
             </Button>
           </div>
-          <div className="flex min-w-0 flex-1 items-end rounded-2xl bg-muted focus-within:ring-2 focus-within:ring-ring">
+          <div className="flex min-w-0 flex-1 items-end rounded-3xl bg-muted dark:bg-[#2c2c2e] focus-within:ring-2 focus-within:ring-ring">
             {/* field-sizing grows it with the text; where a browser lacks that, it scrolls. */}
             <textarea
               ref={box}
@@ -162,7 +172,7 @@ export function Composer({
               }}
               placeholder="พิมพ์ข้อความ"
               aria-label="ข้อความ"
-              className="field-sizing-content max-h-36 min-h-(--control-h) w-full min-w-0 resize-none bg-transparent py-1.5 pl-3 text-sm leading-6 placeholder:text-muted-foreground focus:outline-none pointer-coarse:py-2.5 pointer-coarse:text-base"
+              className="field-sizing-content max-h-36 min-h-(--control-h) w-full min-w-0 resize-none bg-transparent py-1.5 pl-4 text-sm leading-6 placeholder:text-muted-foreground focus:outline-none pointer-coarse:py-2.5 pointer-coarse:text-base"
             />
             <Button
               type="button"
@@ -180,9 +190,25 @@ export function Composer({
               <Smile className="h-5 w-5" />
             </Button>
           </div>
-          <Button type="submit" variant="ghost" size="icon" disabled={!ready} aria-label="ส่ง" title="ส่ง" className="text-primary hover:text-primary">
-            <SendHorizontal className="h-5 w-5 fill-current" />
-          </Button>
+          {ready || !canRecord() ? (
+            <Button type="submit" variant="ghost" size="icon" disabled={!ready} aria-label="ส่ง" title="ส่ง" className="text-primary hover:text-primary">
+              <SendHorizontal className="h-5 w-5 fill-current" />
+            </Button>
+          ) : (
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              aria-label="อัดข้อความเสียง"
+              title="อัดข้อความเสียง"
+              onClick={() => {
+                setPanel(false);
+                setRecording(true);
+              }}
+            >
+              <Mic className="h-5.5 w-5.5" />
+            </Button>
+          )}
         </div>
       </form>
       {panel ? (

@@ -78,7 +78,11 @@ export const chatTag = (room: string) => `chat:${room}`;
 export const isImage = (type: string | null | undefined) =>
   !!type && /^image\/(jpeg|png|webp|gif|avif)$/.test(type);
 
+/** Recorded in the chat, or an audio file: played where it stands. */
+export const isAudio = (type: string | null | undefined) => !!type?.startsWith("audio/");
+
 export function fileWords(type: string | null | undefined) {
+  if (isAudio(type)) return "ส่งข้อความเสียง";
   return isImage(type) ? "ส่งรูปภาพ" : "ส่งไฟล์";
 }
 
@@ -92,5 +96,8 @@ export function saidWords(m: Pick<ChatMessage, "body" | "file_type" | "sticker" 
 
 /** Today's messages by the clock, older ones by the day. */
 export function shortWhen(iso: string) {
-  return bangkokDay(iso) === bangkokDay(new Date()) ? fmtTime(iso) : fmtDate(iso).slice(0, 5);
+  const day = bangkokDay(iso);
+  if (day === bangkokDay(new Date())) return `${fmtTime(iso)} น.`;
+  if (day === bangkokDay(new Date(Date.now() - 24 * 60 * 60 * 1000))) return "เมื่อวาน";
+  return fmtDate(iso).slice(0, 5).replace("-", "/");
 }
