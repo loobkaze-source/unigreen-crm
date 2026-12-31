@@ -1,17 +1,11 @@
 "use client";
 
-import { Chonburi } from "next/font/google";
+import "@/fonts/chonburi.css";
 import "./pirate.css";
 
 // Page titles and the poster only. Not preloaded: the file is fetched when
 // something is drawn in it, which is only ever under this skin.
-const display = Chonburi({
-  subsets: ["thai", "latin"],
-  weight: "400",
-  display: "swap",
-  preload: false,
-  variable: "--pirate-display",
-});
+const display = { className: "font-chonburi", variable: "pirate-font" };
 
 /** Puts --pirate-display on the shell, for pirate.css. */
 export const pirateFontVar = display.variable;

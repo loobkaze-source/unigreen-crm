@@ -131,3 +131,7 @@
     }
   }
 }
+
+.bear-font {
+  --bear-display: "Mali", "Mali Fallback";
+}

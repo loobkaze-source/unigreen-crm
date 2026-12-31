@@ -1,15 +1,9 @@
 import Image from "next/image";
-import { Mali } from "next/font/google";
+import "@/fonts/mali.css";
 import "./bear.css";
 
 // Page titles and the plate only; not preloaded, as in nimo.tsx.
-const display = Mali({
-  subsets: ["thai", "latin"],
-  weight: "700",
-  display: "swap",
-  preload: false,
-  variable: "--bear-display",
-});
+const display = { className: "font-mali", variable: "bear-font" };
 
 /** Puts --bear-display on the shell, for bear.css. */
 export const bearFontVar = display.variable;

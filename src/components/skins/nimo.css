@@ -132,3 +132,7 @@
     }
   }
 }
+
+.nimo-font {
+  --nimo-display: "Mali", "Mali Fallback";
+}

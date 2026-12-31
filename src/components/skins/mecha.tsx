@@ -1,15 +1,9 @@
 import Image from "next/image";
-import { Chakra_Petch } from "next/font/google";
+import "@/fonts/chakra-petch.css";
 import "./mecha.css";
 
 // Page titles and the plate only; not preloaded, as in nimo.tsx.
-const display = Chakra_Petch({
-  subsets: ["thai", "latin"],
-  weight: "700",
-  display: "swap",
-  preload: false,
-  variable: "--mecha-display",
-});
+const display = { className: "font-chakra-petch", variable: "mecha-font" };
 
 /** Puts --mecha-display on the shell, for mecha.css. */
 export const mechaFontVar = display.variable;

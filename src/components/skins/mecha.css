@@ -138,3 +138,7 @@
     }
   }
 }
+
+.mecha-font {
+  --mecha-display: "Chakra Petch", "Chakra Petch Fallback";
+}

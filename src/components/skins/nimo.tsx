@@ -1,15 +1,9 @@
-import { Mali } from "next/font/google";
+import "@/fonts/mali.css";
 import "./nimo.css";
 
 // Page titles and the plate only. Not preloaded: the file is fetched when
 // something is drawn in it, which is only ever under this skin.
-const display = Mali({
-  subsets: ["thai", "latin"],
-  weight: "700",
-  display: "swap",
-  preload: false,
-  variable: "--nimo-display",
-});
+const display = { className: "font-mali", variable: "nimo-font" };
 
 /** Puts --nimo-display on the shell, for nimo.css. */
 export const nimoFontVar = display.variable;

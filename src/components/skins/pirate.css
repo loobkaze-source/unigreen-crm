@@ -149,3 +149,7 @@
     }
   }
 }
+
+.pirate-font {
+  --pirate-display: "Chonburi", "Chonburi Fallback";
+}
