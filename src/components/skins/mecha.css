@@ -82,7 +82,7 @@
 
   /* Chakra Petch is loaded at 700 only, so ask for exactly that. */
   [data-skin="mecha"] main h1 {
-    font-family: var(--chakra-petch-thai), var(--chakra-petch-latin), var(--font-sans);
+    font-family: var(--mecha-display), var(--font-sans);
     font-weight: 700;
     letter-spacing: 0.01em;
     line-height: 1.5;
@@ -137,4 +137,8 @@
       background-clip: padding-box;
     }
   }
+}
+
+.mecha-font {
+  --mecha-display: "Chakra Petch", "Chakra Petch Fallback";
 }

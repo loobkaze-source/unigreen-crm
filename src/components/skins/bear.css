@@ -81,7 +81,7 @@
 
   /* Mali is loaded at 700 only, so ask for exactly that. */
   [data-skin="bear"] main h1 {
-    font-family: var(--mali-thai), var(--mali-latin), var(--font-sans);
+    font-family: var(--bear-display), var(--font-sans);
     font-weight: 700;
     letter-spacing: 0;
     line-height: 1.5;
@@ -130,4 +130,8 @@
       background-clip: padding-box;
     }
   }
+}
+
+.bear-font {
+  --bear-display: "Mali", "Mali Fallback";
 }

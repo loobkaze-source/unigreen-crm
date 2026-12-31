@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
-import { notoSansThaiVars } from "@/fonts/noto-sans-thai";
+// The app's typeface, from this repo: see src/fonts/README.md.
+import "@/fonts/noto-sans-thai.css";
 import "./globals.css";
 
 /**
@@ -69,7 +70,7 @@ export default function RootLayout({
     // scroll-mt / scroll-mb, never a bar's height a second time.
     <html
       lang="th"
-      className={`${notoSansThaiVars} h-full scroll-pt-[calc(4rem+env(safe-area-inset-top))] scroll-pb-[calc(3.5rem+env(safe-area-inset-bottom))] desk:scroll-pt-0 desk:scroll-pb-0 [@media(max-height:28rem)]:scroll-pt-0`}
+      className="h-full scroll-pt-[calc(4rem+env(safe-area-inset-top))] scroll-pb-[calc(3.5rem+env(safe-area-inset-bottom))] desk:scroll-pt-0 desk:scroll-pb-0 [@media(max-height:28rem)]:scroll-pt-0"
       suppressHydrationWarning
     >
       <head>

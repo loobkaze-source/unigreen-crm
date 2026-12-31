@@ -1,4 +1,4 @@
-import { sarabunClass } from "@/fonts/sarabun";
+import "@/fonts/sarabun.css";
 
 /**
  * The report is the one thing here that leaves the building on paper, and
@@ -7,7 +7,7 @@ import { sarabunClass } from "@/fonts/sarabun";
  * muddy. Loaded only by the printable pages, so the rest of the app is
  * unaffected.
  */
-export const sarabun = { className: sarabunClass };
+export const sarabun = { className: "font-sarabun" };
 
 /**
  * White, and said out loud rather than left to the page: a sheet is drawn

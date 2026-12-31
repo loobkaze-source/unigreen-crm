@@ -165,7 +165,7 @@
   --color-sidebar-foreground: var(--sidebar-foreground);
   --color-sidebar-accent: var(--sidebar-accent);
 
-  --font-sans: var(--noto-sans-thai-thai), var(--noto-sans-thai-latin-ext), var(--noto-sans-thai-latin), ui-sans-serif, system-ui, sans-serif;
+  --font-sans: var(--font-noto-thai), ui-sans-serif, system-ui, sans-serif;
   --font-mono: ui-monospace, "SFMono-Regular", Menlo, monospace;
 
   --radius-lg: var(--radius);
