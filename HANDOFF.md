@@ -259,7 +259,7 @@ Open Supabase → **SQL Editor** and run in order:
     project 31 Dec 2026.
 95. `0095_chat_like_line.sql` — stickers, GIPHY ids, replies, `chat_reactions`, and one's own pin and
     mute per room. `chat_send` and `chat_inbox` are replaced; the version of the app before it keeps
-    working. Run it before the deploy. Not yet applied to the live project.
+    working. Run it before the deploy. Applied to the live project 31 Dec 2026.
 
 **Dates:** all displayed dates use `src/lib/format.ts` `fmtDate` (DD-MM-YYYY) / `fmtDateTime`
 (DD-MM-YYYY HH:mm), Gregorian year. Prefer these over date-fns/พ.ศ. for new date output.
