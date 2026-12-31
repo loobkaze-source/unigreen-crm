@@ -51,9 +51,9 @@ const YES_NO = ["no", "yes"] as const;
 const BANNER_ROW = "min-h-[calc(var(--control-h)+0.75rem)]";
 
 /**
- * Turns job notifications on or off for this phone.
+ * Turns job and chat notifications on or off for this phone or computer.
  *
- * `compact` is the banner on งานของฉัน: one row, shown only while notifications
+ * `compact` is the banner on งานของฉัน and แชท: one row, shown only while notifications
  * are off (or can't be on yet), gone once they are — or once it is dismissed,
  * which this browser remembers. The full card on the account page is always
  * there, and also offers a test and a way to turn them off.
@@ -61,7 +61,14 @@ const BANNER_ROW = "min-h-[calc(var(--control-h)+0.75rem)]";
  * The permission prompt only ever comes from a tap — iOS refuses it otherwise,
  * and a prompt on page load is the quickest way to a permanent "no".
  */
-export function PushToggle({ compact = false }: { compact?: boolean }) {
+export function PushToggle({
+  compact = false,
+  offer = "เปิดแจ้งเตือนงานใหม่",
+}: {
+  compact?: boolean;
+  /** What the banner offers, in the words of the page it is on. */
+  offer?: string;
+}) {
   const [state, setState] = useState<State>("loading");
   const [message, setMessage] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
@@ -202,7 +209,7 @@ export function PushToggle({ compact = false }: { compact?: boolean }) {
             {/* A line of its own on a phone: beside the button it would be
                 squeezed into a four-line column. */}
             <p className="min-w-0 basis-full text-sm text-muted-foreground sm:flex-1 sm:basis-0">
-              รับแจ้งเตือนบนมือถือเมื่อได้รับงานใหม่ หรือเมื่องานถูกเลื่อนนัดหรือยกเลิก
+              รับแจ้งเตือนบนเครื่องนี้เมื่อมีข้อความแชทใหม่ ได้รับงานใหม่ หรืองานถูกเลื่อนนัดหรือยกเลิก
             </p>
             <Button onClick={turnOn} disabled={pending} size="lg">
               {pending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Bell className="h-4 w-4" />}
@@ -214,7 +221,7 @@ export function PushToggle({ compact = false }: { compact?: boolean }) {
         return (
           <div className="flex flex-wrap items-center gap-3">
             <p className="min-w-0 basis-full text-sm text-muted-foreground sm:flex-1 sm:basis-0">
-              มือถือเครื่องนี้จะได้รับแจ้งเตือนงานใหม่ การเลื่อนนัด และการยกเลิกงาน
+              เครื่องนี้จะได้รับแจ้งเตือนข้อความแชท งานใหม่ การเลื่อนนัด และการยกเลิกงาน
             </p>
             <Button variant="secondary" onClick={test} disabled={pending}>
               {pending ? <Loader2 className="h-4 w-4 animate-spin" /> : <BellRing className="h-4 w-4" />}
@@ -240,7 +247,7 @@ export function PushToggle({ compact = false }: { compact?: boolean }) {
           <Bell className="h-4 w-4 shrink-0 text-primary" aria-hidden />
           <span className="min-w-0 flex-1 text-sm font-medium leading-snug">
             {fixable
-              ? "เปิดแจ้งเตือนงานใหม่"
+              ? offer
               : state === "denied"
                 ? "การแจ้งเตือนถูกปิดอยู่"
                 : "ติดตั้งแอปเพื่อรับแจ้งเตือน"}

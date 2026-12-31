@@ -9,6 +9,7 @@ import { shrinkImage } from "@/lib/image";
 import { Avatar } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { PushToggle } from "@/components/app/push-toggle";
 import { Spinner } from "@/components/chat/spinner";
 import { useChat } from "@/components/chat/chat-context";
 import {
@@ -225,6 +226,9 @@ export function ChatView({ people: list, giphyKey }: { people: ChatPerson[]; gip
             placeholder="ค้นหาชื่อคนหรือกลุ่ม"
             aria-label="ค้นหาแชท"
           />
+        </div>
+        <div className="px-4">
+          <PushToggle compact offer="เปิดแจ้งเตือนข้อความใหม่" />
         </div>
         {error ? (
           <p role="alert" className="mx-4 mb-3 rounded-md bg-destructive/10 px-3 py-2 text-sm text-destructive">
