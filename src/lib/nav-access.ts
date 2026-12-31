@@ -28,6 +28,8 @@ export const routeMatches = (path: string, href: string) =>
 
 export function isTechnicianAllowed(path: string): boolean {
   if (path.startsWith("/account") || path.startsWith("/set-password")) return true;
+  // แชท is everyone's; the database shows each person their own rooms only.
+  if (path === "/chat") return true;
   // A job is worked from its detail page (checklist, photos, parts), so that
   // route stays reachable — the bare /work-orders list, which shows everyone
   // else's jobs, does not.

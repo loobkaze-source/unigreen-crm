@@ -40,6 +40,7 @@ import {
 import { cn, initials } from "@/lib/utils";
 import { ThemeToggle } from "@/components/app/theme-toggle";
 import { NotificationBell } from "@/components/app/notification-bell";
+import { ChatButton, ChatProvider } from "@/components/chat/chat-context";
 import { LinkPending } from "@/components/ui/link-pending";
 import { OpenRecordsInTabs } from "@/components/app/open-records-in-tabs";
 import { Kobu } from "@/components/kobu/kobu";
@@ -393,6 +394,7 @@ export function AppShell({
 
   return (
     <SkinProvider value={skin}>
+    <ChatProvider>
     <div
       data-skin={skin ?? undefined}
       className={cn(
@@ -769,14 +771,16 @@ export function AppShell({
             />
           </Link>
           <div className="-mr-3 ml-auto flex items-center">
+            <ChatButton className={TOP_BAR_BUTTON} />
             <NotificationBell className={TOP_BAR_BUTTON} />
             <ThemeToggle className={TOP_BAR_BUTTON} iconClassName="h-5 w-5" />
           </div>
         </header>
 
-        {/* Desk only: the bell, top right, where the sidebar has no room for
+        {/* Desk only: chat and the bell, top right, where the sidebar has no room for
             it. Stays put while the page scrolls, as the phone's bar does. */}
         <div className="sticky top-0 z-20 hidden h-12 shrink-0 items-center justify-end border-b border-border bg-card px-6 desk:flex print:hidden">
+          <ChatButton className={cn(TOP_BAR_BUTTON, "h-10 w-10")} />
           <NotificationBell className={cn(TOP_BAR_BUTTON, "h-10 w-10")} />
         </div>
 
@@ -807,7 +811,8 @@ export function AppShell({
         </main>
       </div>
 
-      <Kobu />
+      {/* Not on แชท: he would stand on the button that sends. */}
+      {pathname === "/chat" ? null : <Kobu />}
 
       {/* Tab bar — everyone, below desk:. Exactly 3.5rem tall plus the home
           indicator: pages place their own bottom bars against that number.
@@ -855,6 +860,7 @@ export function AppShell({
         </button>
       </nav>
     </div>
+    </ChatProvider>
     </SkinProvider>
   );
 }

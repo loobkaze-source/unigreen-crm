@@ -254,6 +254,9 @@ Open Supabase → **SQL Editor** and run in order:
     `billing`. A trigger on `erom_approvals` moves the cases: sent puts them there, undone or refused puts
     them back at `quoting`, approved leaves them for a person to bill. Applied to the live project
     30 Dec 2026.
+94. `0094_chat.sql` — แชทภายใน (`/chat`): `chat_rooms`, `chat_members`, `chat_messages`, bucket
+    `chat-files`. New objects only. See §5 for how it works. Applied to the live
+    project 31 Dec 2026.
 
 **Dates:** all displayed dates use `src/lib/format.ts` `fmtDate` (DD-MM-YYYY) / `fmtDateTime`
 (DD-MM-YYYY HH:mm), Gregorian year. Prefer these over date-fns/พ.ศ. for new date output.
@@ -342,6 +345,14 @@ after an inspection by editing the case.
 with a pre-paint inline script in `layout.tsx`; token overrides under `.dark` in `globals.css`).
 Loading screens show one of four random energy-themed SVG animations
 (`src/components/ui/loading-art.tsx`).
+
+**แชทภายใน** (`/chat`, migration `0094_chat.sql`): private talks and groups for every role. The
+browser only reads the tables; every write is a database function (`chat_send`, `chat_open_dm`, …).
+Rooms are private to their members, admins included, so the chat tables have **no audit trigger**.
+One realtime connection for the whole app (`src/components/chat/chat-context.tsx`) feeds the badge
+beside the bell and the page. Sending goes through `/api/chat/send`, which also pushes to phones;
+chat notices are not kept under the bell. Files: private bucket `chat-files`, `<org>/<room>/<file>`.
+0094 must be applied before the deploy, or the page shows an error and the badge stays empty.
 
 Nav lives in `src/components/app/app-shell.tsx`.
 

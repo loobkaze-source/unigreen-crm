@@ -16,18 +16,32 @@ self.addEventListener("push", (event) => {
   }
   const title = data.title || "UniCloud CRM";
   event.waitUntil(
-    self.registration.showNotification(title, {
-      body: data.body || "",
-      icon: "/pwa-192.png",
-      badge: "/pwa-badge.png",
-      tag: data.tag,
-      // A second notice about the same job replaces the first, and still buzzes.
-      renotify: Boolean(data.tag),
-      // ด่วน: stays until the technician deals with it, and buzzes longer.
-      requireInteraction: Boolean(data.urgent),
-      vibrate: data.urgent ? [400, 150, 400, 150, 400] : [200, 100, 200],
-      data: { url: data.url || "/my-jobs" },
-    })
+    (async () => {
+      // A chat message while the app is in front: no sound, and the page is told,
+      // so the room takes the notice away if it is the one open (room-panel.tsx).
+      // Not skipped, because Safari withdraws permission from a site whose
+      // pushes show nothing.
+      const chat = String(data.tag || "").startsWith("chat:");
+      const wins = chat ? await self.clients.matchAll({ type: "window", includeUncontrolled: true }) : [];
+      const inFront = wins.filter((w) => w.focused);
+      const quiet = inFront.length > 0;
+      await self.registration.showNotification(title, {
+        body: data.body || "",
+        icon: "/pwa-192.png",
+        badge: "/pwa-badge.png",
+        tag: data.tag,
+        // A second notice about the same job replaces the first, and still buzzes.
+        renotify: Boolean(data.tag) && !quiet,
+        // ด่วน: stays until the technician deals with it, and buzzes longer.
+        requireInteraction: Boolean(data.urgent),
+        // A silent notification with a vibration pattern is an error.
+        ...(quiet
+          ? { silent: true }
+          : { vibrate: data.urgent ? [400, 150, 400, 150, 400] : [200, 100, 200] }),
+        data: { url: data.url || "/my-jobs" },
+      });
+      inFront.forEach((w) => w.postMessage({ shown: data.tag }));
+    })()
   );
 });
 

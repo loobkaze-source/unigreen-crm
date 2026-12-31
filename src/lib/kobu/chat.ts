@@ -52,5 +52,6 @@ export const KOBU_LINKS: Record<string, string> = {
   "/audit-log": "ประวัติการเปลี่ยนแปลง (แอดมิน)",
   "/settings/pipelines": "ตั้งค่าไปป์ไลน์ (แอดมิน)",
   "/settings/service-boards": "ตั้งค่า Service Board (แอดมิน)",
+  "/chat": "แชท",
   "/account": "ตั้งค่าบัญชี",
 };

@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import Link from "next/link";
 import { formatDistanceStrict } from "date-fns";
 import { th } from "date-fns/locale";
@@ -41,6 +41,9 @@ export function NotificationBell({
   const ref = useRef<HTMLDivElement>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
   const [supabase] = useState(createClient);
+  // The bell stands in both top bars, and the two share one client: with one
+  // channel name between them, only the first would ever be live.
+  const bell = useId();
   const now = useNow();
 
   const load = useCallback(async () => {
@@ -61,7 +64,7 @@ export function NotificationBell({
       if (!uid || gone) return;
       await load();
       channel = supabase
-        .channel(`notifications:${uid}`)
+        .channel(`notifications:${uid}:${bell}`)
         .on(
           "postgres_changes",
           { event: "*", schema: "public", table: "notifications", filter: `user_id=eq.${uid}` },
@@ -78,7 +81,7 @@ export function NotificationBell({
       document.removeEventListener("visibilitychange", onVisible);
       if (channel) void supabase.removeChannel(channel);
     };
-  }, [supabase, load]);
+  }, [supabase, load, bell]);
 
   useEffect(() => {
     if (!open) return;
