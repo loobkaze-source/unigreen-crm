@@ -112,8 +112,9 @@ export function QuotationForm({
       })),
     [items]
   );
-  const flat = items.find((p) => p.list_code === "4.1");
-  const perKm = items.find((p) => p.list_code === "4.2");
+  // Shell's numbers: on another customer's list they would be something else.
+  const flat = isShell ? items.find((p) => p.list_code === "4.1") : undefined;
+  const perKm = isShell ? items.find((p) => p.list_code === "4.2") : undefined;
 
   const totals = quoteTotals(
     lines.map((l) => ({ qty: orZero(l.qty), unit_price: orZero(l.unit_price) })),
