@@ -1,13 +1,6 @@
 import type { Metadata, Viewport } from "next";
-import { Noto_Sans_Thai } from "next/font/google";
+import { notoSansThaiVars } from "@/fonts/noto-sans-thai";
 import "./globals.css";
-
-const notoThai = Noto_Sans_Thai({
-  subsets: ["thai", "latin"],
-  weight: ["400", "500", "600", "700"],
-  variable: "--font-noto-thai",
-  display: "swap",
-});
 
 /**
  * Deliberately without `user-scalable=no`: Chrome treats that as a hint it may
@@ -76,7 +69,7 @@ export default function RootLayout({
     // scroll-mt / scroll-mb, never a bar's height a second time.
     <html
       lang="th"
-      className={`${notoThai.variable} h-full scroll-pt-[calc(4rem+env(safe-area-inset-top))] scroll-pb-[calc(3.5rem+env(safe-area-inset-bottom))] desk:scroll-pt-0 desk:scroll-pb-0 [@media(max-height:28rem)]:scroll-pt-0`}
+      className={`${notoSansThaiVars} h-full scroll-pt-[calc(4rem+env(safe-area-inset-top))] scroll-pb-[calc(3.5rem+env(safe-area-inset-bottom))] desk:scroll-pt-0 desk:scroll-pb-0 [@media(max-height:28rem)]:scroll-pt-0`}
       suppressHydrationWarning
     >
       <head>

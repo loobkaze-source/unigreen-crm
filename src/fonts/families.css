@@ -1,0 +1,16 @@
+/* Each font is one family per script (see noto-sans-thai.ts); these join them. */
+.font-family-sarabun {
+  font-family: var(--sarabun-thai), var(--sarabun-latin-ext), var(--sarabun-latin);
+}
+.font-family-mali {
+  font-family: var(--mali-thai), var(--mali-latin);
+  font-weight: 700;
+}
+.font-family-chakra-petch {
+  font-family: var(--chakra-petch-thai), var(--chakra-petch-latin);
+  font-weight: 700;
+}
+.font-family-chonburi {
+  font-family: var(--chonburi-thai), var(--chonburi-latin);
+  font-weight: 400;
+}

@@ -1,18 +1,9 @@
-import { Mali } from "next/font/google";
+import { maliClass, maliVars } from "@/fonts/mali";
 import "./nimo.css";
 
-// Page titles and the plate only. Not preloaded: the file is fetched when
-// something is drawn in it, which is only ever under this skin.
-const display = Mali({
-  subsets: ["thai", "latin"],
-  weight: "700",
-  display: "swap",
-  preload: false,
-  variable: "--nimo-display",
-});
-
-/** Puts --nimo-display on the shell, for nimo.css. */
-export const nimoFontVar = display.variable;
+/** Puts the display font's variables on the shell, for nimo.css: page titles
+ *  and the plate only. */
+export const nimoFontVar = maliVars;
 
 const LINE = "#4a2a1c";
 
@@ -52,7 +43,7 @@ export function NimoPlate({ name, orgName }: { name: string; orgName: string }) 
     <div className="nimo-plate flex items-center gap-2.5 px-3 py-2.5">
       <NimoFace className="h-16 w-14 shrink-0" />
       <div className="min-w-0 flex-1">
-        <div className={`${display.className} text-base leading-snug`}>Taste Explorer</div>
+        <div className={`${maliClass} text-base leading-snug`}>Taste Explorer</div>
         <div className="truncate text-sm font-semibold leading-snug">{name}</div>
         <div className="truncate text-xs leading-normal opacity-80">{orgName}</div>
       </div>

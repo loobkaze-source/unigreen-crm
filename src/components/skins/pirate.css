@@ -86,7 +86,7 @@
 
   /* Page titles in the poster face. One real weight, so no faked bold. */
   [data-skin="pirate"] main h1 {
-    font-family: var(--pirate-display), var(--font-sans);
+    font-family: var(--chonburi-thai), var(--chonburi-latin), var(--font-sans);
     font-weight: 400;
     letter-spacing: 0;
     line-height: 1.5;

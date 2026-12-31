@@ -1,20 +1,11 @@
 "use client";
 
-import { Chonburi } from "next/font/google";
+import { chonburiClass, chonburiVars } from "@/fonts/chonburi";
 import "./pirate.css";
 
-// Page titles and the poster only. Not preloaded: the file is fetched when
-// something is drawn in it, which is only ever under this skin.
-const display = Chonburi({
-  subsets: ["thai", "latin"],
-  weight: "400",
-  display: "swap",
-  preload: false,
-  variable: "--pirate-display",
-});
-
-/** Puts --pirate-display on the shell, for pirate.css. */
-export const pirateFontVar = display.variable;
+/** Puts the display font's variables on the shell, for pirate.css: page titles
+ *  and the poster only. */
+export const pirateFontVar = chonburiVars;
 
 /** An original emblem: a skull in a tricorn and eye patch over two cutlasses. */
 export function PirateEmblem({ className }: { className?: string }) {
@@ -51,7 +42,7 @@ export function PiratePoster({ name, orgName }: { name: string; orgName: string 
     <div className="pirate-poster flex items-center gap-3 px-3 py-2.5">
       <PirateEmblem className="h-14 w-14 shrink-0" />
       <div className="min-w-0 flex-1">
-        <div className={`${display.className} text-lg leading-snug tracking-[0.14em]`}>WANTED</div>
+        <div className={`${chonburiClass} text-lg leading-snug tracking-[0.14em]`}>WANTED</div>
         <div className="truncate text-sm font-semibold leading-snug">กัปตัน {name}</div>
         <div className="truncate text-xs leading-normal opacity-80">{orgName}</div>
       </div>
