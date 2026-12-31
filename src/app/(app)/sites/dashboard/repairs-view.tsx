@@ -12,6 +12,7 @@ import { assetCode } from "@/lib/asset";
 import { CASE_NATURES, type CaseNature } from "@/lib/case-nature";
 import { PERIODS, periodRange, type PeriodKey } from "@/lib/overview-period";
 import { dmy } from "@/lib/report-period";
+import { regionLabel, regionOf, type Region } from "@/lib/thai-region";
 import { cn } from "@/lib/utils";
 import { SitesTabs } from "../sites-tabs";
 import type { RepairCase, RepairCompany, RepairMachine, RepairSite } from "./load";
@@ -31,6 +32,7 @@ const NONE_LABEL = "ไม่ระบุอุปกรณ์";
 const UNKNOWN = "unknown";
 const companyKey = (c: RepairCase) => c.companyId ?? UNKNOWN;
 const provinceKey = (c: RepairCase) => c.province ?? UNKNOWN;
+const regionKey = (c: RepairCase): string => regionOf(c.province) ?? UNKNOWN;
 
 const nf = new Intl.NumberFormat("en-US");
 
@@ -63,6 +65,7 @@ export function RepairsView({
   const [nature, setNature] = useState<CaseNature | "all">("repair");
   /** "" is every one of them. */
   const [company, setCompany] = useState("");
+  const [region, setRegion] = useState("");
   const [province, setProvince] = useState("");
   const [site, setSite] = useState<string | null>(null);
   const [kind, setKind] = useState<string | null>(null);
@@ -78,9 +81,12 @@ export function RepairsView({
   const scoped = useMemo(
     () =>
       dated.filter(
-        (c) => (!company || companyKey(c) === company) && (!province || provinceKey(c) === province)
+        (c) =>
+          (!company || companyKey(c) === company) &&
+          (!region || regionKey(c) === region) &&
+          (!province || provinceKey(c) === province)
       ),
-    [dated, company, province]
+    [dated, company, region, province]
   );
   const base = useMemo(
     () => scoped.filter((c) => nature === "all" || c.nature === nature),
@@ -116,10 +122,13 @@ export function RepairsView({
             a.label.localeCompare(b.label, "th")
         );
     };
+    const ofCompany = ofNature.filter((c) => !company || companyKey(c) === company);
     const byId = new Map(companies.map((c) => [c.id, c]));
     return {
       companies: build(
-        ofNature.filter((c) => !province || provinceKey(c) === province),
+        ofNature.filter(
+          (c) => (!region || regionKey(c) === region) && (!province || provinceKey(c) === province)
+        ),
         companyKey,
         company,
         "ไม่ระบุลูกค้า",
@@ -127,19 +136,26 @@ export function RepairsView({
         // The tag is how people say it: Shell, BCP. The list is searched by it.
         (k) => byId.get(k)?.tags.join(", ") ?? ""
       ),
+      // Not counted under the province: picking a region lets go of it.
+      regions: build(ofCompany, regionKey, region, "ไม่ระบุภาค", (k) => regionLabel(k as Region)),
       provinces: build(
-        ofNature.filter((c) => !company || companyKey(c) === company),
+        ofCompany.filter((c) => !region || regionKey(c) === region),
         provinceKey,
         province,
         "ไม่ระบุจังหวัด",
         (k) => k
       ),
     };
-  }, [dated, nature, company, province, companies]);
+  }, [dated, nature, company, region, province, companies]);
 
-  // A site picked under one customer or province may not be in the next.
+  // A site picked under one customer or area may not be in the next.
   const pickCompany = (v: string) => {
     setCompany(v);
+    setSite(null);
+  };
+  const pickRegion = (v: string) => {
+    setRegion(v);
+    setProvince("");
     setSite(null);
   };
   const pickProvince = (v: string) => {
@@ -259,6 +275,14 @@ export function RepairsView({
             options={options.companies}
           />
           <Combobox
+            aria-label="ภาค"
+            className="min-w-0 sm:w-64"
+            value={region}
+            onChange={pickRegion}
+            placeholder="ทุกภาค"
+            options={options.regions}
+          />
+          <Combobox
             aria-label="จังหวัด"
             className="min-w-0 sm:w-56"
             value={province}
@@ -266,13 +290,13 @@ export function RepairsView({
             placeholder="ทุกจังหวัด"
             options={options.provinces}
           />
-          {company || province ? (
+          {company || region || province ? (
             <Button
               variant="ghost"
               size="sm"
               onClick={() => {
                 pickCompany("");
-                pickProvince("");
+                pickRegion("");
               }}
             >
               <X className="h-4 w-4" /> ล้างตัวกรอง
@@ -353,7 +377,7 @@ export function RepairsView({
       <p className="mt-3 text-xs text-muted-foreground">
         นับเป็นจำนวนเคส เคสที่มีหลายอุปกรณ์นับให้ทุกอุปกรณ์ในเคสนั้น · ลักษณะงานอ่านจากหัวข้อเคสและประเภทของใบงาน
         เคสที่บอกไม่ได้ชัดเจนนับเป็นแจ้งซ่อม ·
-        จังหวัดอ่านจากที่อยู่ของไซต์งาน
+        ภาคและจังหวัดอ่านจากที่อยู่ของไซต์งาน
       </p>
     </div>
   );
