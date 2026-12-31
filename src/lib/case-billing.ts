@@ -3,8 +3,8 @@ import { SHELL_TAX_ID } from "@/lib/quotation";
 
 /**
  * Whether a case still has to be quoted before it can go to วางบิล. Only a
- * Shell case can: the CRM writes no quotation for anyone else, so asking for
- * one would leave their cases with no way forward.
+ * Shell case does: other customers can be quoted here too, but many are quoted
+ * in TRCloud, and their cases must not wait for a copy.
  *
  * `companyId` is the customer the case is being saved with, when that may
  * differ from the stored one. `caseId` is null for a case not created yet.

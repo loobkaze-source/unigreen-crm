@@ -105,14 +105,12 @@ export default async function CaseDetailPage({
       .from("organization_members")
       .select("user_id, app_roles")
       .eq("org_id", org.id),
-    isShell
-      ? supabase
-          .from("quotations")
-          .select("id, quote_no, issue_date, lines, discount_pct, vat_pct")
-          .eq("org_id", org.id)
-          .eq("case_id", id)
-          .order("created_at")
-      : Promise.resolve({ data: [], error: null }),
+    supabase
+      .from("quotations")
+      .select("id, quote_no, issue_date, lines, discount_pct, vat_pct")
+      .eq("org_id", org.id)
+      .eq("case_id", id)
+      .order("created_at"),
   ]);
   const workOrders = rows<WoRow>(wosRes as never);
   const members = rows(membersRes);
@@ -222,15 +220,14 @@ export default async function CaseDetailPage({
       orgId={org.id}
       status={caseRow.status as CaseStatus}
       quotations={
-        isShell ? (
-          <QuotationsCard
-            caseId={id}
-            quotations={rows(quotesRes)}
-            canEdit={canQuote(isAdmin, appRoles)}
-            chargeable={billing === "paid"}
-            due={["quoting", "quote_approval", "billing"].includes(caseRow.status)}
-          />
-        ) : null
+        <QuotationsCard
+          caseId={id}
+          quotations={rows(quotesRes)}
+          canEdit={canQuote(isAdmin, appRoles)}
+          // Only a Shell case is held back for want of one (lib/case-billing).
+          chargeable={isShell && billing === "paid"}
+          due={isShell && ["quoting", "quote_approval", "billing"].includes(caseRow.status)}
+        />
       }
       changeLog={<ChangeLog entries={history} />}
     />

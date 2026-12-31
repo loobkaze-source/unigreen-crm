@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { getSessionContext } from "@/lib/data";
 import { type ActionResult, ok, fail } from "@/lib/action-result";
 import { canQuote } from "@/lib/roles";
-import { SHELL_TAX_ID, type QuoteFields } from "@/lib/quotation";
+import { type QuoteFields } from "@/lib/quotation";
 
 const NO_PERMISSION =
   "เฉพาะ Customer Service / Dispatcher / Accounting (หรือแอดมิน) เท่านั้นที่ทำใบเสนอราคาได้";
@@ -56,15 +56,12 @@ export async function saveQuotation(
 
   const { data: c, error: caseError } = await supabase
     .from("cases")
-    .select("id, companies(tax_id)")
+    .select("id")
     .eq("id", caseId)
     .eq("org_id", org.id)
     .maybeSingle();
   if (caseError) return fail(caseError.message);
   if (!c) return fail("ไม่พบเคสนี้ในองค์กรของคุณ");
-  // The embed is to-one, whatever the inferred type says.
-  if ((c.companies as unknown as { tax_id: string | null } | null)?.tax_id !== SHELL_TAX_ID)
-    return fail("ใบเสนอราคาแบบนี้ใช้ได้เฉพาะเคสของ Shell");
 
   const prepared_by_id = text(input.prepared_by_id);
   const approved_by_id = text(input.approved_by_id);

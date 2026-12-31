@@ -71,7 +71,8 @@ function Sign({
   );
 }
 
-/** ใบเสนอราคา on A4, laid out as the form Shell has always been sent. */
+/** ใบเสนอราคา on A4, laid out as the form Shell has always been sent,
+ *  whoever the customer is. */
 export function QuotationSheet({
   q,
   signatures,

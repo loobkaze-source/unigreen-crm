@@ -6,8 +6,10 @@ import { bangkokDay } from "@/lib/format";
 import { requireFullAccess } from "@/lib/page-access";
 import {
   CARRIED,
+  CARRIED_SENDER,
   SHELL_TAX_ID,
   faultOf,
+  fullCompanyName,
   nextQuoteNo,
   quoteNoPrefix,
   stationOf,
@@ -26,8 +28,13 @@ type CaseRow = {
   subject: string;
   note: string | null;
   customer_wo_ref: string | null;
-  company_id: string;
-  companies: { tax_id: string | null } | null;
+  company_id: string | null;
+  companies: {
+    name: string;
+    tax_id: string | null;
+    phone: string | null;
+    address: string | null;
+  } | null;
   sites: { name: string; address: string | null; notes: string | null } | null;
 };
 type PartRow = {
@@ -43,7 +50,7 @@ type PartRow = {
 const BLANK: QuoteFields = {
   quote_no: "",
   issue_date: "",
-  customer_name: "THE SHELL COMPANY OF THAILAND LIMITED",
+  customer_name: "",
   attention: "",
   tel: "",
   mobile: "",
@@ -58,7 +65,7 @@ const BLANK: QuoteFields = {
   discount_pct: 0,
   vat_pct: 7,
   delivery: "N/A",
-  payment: "30 days",
+  payment: "",
   valid_until: "1 Month",
   sale_contact: "",
   sale_phone: "",
@@ -94,24 +101,31 @@ export default async function QuotationPage({
     (await supabase
       .from("cases")
       .select(
-        "id, code, subject, note, customer_wo_ref, company_id, companies(tax_id), sites(name, address, notes)"
+        "id, code, subject, note, customer_wo_ref, company_id, companies(name, tax_id, phone, address), sites(name, address, notes)"
       )
       .eq("id", id)
       .eq("org_id", org.id)
       .maybeSingle()) as never
   );
-  if (!c || c.companies?.tax_id !== SHELL_TAX_ID) notFound();
+  if (!c) notFound();
+  const isShell = c.companies?.tax_id === SHELL_TAX_ID;
 
   const today = bangkokDay(new Date());
-  const [itemsRes, savedRes, lastRes, usedRes, partsRes, signersRes] = await Promise.all([
-    // This customer's own list only, so no other price can get onto the paper.
-    supabase
-      .from("products")
-      .select("id, list_code, sku, name, unit, price, category")
-      .eq("org_id", org.id)
-      .eq("company_id", c.company_id)
-      .eq("active", true)
-      .limit(1000),
+  const [itemsRes, savedRes, lastRes, senderRes, usedRes, partsRes, signersRes] = await Promise.all([
+    // Never another customer's price. Shell's is its contract list and nothing
+    // else; anyone else may also be sold what is priced for everybody.
+    (() => {
+      const q = supabase
+        .from("products")
+        .select("id, list_code, sku, name, unit, price, category")
+        .eq("org_id", org.id)
+        .eq("active", true)
+        .limit(1000);
+      if (!c.company_id) return q.is("company_id", null);
+      return isShell
+        ? q.eq("company_id", c.company_id)
+        : q.or(`company_id.eq.${c.company_id},company_id.is.null`);
+    })(),
     isNew
       ? Promise.resolve({ data: null, error: null })
       : supabase
@@ -121,6 +135,18 @@ export default async function QuotationPage({
           .eq("case_id", id)
           .eq("org_id", org.id)
           .maybeSingle(),
+    // The last one to this customer. Another's addressee and discount must not
+    // get onto this paper.
+    isNew && c.company_id
+      ? supabase
+          .from("quotations")
+          .select("*, cases!inner(company_id)")
+          .eq("org_id", org.id)
+          .eq("cases.company_id", c.company_id)
+          .order("created_at", { ascending: false })
+          .limit(1)
+          .maybeSingle()
+      : Promise.resolve({ data: null, error: null }),
     isNew
       ? supabase
           .from("quotations")
@@ -163,9 +189,13 @@ export default async function QuotationPage({
   let initial: QuoteFields;
   if (isNew) {
     const last = row<Quotation>(lastRes as never);
+    const sender = row<Quotation>(senderRes as never);
     const byId = new Map(items.map((p) => [p.id, p]));
-    const station = stationOf(c.subject, c.sites?.name ?? "");
-    const fault = faultOf(c.note ?? "");
+    const siteName = c.sites?.name ?? "";
+    const station = isShell
+      ? stationOf(c.subject, siteName)
+      : { code: "", name: fullCompanyName(siteName) };
+    const fault = isShell ? faultOf(c.note ?? "") : (c.note ?? "").trim();
     // What the technician already recorded as used on the case's jobs.
     const lines: QuoteLine[] = rows<PartRow>(partsRes as never).map((p) => {
       const item = p.product_id ? byId.get(p.product_id) : undefined;
@@ -183,7 +213,14 @@ export default async function QuotationPage({
       ...BLANK,
       ...(last
         ? Object.fromEntries(CARRIED.map((k) => [k, last[k] ?? ""]))
-        : null),
+        : {
+            customer_name: fullCompanyName(c.companies?.name ?? ""),
+            tel: c.companies?.phone ?? "",
+            address: c.companies?.address ?? "",
+            ...(sender
+              ? Object.fromEntries(CARRIED_SENDER.map((k) => [k, sender[k] ?? ""]))
+              : null),
+          }),
       quote_no: nextQuoteNo(today, rows(usedRes).map((q) => q.quote_no as string)),
       issue_date: today,
       subject: fault,
@@ -214,6 +251,7 @@ export default async function QuotationPage({
       quoteId={isNew ? null : quoteId}
       initial={initial}
       items={items}
+      isShell={isShell}
       signers={signers}
       province={c.sites ? siteProvince(c.sites) : null}
     />
