@@ -78,7 +78,7 @@ export default function KobuWidget() {
           aria-label="ถาม KOBU ผู้ช่วยวิธีใช้งาน"
           className="block rounded-2xl transition-transform hover:scale-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none"
         >
-          <KobuFigure mood={open ? mood : "idle"} greet={hello} className="h-20 w-16" />
+          <KobuFigure mood={open ? mood : "idle"} greet={hello} className="h-26 w-[5.2rem]" />
         </button>
         <button
           type="button"
