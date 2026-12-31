@@ -793,7 +793,7 @@ export function AppShell({
             // gap above it, so the last row is never covered.
             "pb-[calc(4.5rem+env(safe-area-inset-bottom))] desk:pb-6",
             // And room to scroll the last row clear of KOBU, while he is out.
-            "desk:[body:has([data-kobu=out])_&]:pb-44",
+            "desk:[body:has([data-kobu=out])_&]:pb-24",
             // desk: is emitted after print:, so on a sheet wide enough to match
             // it the paddings above would come back without the second class.
             "print:p-0 desk:print:p-0"

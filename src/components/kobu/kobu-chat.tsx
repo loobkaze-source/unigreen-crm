@@ -153,7 +153,7 @@ export function KobuChat({
         }
       }}
       className={cn(
-        "h-[min(32rem,calc(100dvh-15.5rem))] min-h-64 w-96 flex-col overflow-hidden rounded-2xl border border-border bg-card text-card-foreground shadow-xl",
+        "h-[min(32rem,calc(100dvh-10.5rem))] min-h-64 w-96 flex-col overflow-hidden rounded-2xl border border-border bg-card text-card-foreground shadow-xl",
         open && "flex"
       )}
     >

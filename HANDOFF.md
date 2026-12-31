@@ -453,7 +453,7 @@ service-role key signs every TV out. That door reads with the service-role key, 
 lockout, so use a long random value. Set it in Netlify, then redeploy.
 
 **`ANTHROPIC_API_KEY`** (optional, server-only): lets KOBU, the mascot at the bottom right, answer
-how-to questions (`src/app/api/kobu/route.ts`, Claude Sonnet 5.6). Unset = he is there but says he is
+how-to questions (`src/app/api/kobu/route.ts`, Claude Haiku 5.5). Unset = he is there but says he is
 not connected. Set it in `.env.local` and in Netlify, then redeploy; keys made in the Claude Console
 expire after 30 days unless another period is chosen. He answers only from `docs/manual-th.html`,
 which `npm run build` turns into `src/lib/kobu/manual.ts`: to teach him something, edit the manual.

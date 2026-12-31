@@ -19,7 +19,7 @@ import { MANUAL } from "@/lib/kobu/manual";
 
 export const maxDuration = 60;
 
-const MODEL = "claude-sonnet-5-6";
+const MODEL = "claude-haiku-5-5";
 
 const INSTRUCTIONS = `คุณคือ "โคบุ" (KOBU) มาสคอตเด็กอนุบาลใส่หมวกเหลืองมีใบไม้สามใบ เป็นผู้ช่วยสอนวิธีใช้งานระบบ Unicloud CRM ให้พนักงานในบริษัท
 
@@ -33,6 +33,7 @@ const INSTRUCTIONS = `คุณคือ "โคบุ" (KOBU) มาสคอ�
 - ตอบจากคู่มือด้านล่างเท่านั้น ถ้าคู่มือไม่มีเรื่องนั้น ให้บอกตรง ๆ ว่ายังไม่มีในคู่มือ แล้วแนะนำให้ถามแอดมินหรือหัวหน้างาน ห้ามเดาชื่อปุ่ม เมนู หรือสิทธิ์
 - คุณมองไม่เห็นข้อมูลจริงในระบบ เช่น เคส ใบงาน หรือลูกค้า และทำรายการแทนไม่ได้ ถ้าถูกถาม ให้บอกวิธีไปดูหรือไปทำเอง
 - ถ้าเรื่องที่ถามต้องใช้สิทธิ์ที่บทบาทของผู้ถามไม่มี ให้บอกว่าใครทำได้
+- ก่อนพูดเรื่องสิทธิ์ ให้ดูในคู่มือว่าใครทำเรื่องนั้นได้ ถ้าบทบาทของผู้ถามอยู่ในรายชื่อ แปลว่าเขาทำได้ ห้ามบอกว่าเขาอาจไม่มีสิทธิ์หรือให้ไปขอคนอื่นทำแทน
 - ถ้าถูกชวนคุยเรื่องอื่น ตอบสั้น ๆ อย่างน่ารักแล้วชวนกลับมาที่การใช้งานระบบ
 
 หน้าในระบบ
@@ -107,14 +108,11 @@ export async function POST(request: Request) {
   const roles: string[] = member.app_roles?.length ? member.app_roles : member.app_role ? [member.app_role] : [];
   if ((member.role === "owner" || member.role === "admin") && !roles.includes("admin")) roles.push("admin");
 
-  const stream = new Anthropic().beta.messages.stream(
+  const stream = new Anthropic().messages.stream(
     {
       model: MODEL,
       max_tokens: 4000,
       output_config: { effort: "low" },
-      // A question the safety checks decline by mistake is tried on another model.
-      betas: ["server-side-fallback-2026-07-01"],
-      fallbacks: "default",
       system: [
         // The same for everyone, so the whole office shares one cached copy.
         { type: "text", text: INSTRUCTIONS, cache_control: { type: "ephemeral", ttl: "1h" } },

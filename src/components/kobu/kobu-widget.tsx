@@ -63,7 +63,7 @@ export default function KobuWidget() {
         <KobuChat open={open} onClose={close} onMood={setMood} />
       </div>
       {hello && !open ? (
-        <p className="mr-4 rounded-2xl rounded-br-sm border border-border bg-card px-3.5 py-2 text-sm text-card-foreground shadow-md">
+        <p className="mr-2 rounded-2xl rounded-br-sm border border-border bg-card px-3.5 py-2 text-sm text-card-foreground shadow-md">
           สวัสดีครับ ถามวิธีใช้งานกับผมได้นะ
         </p>
       ) : null}
@@ -78,7 +78,7 @@ export default function KobuWidget() {
           aria-label="ถาม KOBU ผู้ช่วยวิธีใช้งาน"
           className="block rounded-2xl transition-transform hover:scale-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none"
         >
-          <KobuFigure mood={open ? mood : "idle"} greet={hello} className="h-40 w-32" />
+          <KobuFigure mood={open ? mood : "idle"} greet={hello} className="h-20 w-16" />
         </button>
         <button
           type="button"
@@ -89,11 +89,11 @@ export default function KobuWidget() {
           title="ซ่อน KOBU"
           aria-label="ซ่อน KOBU"
           className={cn(
-            "absolute right-0 top-8 flex h-6 w-6 items-center justify-center rounded-full border border-border bg-card text-muted-foreground opacity-0 shadow-sm transition-opacity",
+            "absolute -right-2 top-0 flex h-5 w-5 items-center justify-center rounded-full border border-border bg-card text-muted-foreground opacity-0 shadow-sm transition-opacity",
             "hover:text-foreground focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring group-hover:opacity-100"
           )}
         >
-          <X className="h-3.5 w-3.5" />
+          <X className="h-3 w-3" />
         </button>
       </div>
     </div>

@@ -119,7 +119,7 @@ export function KobuFigure({ mood, greet, className }: { mood: KobuMood; greet: 
 
   return (
     <span className={cn("relative block", className)}>
-      <span aria-hidden className="absolute bottom-[3%] left-1/2 h-[7%] w-[56%] -translate-x-1/2 rounded-[50%] bg-slate-900/25 blur-[5px]" />
+      <span aria-hidden className="absolute bottom-[3%] left-1/2 h-[7%] w-[56%] -translate-x-1/2 rounded-[50%] bg-slate-900/25 blur-[3px]" />
       {state === "still" ? (
         // eslint-disable-next-line @next/next/no-img-element -- a small fixed picture; nothing to optimise
         <img src="/kobu/kobu.png" alt="" className="relative h-full w-full object-contain" />
