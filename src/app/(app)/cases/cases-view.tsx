@@ -147,6 +147,7 @@ export function CasesView({
   canSettle,
   orgId,
   initialQuery = "",
+  initialEditId = null,
   limitHit = false,
 }: {
   cases: Case[];
@@ -172,6 +173,8 @@ export function CasesView({
   canSettle: boolean;
   orgId: string;
   initialQuery?: string;
+  /** Set by ?edit=… — open the form on that case, and go back to it after. */
+  initialEditId?: string | null;
   limitHit?: boolean;
 }) {
   const router = useRouter();
@@ -495,6 +498,18 @@ export function CasesView({
     setOpen(true);
   }
 
+  // Arriving from a case's own page opens straight into its form.
+  const [openedEditId, setOpenedEditId] = useState<string | null>(null);
+  if (openedEditId !== initialEditId) {
+    setOpenedEditId(initialEditId);
+    const c = canManage ? cases.find((x) => x.id === initialEditId) : undefined;
+    if (c) openEdit(c);
+  }
+  function closeForm() {
+    setOpen(false);
+    if (editing && editing.id === initialEditId) router.replace(`/cases/${editing.id}`);
+  }
+
   // Selecting a customer / site narrows what can be ticked — prune stale picks.
   function changeCompany(company_id: string) {
     // Re-picking the same customer must not wipe the site and the ticks.
@@ -622,7 +637,7 @@ export function CasesView({
       }
 
       setNewFiles([]);
-      setOpen(false);
+      closeForm();
       // A new case is usually the start of a visit, not the end of the thought:
       // ask while the answer is still obvious rather than making somebody walk
       // to /work-orders and find the case again.
@@ -1011,7 +1026,7 @@ export function CasesView({
           phone it is a full-height sheet either way. */}
       <Modal
         open={open}
-        onClose={() => setOpen(false)}
+        onClose={closeForm}
         title={editing ? "แก้ไขเคส" : "เพิ่มเคส"}
         size="xl"
       >
@@ -1476,7 +1491,7 @@ export function CasesView({
                 {error}
               </p>
             ) : null}
-            <Button type="button" variant="secondary" onClick={() => setOpen(false)}>
+            <Button type="button" variant="secondary" onClick={closeForm}>
               ยกเลิก
             </Button>
             <Button type="submit" disabled={pending || uploading}>

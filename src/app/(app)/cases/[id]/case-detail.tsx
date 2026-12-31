@@ -318,15 +318,30 @@ export function CaseDetail({
 
   return (
     <div>
-      <Link
-        href="/cases"
-        className="mb-4 inline-flex min-h-(--control-h) items-center gap-2 rounded-lg border border-border bg-card px-4 py-2 text-sm font-semibold shadow-sm transition-colors hover:border-primary hover:text-primary active:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-      >
-        <LinkPending>
-          <ArrowLeft className="h-4 w-4" />
-        </LinkPending>
-        กลับไปรายการเคส
-      </Link>
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+        <Link
+          href="/cases"
+          className="inline-flex min-h-(--control-h) items-center gap-2 rounded-lg border border-border bg-card px-4 py-2 text-sm font-semibold shadow-sm transition-colors hover:border-primary hover:text-primary active:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          <LinkPending>
+            <ArrowLeft className="h-4 w-4" />
+          </LinkPending>
+          กลับไปรายการเคส
+        </Link>
+        {/* The whole form, customer, site and machines included, which the
+            details card below does not hold. */}
+        {canManage ? (
+          <Link
+            href={`/cases?edit=${caseRow.id}`}
+            className="inline-flex min-h-(--control-h) items-center gap-2 rounded-lg border border-border bg-card px-4 py-2 text-sm font-semibold shadow-sm transition-colors hover:border-primary hover:text-primary active:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            <LinkPending>
+              <Pencil className="h-4 w-4" />
+            </LinkPending>
+            แก้ไขเคส
+          </Link>
+        ) : null}
+      </div>
 
       {/* Header */}
       <div className="mb-5 flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
@@ -451,7 +466,7 @@ export function CaseDetail({
           <CardContent>
             {caseAssets.length === 0 ? (
               <p className="py-4 text-center text-sm text-muted-foreground">
-                ยังไม่ได้ระบุเครื่อง — เพิ่มได้จากปุ่มแก้ไขในหน้ารายการเคส
+                ยังไม่ได้ระบุเครื่อง{canManage ? " — เพิ่มได้จากปุ่มแก้ไขเคสด้านบน" : ""}
               </p>
             ) : (
               <div className="space-y-1.5">

@@ -14,10 +14,13 @@ const CASES_PAGE_LIMIT = 200;
 export default async function CasesPage({
   searchParams,
 }: {
-  searchParams: Promise<{ q?: string }>;
+  searchParams: Promise<{ q?: string; edit?: string }>;
 }) {
   const { supabase, org, isAdmin, appRoles } = await requireFullAccess();
-  const search = ((await searchParams).q ?? "").trim();
+  const sp = await searchParams;
+  const search = (sp.q ?? "").trim();
+  // ?edit=<case id>, from the case's own page: open the form on that case.
+  const editId = /^[0-9a-f-]{36}$/i.test(sp.edit ?? "") ? sp.edit! : null;
   const canManage = isAdmin || hasRole(appRoles, ...CASE_ROLES);
 
   // Attachments and linked assets ride along embedded — they used to be a
@@ -71,9 +74,11 @@ export default async function CasesPage({
     );
   };
 
-  const [cases, companiesRes, contactsRes, sitesRes, membersRes] =
+  const [listed, editRows, companiesRes, contactsRes, sitesRes, membersRes] =
     await Promise.all([
       casesQuery(),
+      // On its own, as an old closed case is not among the listed ones.
+      editId ? caseBase().eq("id", editId).then(rows) : [],
       fetchAllRes(() =>
         supabase
           .from("companies")
@@ -104,6 +109,7 @@ export default async function CasesPage({
         .eq("org_id", org.id),
     ]);
 
+  const cases = [...listed, ...editRows.filter((e) => !listed.some((c) => c.id === e.id))];
   const companies = rows(companiesRes);
   const contacts = rows(contactsRes);
   const sites = rows(sitesRes);
@@ -217,7 +223,8 @@ export default async function CasesPage({
       billingByCase={billingByCase}
       seekingByCase={seekingByCase}
       initialQuery={search}
-      limitHit={cases.length >= CASES_PAGE_LIMIT}
+      initialEditId={editId}
+      limitHit={listed.length >= CASES_PAGE_LIMIT}
       companies={companies ?? []}
       contacts={(contacts ?? []).map((c) => ({
         id: c.id,
