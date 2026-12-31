@@ -241,6 +241,9 @@ export function PhotoViewer({
           // It is the whole of what was asked for, and it has no box of its
           // own to be "scrolled into view" before the file arrives.
           loading="eager"
+          // The optimiser may only fetch public files; a private one (chat) comes
+          // by a signed link, straight from storage.
+          unoptimized={shownUrl.includes("/object/sign/")}
           // Asks for a sharper file when enlarged, so there is more to read
           // and not just bigger pixels.
           sizes={zoomed ? `${zoomWidth}px` : "100vw"}

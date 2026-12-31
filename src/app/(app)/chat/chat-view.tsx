@@ -130,8 +130,10 @@ export function ChatView({ people: list }: { people: ChatPerson[] }) {
           const reply = (await res.json().catch(() => null)) as
             | { message?: ChatMessage | null; error?: string }
             | null;
-          if (!res.ok) throw new Error(reply?.error ?? "ส่งไม่สำเร็จ");
-          if (reply?.message) arrived(reply.message);
+          // Signed out, the answer is the login page: a success that sent nothing.
+          if (res.redirected) throw new Error("หมดเวลาเข้าสู่ระบบ กรุณาเข้าสู่ระบบใหม่");
+          if (!res.ok || !reply || !("message" in reply)) throw new Error(reply?.error ?? "ส่งไม่สำเร็จ");
+          if (reply.message) arrived(reply.message);
           setOutbox((xs) => xs.filter((x) => x.id !== item.id));
         } catch (e) {
           const why = e instanceof TypeError ? "ส่งไม่สำเร็จ ตรวจสอบอินเทอร์เน็ต" : (e as Error).message;
@@ -310,7 +312,8 @@ function preview(r: ChatRoom, me: string | null, people: Map<string, ChatPerson>
 }
 
 async function upload(room: ChatRoom, original: File): Promise<NonNullable<SendRequest["file"]>> {
-  const file = await shrinkImage(original);
+  // Shrinking redraws a picture, which would leave a GIF standing still.
+  const file = original.type === "image/gif" ? original : await shrinkImage(original);
   if (file.size > MAX_FILE_BYTES) throw new Error("ไฟล์ใหญ่เกิน 20 MB");
   const ext = /\.([a-z0-9]{1,8})$/i.exec(file.name)?.[1]?.toLowerCase() ?? "bin";
   const path = `${room.org_id}/${room.id}/${crypto.randomUUID()}.${ext}`;
