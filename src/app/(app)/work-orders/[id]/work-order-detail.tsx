@@ -887,7 +887,22 @@ export function WorkOrderDetail({
             <Info
               icon={LifeBuoy}
               label="เคสที่เกี่ยวข้อง"
-              value={caseName || "—"}
+              value={
+                // As with the site below: not a page a field technician can open.
+                canEdit && caseName ? (
+                  <Link
+                    href={`/cases/${workOrder.case_id}`}
+                    className={cn(
+                      "rounded-sm text-primary hover:underline active:opacity-70 pointer-coarse:-my-1.5 pointer-coarse:inline-block pointer-coarse:py-3",
+                      FOCUS_RING
+                    )}
+                  >
+                    {caseName}
+                  </Link>
+                ) : (
+                  caseName || "—"
+                )
+              }
             />
           ) : null}
           <Info

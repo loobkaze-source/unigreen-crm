@@ -220,11 +220,12 @@ Open Supabase → **SQL Editor** and run in order:
     `technician_days_off`; every member still reads it. The app holds the same rule already, so it
     can be run before or after the deploy. Applied to the live project 26 Dec 2026.
 
-86. `0086_quotations.sql` — ใบเสนอราคา of a Shell case (`quotations`, `products.list_code`), written on
-    `/cases/[id]/quotations/…` and printed in the form Shell is always sent. Shell's contract prices are
+86. `0086_quotations.sql` — ใบเสนอราคา of a case (`quotations`, `products.list_code`), written on
+    `/cases/[id]/quotations/…` and printed in the form Shell is always sent, for every customer. Shell's contract prices are
     products of that one customer, loaded by `scripts/import-pricelist.mjs shell` from `import-data/` (PTTOR's the same way, `pttor`)
     (this repo is public: no prices, discounts or people's numbers in code). A new quotation takes the
-    addressee, discount, terms and signatures from the last one. Numbers run
+    addressee, discount, terms and signatures from the same customer's last one; a customer's first takes
+    the addressee from the company record and only our own names from the last one to anybody. Numbers run
     `UNCL-YYYYMM-XXXX`, from 0001 each month. Travel is `lib/travel-km.ts`.
     Applied to the live project 26 Dec 2026.
 
@@ -235,7 +236,7 @@ Open Supabase → **SQL Editor** and run in order:
 
 88. `0088_case_quoting.sql` — case status `quoting` (ทำใบเสนอราคา) before `billing`. A Shell case with a
     repair charge waits there until it has a quotation, and cannot be moved to วางบิล without one
-    (`lib/case-billing.ts`). Other customers have no quotation in the CRM and go straight to วางบิล.
+    (`lib/case-billing.ts`). Other customers can be quoted in the CRM but do not have to be: they go straight to วางบิล.
     Applied to the live project 26 Dec 2026.
 
 91. `0091_technician_standby.sql` — Stand by (`technician_standby`): days a technician is at home but ready to go

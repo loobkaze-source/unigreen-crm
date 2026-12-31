@@ -3,7 +3,8 @@
  * Pure, so the form, the printed sheet and the server all work it out one way.
  */
 
-/** บริษัท เชลล์แห่งประเทศไทย จำกัด. The form of quotation here is theirs only. */
+/** บริษัท เชลล์แห่งประเทศไทย จำกัด. The form is theirs, used for every customer;
+ *  only their cases need a quotation before วางบิล (lib/case-billing). */
 export const SHELL_TAX_ID = "0100515042462";
 
 export type QuoteLine = {
@@ -53,8 +54,8 @@ export type QuoteFields = {
   approved_by_id: string;
 };
 
-/** What the next quotation takes over from the last one: who it is addressed
- *  to and from, and the terms. Kept in the data, not here: this repository is
+/** What the next quotation takes over from the same customer's last one: who it
+ *  is addressed to and from, and the terms. Kept in the data, not here: this repository is
  *  public and these are people's names and numbers. */
 export const CARRIED = [
   "customer_name",
@@ -76,6 +77,18 @@ export const CARRIED = [
   "approved_by",
   "approved_title",
 ] as const satisfies readonly (keyof QuoteFields)[];
+
+/** What a customer's first quotation takes from the last one to anybody: our
+ *  side of it only. Never the addressee, the discount or the terms, which were
+ *  agreed with someone else, nor who approves. */
+export const CARRIED_SENDER = [
+  "sale_contact",
+  "sale_phone",
+  "sale_email",
+  "prepared_by",
+  "prepared_title",
+  "prepared_by_id",
+] as const satisfies readonly (typeof CARRIED)[number][];
 
 const cents = (n: number) => BigInt(Math.round(n * 100));
 /** Halves go up, as on paper and in Excel. Never negative here. */

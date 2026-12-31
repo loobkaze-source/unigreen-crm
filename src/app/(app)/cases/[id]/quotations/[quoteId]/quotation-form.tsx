@@ -3,7 +3,7 @@
 import { useMemo, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowDown, ArrowLeft, ArrowUp, Loader2, Printer, Save, Trash2, Truck } from "lucide-react";
+import { ArrowDown, ArrowLeft, ArrowUp, Loader2, Plus, Printer, Save, Trash2, Truck } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Combobox } from "@/components/ui/combobox";
@@ -77,6 +77,7 @@ export function QuotationForm({
   quoteId,
   initial,
   items,
+  isShell,
   signers,
   province: siteProvince,
 }: {
@@ -86,6 +87,7 @@ export function QuotationForm({
   quoteId: string | null;
   initial: QuoteFields;
   items: PriceItem[];
+  isShell: boolean;
   signers: Signer[];
   /** Where the station is, read from its address. */
   province: string | null;
@@ -110,8 +112,9 @@ export function QuotationForm({
       })),
     [items]
   );
-  const flat = items.find((p) => p.list_code === "4.1");
-  const perKm = items.find((p) => p.list_code === "4.2");
+  // Shell's numbers: on another customer's list they would be something else.
+  const flat = isShell ? items.find((p) => p.list_code === "4.1") : undefined;
+  const perKm = isShell ? items.find((p) => p.list_code === "4.2") : undefined;
 
   const totals = quoteTotals(
     lines.map((l) => ({ qty: orZero(l.qty), unit_price: orZero(l.unit_price) })),
@@ -294,7 +297,9 @@ export function QuotationForm({
           {field("subject", "Subject", true)}
           {!quoteId && !initial.subject ? (
             <p className="text-xs text-muted-foreground">
-              บันทึกของเคสไม่ได้ขึ้นต้นด้วยอาการจาก Shell (WF_UNW) — กรอก Subject และ Description เอง
+              {isShell
+                ? "บันทึกของเคสไม่ได้ขึ้นต้นด้วยอาการจาก Shell (WF_UNW) — กรอก Subject และ Description เอง"
+                : "เคสนี้ไม่มีบันทึกอาการ — กรอก Subject และ Description เอง"}
             </p>
           ) : null}
         </CardContent>
@@ -307,7 +312,7 @@ export function QuotationForm({
         <CardContent className="space-y-3">
           <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
             <div className="min-w-0">
-              <Label htmlFor="add_item">เพิ่มจาก Price list ของ Shell</Label>
+              <Label htmlFor="add_item">{isShell ? "เพิ่มจาก Price list ของ Shell" : "เพิ่มจากรายการสินค้า"}</Label>
               <Combobox
                 id="add_item"
                 options={options}
@@ -320,6 +325,8 @@ export function QuotationForm({
                 placeholder="ค้นหาด้วยเลขรายการ ชื่อ หรือ Part No."
               />
             </div>
+            {/* 4.1 and 4.2 are Shell's price list; without them there is no rate. */}
+            {flat && perKm ? (
             <div className="min-w-0">
               <Label htmlFor="province">ค่าเดินทาง (4.1 / 4.2) — จังหวัดของสถานี</Label>
               <div className="flex gap-2">
@@ -335,12 +342,13 @@ export function QuotationForm({
                   type="button"
                   variant="outline"
                   onClick={addTravel}
-                  disabled={!province || !flat || !perKm}
+                  disabled={!province}
                 >
                   <Truck className="h-4 w-4" /> ใส่ค่าเดินทาง
                 </Button>
               </div>
             </div>
+            ) : null}
           </div>
 
           {lines.length === 0 ? (
@@ -414,6 +422,22 @@ export function QuotationForm({
               ))}
             </ol>
           )}
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() =>
+              setLines((all) => [
+                ...all,
+                {
+                  ...draftOf({ product_id: null, code: "", name: "", note: "", qty: 1, unit: "", unit_price: 0 }),
+                  // Empty, so a price not filled in is refused, not sent as 0.
+                  unit_price: "",
+                },
+              ])
+            }
+          >
+            <Plus className="h-4 w-4" /> เพิ่มรายการเอง
+          </Button>
 
           <div className="ml-auto grid w-full max-w-sm grid-cols-[1fr_auto] items-center gap-x-4 gap-y-1.5 text-sm tabular-nums">
             <span>Total</span>
